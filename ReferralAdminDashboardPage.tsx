@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { BankDetails, ReferralCommission, ReferralProfile, dateLabel, referralApi, zar } from './referralApi';
 import { useAuth } from './AuthContext';
@@ -66,6 +66,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const [smtpTesting, setSmtpTesting] = useState(false);
   const [smtpError, setSmtpError] = useState('');
   const [smtpNotice, setSmtpNotice] = useState('');
+  const smtpFormTouched = useRef(false);
   const [templateForm, setTemplateForm] = useState(newEmailTemplate);
   const [editingTemplateId, setEditingTemplateId] = useState<number | null>(null);
   const [templateSaving, setTemplateSaving] = useState(false);
@@ -89,32 +90,43 @@ const ReferralAdminDashboardPage: React.FC = () => {
     displayName: '', companyName: '', phone: '', commissionPercent: '0', isActive: true,
   });
 
+  const updateSmtpForm = (changes: Partial<typeof newSmtpForm>) => {
+    smtpFormTouched.current = true;
+    setSmtpForm((current) => ({ ...current, ...changes }));
+  };
+
   const refresh = useCallback(async () => {
     setLoading(true);
     setError('');
+    setTemplateError('');
+    setSmtpError('');
+    const emailRequest = referralApi<{ templates: EmailTemplate[]; smtpConfigured: boolean }>('/api/admin/email-templates')
+      .then((emailData) => setEmailTemplates(emailData.templates))
+      .catch((err) => setTemplateError(err instanceof Error ? err.message : 'Unable to load email templates.'));
+    const smtpRequest = referralApi<SmtpSettingsData>('/api/admin/smtp-settings')
+      .then((smtpData) => {
+        setSmtpConfigured(smtpData.configured);
+        setSmtpSettings(smtpData);
+        if (!smtpFormTouched.current) {
+          setSmtpForm({
+            host: smtpData.host,
+            port: String(smtpData.port),
+            secure: smtpData.secure,
+            username: smtpData.username,
+            fromEmail: smtpData.fromEmail,
+            password: '',
+          });
+        }
+      })
+      .catch((err) => setSmtpError(err instanceof Error ? err.message : 'Unable to load SMTP settings.'));
     try {
-      const [adminData, emailData, smtpData] = await Promise.all([
-        referralApi<AdminData>('/api/admin/referrals'),
-        referralApi<{ templates: EmailTemplate[]; smtpConfigured: boolean }>('/api/admin/email-templates'),
-        referralApi<SmtpSettingsData>('/api/admin/smtp-settings'),
-      ]);
-      setData(adminData);
-      setEmailTemplates(emailData.templates);
-      setSmtpConfigured(smtpData.configured);
-      setSmtpSettings(smtpData);
-      setSmtpForm({
-        host: smtpData.host,
-        port: String(smtpData.port),
-        secure: smtpData.secure,
-        username: smtpData.username,
-        fromEmail: smtpData.fromEmail,
-        password: '',
-      });
+      setData(await referralApi<AdminData>('/api/admin/referrals'));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load referral records.');
     } finally {
       setLoading(false);
     }
+    await Promise.all([emailRequest, smtpRequest]);
   }, []);
 
   const saveSmtpSettings = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -137,6 +149,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
         fromEmail: result.fromEmail,
         password: '',
       });
+      smtpFormTouched.current = false;
       setSmtpNotice('SMTP settings saved securely. Test the connection before relying on welcome email delivery.');
     } catch (err) {
       setSmtpError(err instanceof Error ? err.message : 'Unable to save SMTP settings.');
@@ -366,7 +379,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
     navigate('/', { replace: true });
   };
 
-  if (!isLoaded || loading) return <div className="min-h-screen bg-slate-50 px-4 py-24 text-center text-slate-600">Loading admin dashboard…</div>;
+  if (!isLoaded) return <div className="min-h-screen bg-slate-50 px-4 py-24 text-center text-slate-600">Checking administrator access…</div>;
   if (!isSignedIn) {
     return <div className="min-h-screen bg-slate-50 px-4 py-24 text-center"><h1 className="text-3xl font-black text-slate-950">Admin sign in required</h1><Link className="mt-4 inline-block font-bold text-blue-700 underline" to="/sign-in">Sign in</Link></div>;
   }
@@ -400,6 +413,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
         </div>
         {error && <p role="alert" className="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         {notice && <p role="status" className="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
+        {loading && <p role="status" className="mt-4 text-sm text-slate-500">Loading referral records in the background. Email settings can be edited now.</p>}
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
@@ -416,7 +430,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
             <p className="mt-2 text-sm text-slate-600">Calculate commission from a sale or record a manual adjustment.</p>
             <label className="mt-5 block text-sm font-semibold text-slate-700">Referral partner
               <select className={`${inputStyle} mt-2`} required value={form.profileId} onChange={(e) => setForm({ ...form, profileId: e.target.value })}>
-                <option value="">Choose a partner</option>
+                <option value="">{loading ? 'Loading affiliates…' : 'Choose a partner'}</option>
                 {data.referrals.filter((profile) => profile.is_active).map((profile) => <option key={profile.id} value={profile.id}>{profile.display_name} · {profile.referral_code} · {Number(profile.commission_percent ?? 0).toFixed(2)}%</option>)}
               </select>
             </label>
@@ -545,26 +559,26 @@ const ReferralAdminDashboardPage: React.FC = () => {
             {smtpNotice && <p role="status" className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{smtpNotice}</p>}
             <form onSubmit={saveSmtpSettings} className="mt-4 grid gap-4 sm:grid-cols-2">
               <label className="block text-sm font-semibold text-slate-700">SMTP server
-                <input className={`${inputStyle} mt-2`} required maxLength={253} placeholder="mail.example.co.za" value={smtpForm.host} onChange={(event) => setSmtpForm({ ...smtpForm, host: event.target.value })} />
+                <input className={`${inputStyle} mt-2`} required maxLength={253} placeholder="mail.example.co.za" value={smtpForm.host} onChange={(event) => updateSmtpForm({ host: event.target.value })} />
               </label>
               <label className="block text-sm font-semibold text-slate-700">Port
-                <input className={`${inputStyle} mt-2`} required type="number" min="1" max="65535" step="1" value={smtpForm.port} onChange={(event) => setSmtpForm({ ...smtpForm, port: event.target.value })} />
+                <input className={`${inputStyle} mt-2`} required type="number" min="1" max="65535" step="1" value={smtpForm.port} onChange={(event) => updateSmtpForm({ port: event.target.value })} />
               </label>
               <label className="block text-sm font-semibold text-slate-700">Connection security
                 <select
                   className={`${inputStyle} mt-2 bg-white text-slate-900`}
                   value={smtpForm.secure ? 'ssl' : 'starttls'}
-                  onChange={(event) => setSmtpForm({ ...smtpForm, secure: event.target.value === 'ssl' })}
+                  onChange={(event) => updateSmtpForm({ secure: event.target.value === 'ssl' })}
                 >
                   <option value="starttls">STARTTLS (commonly port 587)</option>
                   <option value="ssl">TLS/SSL (commonly port 465)</option>
                 </select>
               </label>
               <label className="block text-sm font-semibold text-slate-700">SMTP username
-                <input className={`${inputStyle} mt-2`} required maxLength={254} autoComplete="username" value={smtpForm.username} onChange={(event) => setSmtpForm({ ...smtpForm, username: event.target.value })} />
+                <input className={`${inputStyle} mt-2`} required maxLength={254} autoComplete="username" value={smtpForm.username} onChange={(event) => updateSmtpForm({ username: event.target.value })} />
               </label>
               <label className="block text-sm font-semibold text-slate-700">Sender email address
-                <input className={`${inputStyle} mt-2`} type="email" maxLength={254} placeholder="Defaults to SMTP username" value={smtpForm.fromEmail} onChange={(event) => setSmtpForm({ ...smtpForm, fromEmail: event.target.value })} />
+                <input className={`${inputStyle} mt-2`} type="email" maxLength={254} placeholder="Defaults to SMTP username" value={smtpForm.fromEmail} onChange={(event) => updateSmtpForm({ fromEmail: event.target.value })} />
               </label>
               <label className="block text-sm font-semibold text-slate-700">SMTP password
                 <input
@@ -574,7 +588,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
                   required={!smtpSettings?.passwordSaved}
                   maxLength={512}
                   value={smtpForm.password}
-                  onChange={(event) => setSmtpForm({ ...smtpForm, password: event.target.value })}
+                  onChange={(event) => updateSmtpForm({ password: event.target.value })}
                 />
                 <span className="mt-1 block text-xs font-normal text-slate-500">{smtpSettings?.passwordSaved ? 'Leave blank to keep the saved password.' : 'Enter the mailbox or app password.'}</span>
               </label>
