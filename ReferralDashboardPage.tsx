@@ -4,6 +4,7 @@ import { useUser } from '@clerk/react';
 import { useClerk } from '@clerk/react';
 import { Navigate } from 'react-router-dom';
 import { BankDetails, ReferralCommission, ReferralProfile, dateLabel, referralApi, zar } from './referralApi';
+import ReferralPortalHeader from './components/ReferralPortalHeader';
 
 interface DashboardData {
   role: 'admin' | 'referral';
@@ -99,17 +100,29 @@ const ReferralDashboardPage: React.FC = () => {
     }
   };
 
-  if (!isLoaded || loading) return <div className="min-h-screen bg-gray-50 px-4 py-24 text-center text-gray-600">Loading referral dashboard…</div>;
+  if (!isLoaded || loading) {
+    return (
+      <section className="min-h-screen bg-slate-50 px-4 py-8">
+        <div className="mx-auto max-w-6xl">
+          <ReferralPortalHeader />
+          <p className="py-16 text-center text-gray-600">Loading referral dashboard…</p>
+        </div>
+      </section>
+    );
+  }
   if (!isSignedIn) {
     return (
-      <section className="min-h-screen bg-gray-50 px-4 py-24">
-        <div className="mx-auto max-w-xl rounded-3xl border border-gray-200 bg-white p-10 text-center shadow-sm">
-          <p className="text-sm font-bold uppercase tracking-widest text-blue-700">IPT One referrals</p>
-          <h1 className="mt-3 text-3xl font-black text-gray-900">Your partner dashboard</h1>
-          <p className="mt-3 text-gray-600">Sign in to manage your referral profile, link, payout details and commissions.</p>
-          <div className="mt-7 flex justify-center gap-3">
-            <Link className="rounded-xl bg-blue-700 px-5 py-3 font-bold text-white hover:bg-blue-800" to="/sign-in">Sign in</Link>
-            <Link className="rounded-xl border border-gray-300 px-5 py-3 font-bold text-gray-800 hover:bg-gray-50" to="/sign-up">Create account</Link>
+      <section className="min-h-screen bg-gray-50 px-4 py-8 sm:py-12">
+        <div className="mx-auto max-w-6xl">
+          <ReferralPortalHeader />
+          <div className="mx-auto max-w-xl rounded-3xl border border-gray-200 bg-white p-8 text-center shadow-sm sm:p-10">
+            <p className="text-sm font-bold uppercase tracking-widest text-blue-700">IPT One referrals</p>
+            <h1 className="mt-3 text-3xl font-black text-gray-900">Your affiliate dashboard</h1>
+            <p className="mt-3 text-gray-600">Sign in to manage your referral profile, link, payout details and commissions.</p>
+            <div className="mt-7 flex flex-wrap justify-center gap-3">
+              <Link className="rounded-xl bg-blue-700 px-5 py-3 font-bold text-white hover:bg-blue-800" to="/sign-in">Sign in</Link>
+              <Link className="rounded-xl border border-gray-300 px-5 py-3 font-bold text-gray-800 hover:bg-gray-50" to="/sign-up">Create account</Link>
+            </div>
           </div>
         </div>
       </section>
@@ -119,7 +132,14 @@ const ReferralDashboardPage: React.FC = () => {
     return <Navigate to="/admin/affiliate-dashboard" replace />;
   }
   if (!data?.profile) {
-    return <div className="min-h-screen bg-gray-50 px-4 py-24 text-center text-red-700">{error || 'Your referral profile is not available.'}</div>;
+    return (
+      <section className="min-h-screen bg-slate-50 px-4 py-8">
+        <div className="mx-auto max-w-6xl">
+          <ReferralPortalHeader />
+          <p className="py-12 text-center text-red-700">{error || 'Your referral profile is not available.'}</p>
+        </div>
+      </section>
+    );
   }
 
   const totalOwed = (data.commissions || []).filter((item) => item.status !== 'paid').reduce((sum, item) => sum + Number(item.amount_cents), 0);
@@ -136,6 +156,7 @@ const ReferralDashboardPage: React.FC = () => {
   return (
     <section className="min-h-screen bg-slate-50 px-4 py-12 sm:py-16">
       <div className="mx-auto max-w-6xl">
+        <ReferralPortalHeader />
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
           <div>
             <p className="text-sm font-bold uppercase tracking-[0.18em] text-blue-700">Partner portal</p>
@@ -182,7 +203,7 @@ const ReferralDashboardPage: React.FC = () => {
             <div className="mt-5 grid gap-4">
               <label className={labelClass}>Full name<input className={fieldClass} required maxLength={120} value={profileForm.displayName} onChange={(e) => setProfileForm({ ...profileForm, displayName: e.target.value })} /></label>
               <label className={labelClass}>Business name<input className={fieldClass} maxLength={120} value={profileForm.companyName} onChange={(e) => setProfileForm({ ...profileForm, companyName: e.target.value })} /></label>
-              <label className={labelClass}>Phone number<input className={fieldClass} maxLength={40} value={profileForm.phone} onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })} /></label>
+              <label className={labelClass}>WhatsApp number<input className={fieldClass} maxLength={40} value={profileForm.phone} onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })} /></label>
             </div>
             <button disabled={saving} className="mt-5 rounded-xl bg-slate-900 px-5 py-3 font-bold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save profile'}</button>
           </form>

@@ -10,6 +10,7 @@ import * as analytics from './analytics';
 
 interface ServiceInquiryFormProps {
     serviceName: string;
+    tierOptions?: { value: string; label: string }[];
 }
 
 interface FormErrors {
@@ -24,10 +25,11 @@ interface FormErrors {
   mobileCli?: string;
   numberRotation?: string;
   numberRotationPackage?: string;
+  tier?: string;
   privacy?: string;
 }
 
-const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({ serviceName }) => {
+const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({ serviceName, tierOptions = [] }) => {
   const [formData, setFormData] = useState({ 
       name: "", 
       company: "", 
@@ -39,7 +41,8 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({ serviceName }) 
       agents: "",
       mobileCli: "",
       numberRotation: "",
-      numberRotationPackage: ""
+      numberRotationPackage: "",
+      tier: ""
   });
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
@@ -76,6 +79,9 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({ serviceName }) 
     if (serviceName === 'Number Rotation Inquiry') {
         if (!formData.numberRotationPackage) newErrors.numberRotationPackage = "Please select a package.";
     }
+    if (serviceName === 'Wholesale Rate Sheet Request' && !formData.tier) {
+        newErrors.tier = "Please select a volume tier.";
+    }
     if (!acceptedPrivacy) newErrors.privacy = "You must accept the privacy policy.";
     return newErrors;
   };
@@ -91,6 +97,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({ serviceName }) 
     setStatus('submitting');
     
     try {
+        const { tier, ...commonFormData } = formData;
         const response = await fetch(FORMSPREE_ENDPOINT, {
             method: 'POST',
             headers: { 
@@ -98,7 +105,8 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({ serviceName }) 
                 'Accept': 'application/json'
             },
             body: JSON.stringify({
-                ...formData,
+                ...commonFormData,
+                ...(serviceName === 'Wholesale Rate Sheet Request' ? { tier } : {}),
                 _subject: `New Service Inquiry: ${serviceName}`
             }),
         });
@@ -139,6 +147,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({ serviceName }) 
     if (formData.mobileCli) text += `*Mobile CLI:* ${formData.mobileCli}\n`;
     if (formData.numberRotation) text += `*Number Rotation:* ${formData.numberRotation}\n`;
     if (formData.numberRotationPackage) text += `*Number Rotation Package:* ${formData.numberRotationPackage}\n`;
+    if (formData.tier) text += `*Requested Volume Tier:* ${formData.tier}\n`;
     if (formData.message) text += `*Message:* ${formData.message}\n`;
 
     // Track WhatsApp Click
@@ -331,6 +340,26 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({ serviceName }) 
                         </div>
                     </div>
                 </>
+            )}
+
+            {serviceName === 'Wholesale Rate Sheet Request' && (
+                <div>
+                    <Label htmlFor="tier">Monthly Volume Tier</Label>
+                    <select
+                        id="tier"
+                        value={formData.tier}
+                        onChange={handleChange}
+                        className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.tier ? 'border-red-500' : 'border-gray-300'}`}
+                        aria-invalid={!!errors.tier}
+                        aria-describedby={errors.tier ? 'si-tier-error' : undefined}
+                    >
+                        <option value="">Select a volume tier...</option>
+                        {tierOptions.map((tier) => (
+                            <option key={tier.value} value={tier.value}>{tier.label}</option>
+                        ))}
+                    </select>
+                    {errors.tier && <p id="si-tier-error" className="text-red-600 text-sm mt-1">{errors.tier}</p>}
+                </div>
             )}
 
             <div>

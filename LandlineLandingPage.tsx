@@ -284,7 +284,7 @@ const LandlineLandingPage: React.FC = () => {
       </section>
 
       {/* Simple Footer */}
-      <footer className="bg-gray-900 text-gray-400 py-12 border-t border-gray-800">
+      <footer className="bg-slate-800 text-gray-400 py-12 border-t border-slate-700">
           <div className="max-w-7xl mx-auto px-4 text-center">
               <div onClick={() => navigate('/')} className="cursor-pointer inline-block mb-4">
                    <Logo className="h-8 w-auto opacity-70 hover:opacity-100 transition-opacity" />

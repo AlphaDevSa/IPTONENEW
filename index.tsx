@@ -50,7 +50,7 @@ function AppWithAuthentication() {
         options: {
           logoPlacement: 'inside',
           logoLinkUrl: '/',
-          logoImageUrl: `${window.location.origin}/images/logo.png`,
+          logoImageUrl: `${window.location.origin}/images/Logo2.png`,
         },
         variables: {
           colorPrimary: '#1264a3',

@@ -260,7 +260,13 @@ const WholesaleVoiceRatesPage: React.FC = () => {
                             Rates fluctuate based on interconnect agreements. Fill out the form to receive our latest A-Z rate deck instantly.
                         </p>
                         <div className="bg-white rounded-xl p-6 shadow-inner">
-                            <ServiceInquiryForm serviceName="Wholesale Rate Sheet Request" />
+                            <ServiceInquiryForm
+                                serviceName="Wholesale Rate Sheet Request"
+                                tierOptions={tiers.map(({ name, volume }) => ({
+                                    value: name,
+                                    label: `${name} Tier (${volume})`,
+                                }))}
+                            />
                         </div>
                     </div>
                 </div>

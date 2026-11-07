@@ -14,7 +14,9 @@ import { initializeAffiliateTracking, saveAffiliateLead } from './affiliateTrack
 import { useLocation, useNavigate } from "react-router-dom";
 import ReferralAdminDashboardPage from './ReferralAdminDashboardPage';
 import ReferralDashboardPage from './ReferralDashboardPage';
-import { SignIn, SignUp, useUser } from '@clerk/react';
+import ReferralSignInPage from './ReferralSignInPage';
+import ReferralSignUpPage from './ReferralSignUpPage';
+import { useUser } from '@clerk/react';
 import { Navigate } from 'react-router-dom';
 
 const HomePage = lazy(() => import('./HomePage'));
@@ -370,8 +372,8 @@ const routeComponents: { [key: string]: React.LazyExoticComponent<React.Componen
   '/partners/wholesale': WholesalePage,
   '/admin/affiliate-dashboard': ReferralAdminDashboardPage,
   '/referral/dashboard': ReferralDashboardPage,
-  '/sign-in': () => <SignIn routing="path" path="/sign-in" signUpUrl="/sign-up" fallbackRedirectUrl="/referral/dashboard" />,
-  '/sign-up': () => <SignUp routing="path" path="/sign-up" signInUrl="/sign-in" fallbackRedirectUrl="/referral/dashboard" />,
+  '/sign-in': ReferralSignInPage,
+  '/sign-up': ReferralSignUpPage,
   '/login': () => <Navigate to="/sign-in" replace />,
   '/register': () => <Navigate to="/sign-up" replace />,
 };
@@ -661,6 +663,7 @@ export default function App() {
   }, [currentPath, generateBreadcrumbTrail, location.search]);
 
   const isClerkRoute = currentPath.startsWith('/sign-in') || currentPath.startsWith('/sign-up');
+  const isPortalRoute = isClerkRoute || currentPath === '/referral/dashboard';
   const PageComponent = isClerkRoute
     ? currentPath.startsWith('/sign-in')
       ? routeComponents['/sign-in']
@@ -671,8 +674,8 @@ export default function App() {
 
   return (
     <NavigationProvider value={navigate}>
-      {isClerkRoute ? (
-        <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
+      {isPortalRoute ? (
+        <div className="min-h-screen bg-slate-50 px-4 py-8">
           <PageComponent />
         </div>
       ) : (

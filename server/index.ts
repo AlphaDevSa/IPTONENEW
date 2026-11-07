@@ -65,17 +65,24 @@ const profileFor = async (userId: string) => {
   if (existing.rowCount) return existing.rows[0];
 
   const user = await clerkClient.users.getUser(userId);
-  const name = user.fullName || user.primaryEmailAddress?.emailAddress || 'Referral partner';
+  const unsafeMetadata = user.unsafeMetadata as Record<string, unknown>;
+  const metadataName = [unsafeMetadata.firstName, unsafeMetadata.lastName]
+    .filter((part): part is string => typeof part === 'string')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(' ');
+  const name = user.fullName || metadataName || user.primaryEmailAddress?.emailAddress || 'Referral partner';
   const email = user.primaryEmailAddress?.emailAddress || '';
+  const phone = typeof unsafeMetadata.whatsappNumber === 'string' ? unsafeMetadata.whatsappNumber.trim() : null;
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const code = `IPT-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
     try {
       const created = await pool.query(
-        `INSERT INTO referral_profiles (clerk_user_id, referral_code, display_name, email)
-         VALUES ($1, $2, $3, $4)
+        `INSERT INTO referral_profiles (clerk_user_id, referral_code, display_name, email, phone)
+         VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (clerk_user_id) DO UPDATE SET clerk_user_id = EXCLUDED.clerk_user_id
          RETURNING id, clerk_user_id, referral_code, display_name, company_name, phone, is_active, created_at`,
-        [userId, code, name, email],
+        [userId, code, name, email, phone],
       );
       return created.rows[0];
     } catch (error) {

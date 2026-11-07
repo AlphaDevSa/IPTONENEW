@@ -1,0 +1,1 @@
+- [Affiliate and reseller portals](affiliate-and-reseller-portals.md) — the affiliate referral dashboard is internal; partner/reseller access uses the separate reseller platform.

@@ -181,7 +181,7 @@ const Header: React.FC<HeaderProps> = ({ currentPath }) => {
                             onClick={() => handleNavLinkClick('/referral/dashboard')}
                             className="rounded-lg border border-brand-blue px-3 py-2 text-xs font-semibold text-brand-blue transition-colors hover:bg-blue-50 xl:text-sm"
                         >
-                            Partner portal
+                            Affiliate Portal
                         </button>
                     </div>
                     <div className="lg:hidden flex items-center">
@@ -226,7 +226,7 @@ const Header: React.FC<HeaderProps> = ({ currentPath }) => {
                             onClick={() => handleMobileLinkClick('/referral/dashboard')}
                             className="mt-2 block w-full rounded-md px-3 py-2 text-left text-base font-semibold text-brand-blue hover:bg-blue-50"
                         >
-                            Partner portal
+                            Affiliate Portal
                         </button>
                     </div>
                 </div>
