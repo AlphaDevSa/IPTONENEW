@@ -17,6 +17,56 @@ type ReferralEmailProfile = {
   landing_path: string;
 };
 
+type SmtpSettingsPayload = {
+  host: string;
+  port: number;
+  secure: boolean;
+  username: string;
+  password: string;
+  fromEmail: string;
+};
+
+type ResolvedSmtpConfig = SmtpSettingsPayload & {
+  source: 'admin' | 'environment';
+};
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const smtpEncryptionKey = () => crypto
+  .createHash('sha256')
+  .update(`iptone-smtp-settings-v1:${process.env.SESSION_SECRET}`)
+  .digest();
+
+const encryptSmtpSettings = (settings: SmtpSettingsPayload) => {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', smtpEncryptionKey(), iv);
+  const encrypted = Buffer.concat([
+    cipher.update(JSON.stringify(settings), 'utf8'),
+    cipher.final(),
+  ]);
+  return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64');
+};
+
+const decryptSmtpSettings = (payload: string): SmtpSettingsPayload => {
+  const value = Buffer.from(payload, 'base64');
+  if (value.length < 29) throw new Error('Stored SMTP settings are invalid.');
+  const decipher = crypto.createDecipheriv('aes-256-gcm', smtpEncryptionKey(), value.subarray(0, 12));
+  decipher.setAuthTag(value.subarray(12, 28));
+  const parsed = JSON.parse(Buffer.concat([
+    decipher.update(value.subarray(28)),
+    decipher.final(),
+  ]).toString('utf8')) as Partial<SmtpSettingsPayload>;
+  if (
+    typeof parsed.host !== 'string'
+    || typeof parsed.port !== 'number'
+    || typeof parsed.secure !== 'boolean'
+    || typeof parsed.username !== 'string'
+    || typeof parsed.password !== 'string'
+    || typeof parsed.fromEmail !== 'string'
+  ) throw new Error('Stored SMTP settings are invalid.');
+  return parsed as SmtpSettingsPayload;
+};
+
 export type AffiliateWelcomeEmailStatus = 'sent' | 'not_configured' | 'no_template' | 'failed';
 
 const defaultWelcomeHtml = `<!doctype html>
@@ -45,22 +95,65 @@ const defaultWelcomeHtml = `<!doctype html>
   </body>
 </html>`;
 
-const getSmtpConfig = () => {
+const getEnvironmentSmtpConfig = (): ResolvedSmtpConfig | null => {
   const url = process.env.SMTP_URL?.trim();
   if (!url) return null;
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== 'smtp:' && parsed.protocol !== 'smtps:') return null;
-    const userFromUrl = decodeURIComponent(parsed.username);
-    const from = process.env.SMTP_FROM?.trim() || userFromUrl;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)) return null;
-    return { url, from };
+    const username = decodeURIComponent(parsed.username);
+    const password = decodeURIComponent(parsed.password);
+    const fromEmail = process.env.SMTP_FROM?.trim() || username;
+    if (!parsed.hostname || !emailPattern.test(fromEmail) || Boolean(username) !== Boolean(password)) return null;
+    return {
+      host: parsed.hostname,
+      port: Number(parsed.port) || (parsed.protocol === 'smtps:' ? 465 : 587),
+      secure: parsed.protocol === 'smtps:',
+      username,
+      password,
+      fromEmail,
+      source: 'environment',
+    };
   } catch {
     return null;
   }
 };
 
-export const isAffiliateEmailDeliveryConfigured = () => Boolean(getSmtpConfig());
+const getStoredSmtpConfig = async (pool: Pool): Promise<ResolvedSmtpConfig | null> => {
+  const result = await pool.query<{ encrypted_payload: string }>(
+    'SELECT encrypted_payload FROM affiliate_smtp_settings WHERE id = 1',
+  );
+  const row = result.rows[0];
+  return row ? { ...decryptSmtpSettings(row.encrypted_payload), source: 'admin' } : null;
+};
+
+const resolveSmtpConfig = async (pool: Pool): Promise<ResolvedSmtpConfig | null> =>
+  (await getStoredSmtpConfig(pool)) || getEnvironmentSmtpConfig();
+
+const getSmtpStatus = async (pool: Pool) => {
+  const config = await resolveSmtpConfig(pool);
+  return {
+    configured: Boolean(config),
+    source: config?.source || 'none',
+    host: config?.host || '',
+    port: config?.port || 587,
+    secure: config?.secure || false,
+    username: config?.username || '',
+    fromEmail: config?.fromEmail || '',
+    passwordSaved: Boolean(config?.password),
+  };
+};
+
+const createSmtpTransporter = (smtp: ResolvedSmtpConfig) => nodemailer.createTransport({
+  host: smtp.host,
+  port: smtp.port,
+  secure: smtp.secure,
+  requireTLS: !smtp.secure,
+  ...(smtp.username && smtp.password ? { auth: { user: smtp.username, pass: smtp.password } } : {}),
+  connectionTimeout: 8000,
+  greetingTimeout: 8000,
+  socketTimeout: 12000,
+});
 
 export async function seedDefaultAffiliateWelcomeTemplate(pool: Pool) {
   await pool.query(
@@ -89,11 +182,11 @@ export async function sendAffiliateWelcomeEmail(
   user: AuthUser,
   profile: ReferralEmailProfile,
 ): Promise<AffiliateWelcomeEmailStatus> {
-  const smtp = getSmtpConfig();
-  if (!smtp) return 'not_configured';
-
   let transporter: ReturnType<typeof nodemailer.createTransport> | undefined;
   try {
+    const smtp = await resolveSmtpConfig(pool);
+    if (!smtp) return 'not_configured';
+
     const templateResult = await pool.query<AffiliateEmailTemplate>(
       `SELECT id, subject, html_body
        FROM affiliate_email_templates
@@ -116,22 +209,8 @@ export async function sendAffiliateWelcomeEmail(
     const subject = renderTemplate(template.subject, variables, false).slice(0, 200);
     const html = renderTemplate(template.html_body, variables, true);
 
-    const smtpUrl = new URL(smtp.url);
-    transporter = nodemailer.createTransport({
-      host: smtpUrl.hostname,
-      port: Number(smtpUrl.port) || (smtpUrl.protocol === 'smtps:' ? 465 : 587),
-      secure: smtpUrl.protocol === 'smtps:',
-      ...(smtpUrl.username ? {
-        auth: {
-          user: decodeURIComponent(smtpUrl.username),
-          pass: decodeURIComponent(smtpUrl.password),
-        },
-      } : {}),
-      connectionTimeout: 8000,
-      greetingTimeout: 8000,
-      socketTimeout: 12000,
-    });
-    await transporter.sendMail({ from: smtp.from, to: user.email, subject, html });
+    transporter = createSmtpTransporter(smtp);
+    await transporter.sendMail({ from: smtp.fromEmail, to: user.email, subject, html });
     return 'sent';
   } catch {
     console.warn('Affiliate welcome email delivery failed.');
@@ -186,7 +265,7 @@ export function createAdminEmailRouter(pool: Pool) {
       );
       response.json({
         templates: result.rows,
-        smtpConfigured: isAffiliateEmailDeliveryConfigured(),
+        smtpConfigured: (await getSmtpStatus(pool)).configured,
       });
     } catch {
       response.status(500).json({ error: 'Unable to load email templates.' });
@@ -291,6 +370,87 @@ export function createAdminEmailRouter(pool: Pool) {
       response.json({ deleted: true });
     } catch {
       response.status(500).json({ error: 'Unable to delete the email template.' });
+    }
+  });
+
+  return router;
+}
+
+export function createAdminSmtpSettingsRouter(pool: Pool) {
+  const router = Router();
+  router.use(requireAdmin);
+
+  router.get('/', async (_request, response) => {
+    try {
+      response.json(await getSmtpStatus(pool));
+    } catch {
+      response.status(500).json({ error: 'Unable to load SMTP settings. Re-enter the settings to replace them.' });
+    }
+  });
+
+  router.put('/', async (request, response) => {
+    const body = request.body || {};
+    const host = typeof body.host === 'string' ? body.host.trim().toLowerCase() : '';
+    const port = typeof body.port === 'number' ? body.port : Number(body.port);
+    const secure = body.secure;
+    const username = typeof body.username === 'string' ? body.username.trim() : '';
+    const fromEmailInput = typeof body.fromEmail === 'string' ? body.fromEmail.trim() : '';
+    const fromEmail = fromEmailInput || username;
+    const submittedPassword = typeof body.password === 'string' ? body.password : '';
+
+    if (
+      !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/i.test(host)
+      || !Number.isInteger(port) || port < 1 || port > 65535
+      || typeof secure !== 'boolean'
+      || !username || username.length > 254
+      || !emailPattern.test(fromEmail)
+      || submittedPassword.length > 512
+    ) {
+      return response.status(400).json({ error: 'Enter a valid SMTP host, port, username and sender email.' });
+    }
+
+    let password = submittedPassword;
+    if (!password) {
+      try {
+        const current = await resolveSmtpConfig(pool);
+        if (current?.username === username) password = current.password;
+      } catch {
+        // A new password can replace settings encrypted with an older SESSION_SECRET.
+      }
+    }
+    if (!password) {
+      return response.status(400).json({ error: 'Enter the SMTP password, or leave it blank only when keeping a saved account.' });
+    }
+
+    const settings: SmtpSettingsPayload = { host, port, secure, username, password, fromEmail };
+    try {
+      await pool.query(
+        `INSERT INTO affiliate_smtp_settings (id, encrypted_payload, updated_by)
+         VALUES (1, $1, $2)
+         ON CONFLICT (id) DO UPDATE
+           SET encrypted_payload = EXCLUDED.encrypted_payload,
+               updated_by = EXCLUDED.updated_by,
+               updated_at = NOW()`,
+        [encryptSmtpSettings(settings), (request as AuthRequest).authUser!.id],
+      );
+      response.json(await getSmtpStatus(pool));
+    } catch {
+      response.status(500).json({ error: 'Unable to save SMTP settings securely.' });
+    }
+  });
+
+  router.post('/test', async (_request, response) => {
+    let transporter: ReturnType<typeof nodemailer.createTransport> | undefined;
+    try {
+      const smtp = await resolveSmtpConfig(pool);
+      if (!smtp) return response.status(409).json({ error: 'Save SMTP settings before testing the connection.' });
+      transporter = createSmtpTransporter(smtp);
+      await transporter.verify();
+      response.json({ verified: true, sentEmail: false });
+    } catch {
+      response.status(400).json({ error: 'SMTP connection failed. Check the host, port, security mode, username and password.' });
+    } finally {
+      transporter?.close();
     }
   });
 

@@ -5,7 +5,7 @@ import express from 'express';
 import { Pool } from 'pg';
 import { createServer as createViteServer } from 'vite';
 import { createAuthRouter, hashPassword, loadAuthUser, requireAdmin, requireUser, seedInitialAccounts, type AuthRequest, type AuthUser } from './auth';
-import { createAdminEmailRouter, seedDefaultAffiliateWelcomeTemplate, sendAffiliateWelcomeEmail } from './email';
+import { createAdminEmailRouter, createAdminSmtpSettingsRouter, seedDefaultAffiliateWelcomeTemplate, sendAffiliateWelcomeEmail } from './email';
 import { isAffiliateLandingPath } from '../affiliateLandingPages';
 
 const app = express();
@@ -55,6 +55,7 @@ app.use('/api/auth', createAuthRouter(pool, adminEmail, async (user) => {
   return sendAffiliateWelcomeEmail(pool, user, profile);
 }));
 app.use('/api/admin/email-templates', createAdminEmailRouter(pool));
+app.use('/api/admin/smtp-settings', createAdminSmtpSettingsRouter(pool));
 
 const encryptionKey = () => crypto
   .createHash('sha256')

@@ -25,7 +25,19 @@ interface EmailTemplate {
   updated_at: string;
 }
 
+interface SmtpSettingsData {
+  configured: boolean;
+  source: 'admin' | 'environment' | 'none';
+  host: string;
+  port: number;
+  secure: boolean;
+  username: string;
+  fromEmail: string;
+  passwordSaved: boolean;
+}
+
 const newEmailTemplate = { name: '', subject: '', htmlBody: '', isActive: true, sendOnSignup: false };
+const newSmtpForm = { host: '', port: '587', secure: false, username: '', fromEmail: '', password: '' };
 const inputStyle = 'w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const buttonStyle = 'rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50';
 
@@ -48,6 +60,12 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [emailTemplates, setEmailTemplates] = useState<EmailTemplate[]>([]);
   const [smtpConfigured, setSmtpConfigured] = useState(false);
+  const [smtpSettings, setSmtpSettings] = useState<SmtpSettingsData | null>(null);
+  const [smtpForm, setSmtpForm] = useState(newSmtpForm);
+  const [smtpSaving, setSmtpSaving] = useState(false);
+  const [smtpTesting, setSmtpTesting] = useState(false);
+  const [smtpError, setSmtpError] = useState('');
+  const [smtpNotice, setSmtpNotice] = useState('');
   const [templateForm, setTemplateForm] = useState(newEmailTemplate);
   const [editingTemplateId, setEditingTemplateId] = useState<number | null>(null);
   const [templateSaving, setTemplateSaving] = useState(false);
@@ -75,19 +93,71 @@ const ReferralAdminDashboardPage: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const [adminData, emailData] = await Promise.all([
+      const [adminData, emailData, smtpData] = await Promise.all([
         referralApi<AdminData>('/api/admin/referrals'),
         referralApi<{ templates: EmailTemplate[]; smtpConfigured: boolean }>('/api/admin/email-templates'),
+        referralApi<SmtpSettingsData>('/api/admin/smtp-settings'),
       ]);
       setData(adminData);
       setEmailTemplates(emailData.templates);
-      setSmtpConfigured(emailData.smtpConfigured);
+      setSmtpConfigured(smtpData.configured);
+      setSmtpSettings(smtpData);
+      setSmtpForm({
+        host: smtpData.host,
+        port: String(smtpData.port),
+        secure: smtpData.secure,
+        username: smtpData.username,
+        fromEmail: smtpData.fromEmail,
+        password: '',
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load referral records.');
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const saveSmtpSettings = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSmtpSaving(true);
+    setSmtpError('');
+    setSmtpNotice('');
+    try {
+      const result = await referralApi<SmtpSettingsData>('/api/admin/smtp-settings', {
+        method: 'PUT',
+        body: JSON.stringify({ ...smtpForm, port: Number(smtpForm.port) }),
+      });
+      setSmtpConfigured(result.configured);
+      setSmtpSettings(result);
+      setSmtpForm({
+        host: result.host,
+        port: String(result.port),
+        secure: result.secure,
+        username: result.username,
+        fromEmail: result.fromEmail,
+        password: '',
+      });
+      setSmtpNotice('SMTP settings saved securely. Test the connection before relying on welcome email delivery.');
+    } catch (err) {
+      setSmtpError(err instanceof Error ? err.message : 'Unable to save SMTP settings.');
+    } finally {
+      setSmtpSaving(false);
+    }
+  };
+
+  const testSmtpConnection = async () => {
+    setSmtpTesting(true);
+    setSmtpError('');
+    setSmtpNotice('');
+    try {
+      await referralApi('/api/admin/smtp-settings/test', { method: 'POST' });
+      setSmtpNotice('SMTP connection verified. No test email was sent.');
+    } catch (err) {
+      setSmtpError(err instanceof Error ? err.message : 'SMTP connection test failed.');
+    } finally {
+      setSmtpTesting(false);
+    }
+  };
 
   useEffect(() => {
     if (isSignedIn) void refresh();
@@ -457,8 +527,65 @@ const ReferralAdminDashboardPage: React.FC = () => {
           <p className={`mt-4 rounded-xl px-4 py-3 text-sm ${smtpConfigured ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
             {smtpConfigured
               ? 'SMTP delivery is configured. The active welcome template is sent when an affiliate signs up.'
-              : 'SMTP delivery is not configured. Templates can be saved, but welcome emails will not send until SMTP_URL is added in Replit Secrets.'}
+              : 'SMTP delivery is not configured. Templates can be saved, but welcome emails will not send until SMTP settings are saved here.'}
           </p>
+          <div className="mt-5 rounded-xl border border-slate-200 p-4">
+            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
+              <div>
+                <h3 className="font-bold text-slate-900">SMTP delivery settings</h3>
+                <p className="mt-1 text-xs text-slate-600">
+                  {smtpSettings?.configured
+                    ? smtpSettings.source === 'admin' ? 'Using administrator-saved settings.' : 'Using the SMTP_URL environment setting.'
+                    : 'No SMTP connection is set up yet.'}
+                </p>
+              </div>
+              <span className="text-xs text-slate-500">Passwords are encrypted and never shown again.</span>
+            </div>
+            {smtpError && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{smtpError}</p>}
+            {smtpNotice && <p role="status" className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{smtpNotice}</p>}
+            <form onSubmit={saveSmtpSettings} className="mt-4 grid gap-4 sm:grid-cols-2">
+              <label className="block text-sm font-semibold text-slate-700">SMTP server
+                <input className={`${inputStyle} mt-2`} required maxLength={253} placeholder="mail.example.co.za" value={smtpForm.host} onChange={(event) => setSmtpForm({ ...smtpForm, host: event.target.value })} />
+              </label>
+              <label className="block text-sm font-semibold text-slate-700">Port
+                <input className={`${inputStyle} mt-2`} required type="number" min="1" max="65535" step="1" value={smtpForm.port} onChange={(event) => setSmtpForm({ ...smtpForm, port: event.target.value })} />
+              </label>
+              <label className="block text-sm font-semibold text-slate-700">Connection security
+                <select
+                  className={`${inputStyle} mt-2 bg-white text-slate-900`}
+                  value={smtpForm.secure ? 'ssl' : 'starttls'}
+                  onChange={(event) => setSmtpForm({ ...smtpForm, secure: event.target.value === 'ssl' })}
+                >
+                  <option value="starttls">STARTTLS (commonly port 587)</option>
+                  <option value="ssl">TLS/SSL (commonly port 465)</option>
+                </select>
+              </label>
+              <label className="block text-sm font-semibold text-slate-700">SMTP username
+                <input className={`${inputStyle} mt-2`} required maxLength={254} autoComplete="username" value={smtpForm.username} onChange={(event) => setSmtpForm({ ...smtpForm, username: event.target.value })} />
+              </label>
+              <label className="block text-sm font-semibold text-slate-700">Sender email address
+                <input className={`${inputStyle} mt-2`} type="email" maxLength={254} placeholder="Defaults to SMTP username" value={smtpForm.fromEmail} onChange={(event) => setSmtpForm({ ...smtpForm, fromEmail: event.target.value })} />
+              </label>
+              <label className="block text-sm font-semibold text-slate-700">SMTP password
+                <input
+                  className={`${inputStyle} mt-2`}
+                  type="password"
+                  autoComplete="new-password"
+                  required={!smtpSettings?.passwordSaved}
+                  maxLength={512}
+                  value={smtpForm.password}
+                  onChange={(event) => setSmtpForm({ ...smtpForm, password: event.target.value })}
+                />
+                <span className="mt-1 block text-xs font-normal text-slate-500">{smtpSettings?.passwordSaved ? 'Leave blank to keep the saved password.' : 'Enter the mailbox or app password.'}</span>
+              </label>
+              <div className="flex flex-wrap items-end gap-3 sm:col-span-2">
+                <button type="submit" disabled={smtpSaving} className={buttonStyle}>{smtpSaving ? 'Saving…' : 'Save SMTP settings'}</button>
+                <button type="button" disabled={!smtpConfigured || smtpSaving || smtpTesting} onClick={() => void testSmtpConnection()} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                  {smtpTesting ? 'Testing…' : 'Test saved connection'}
+                </button>
+              </div>
+            </form>
+          </div>
           <p className="mt-3 text-xs text-slate-500">
             Available placeholders: {'{{first_name}}'}, {'{{last_name}}'}, {'{{full_name}}'}, {'{{email}}'}, {'{{referral_code}}'}, {'{{referral_link}}'}, {'{{dashboard_url}}'}.
           </p>
