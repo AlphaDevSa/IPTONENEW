@@ -90,7 +90,7 @@ const HomePage: React.FC = () => {
           icon: <Cloud className="w-8 h-8 text-white" />,
           color: "bg-brand-green",
           textColor: "text-brand-green",
-          link: "/web-hosting"
+          link: "https://website365.co.za"
       }
   ];
 
