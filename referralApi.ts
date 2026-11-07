@@ -20,6 +20,8 @@ export interface ReferralCommission {
   status: 'pending' | 'approved' | 'paid';
   created_at: string;
   paid_at: string | null;
+  sale_amount_cents?: number | string | null;
+  commission_rate_percent?: number | string | null;
   display_name?: string;
   email?: string;
   referral_code?: string;

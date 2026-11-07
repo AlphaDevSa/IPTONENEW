@@ -29,6 +29,14 @@ const newEmailTemplate = { name: '', subject: '', htmlBody: '', isActive: true, 
 const inputStyle = 'w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const buttonStyle = 'rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50';
 
+const zarInputToCents = (value: string): number | null => {
+  const trimmed = value.trim();
+  if (!/^\d{1,7}(?:\.\d{1,2})?$/.test(trimmed)) return null;
+  const [whole, fraction = ''] = trimmed.split('.');
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  return Number.isSafeInteger(cents) && cents > 0 && cents <= 100_000_000 ? cents : null;
+};
+
 const ReferralAdminDashboardPage: React.FC = () => {
   const { isLoaded, user, logout } = useAuth();
   const isSignedIn = Boolean(user);
@@ -45,7 +53,13 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const [templateSaving, setTemplateSaving] = useState(false);
   const [templateError, setTemplateError] = useState('');
   const [templateNotice, setTemplateNotice] = useState('');
-  const [form, setForm] = useState({ profileId: '', amount: '', description: '' });
+  const [form, setForm] = useState({
+    profileId: '',
+    calculationMode: 'sale' as 'sale' | 'manual',
+    saleAmount: '',
+    amount: '',
+    description: '',
+  });
   const [selectedProfile, setSelectedProfile] = useState<ReferralProfile | null>(null);
   const [bankDetails, setBankDetails] = useState<BankDetails | null>(null);
   const [resetLink, setResetLink] = useState('');
@@ -88,9 +102,9 @@ const ReferralAdminDashboardPage: React.FC = () => {
     try {
       await referralApi('/api/admin/commissions', {
         method: 'POST',
-        body: JSON.stringify({ ...form, profileId: Number(form.profileId), amount: Number(form.amount) }),
+        body: JSON.stringify({ ...form, profileId: Number(form.profileId) }),
       });
-      setForm({ profileId: '', amount: '', description: '' });
+      setForm({ profileId: '', calculationMode: 'sale', saleAmount: '', amount: '', description: '' });
       setNotice('Commission added to the referral account.');
       await refresh();
     } catch (err) {
@@ -293,6 +307,12 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const totalOutstanding = data.referrals.reduce((sum, item) => sum + Number(item.outstanding_cents), 0);
   const totalPaid = data.referrals.reduce((sum, item) => sum + Number(item.paid_cents), 0);
   const totalClicks = data.referrals.reduce((sum, item) => sum + Number(item.clicks), 0);
+  const selectedAffiliate = data.referrals.find((profile) => String(profile.id) === form.profileId);
+  const selectedCommissionRate = Number(selectedAffiliate?.commission_percent ?? 0);
+  const saleAmountCents = zarInputToCents(form.saleAmount);
+  const calculatedCommissionCents = saleAmountCents !== null && selectedCommissionRate > 0
+    ? Math.round(saleAmountCents * Math.round(selectedCommissionRate * 100) / 10000)
+    : null;
 
   return (
     <section className="min-h-screen bg-slate-50 px-4 py-12 sm:py-16">
@@ -323,20 +343,62 @@ const ReferralAdminDashboardPage: React.FC = () => {
         <div className="mt-8 grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
           <form onSubmit={addCommission} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="text-xl font-extrabold text-slate-950">Add commission</h2>
-            <p className="mt-2 text-sm text-slate-600">Record a manual commission in South African rand.</p>
+            <p className="mt-2 text-sm text-slate-600">Calculate commission from a sale or record a manual adjustment.</p>
             <label className="mt-5 block text-sm font-semibold text-slate-700">Referral partner
               <select className={`${inputStyle} mt-2`} required value={form.profileId} onChange={(e) => setForm({ ...form, profileId: e.target.value })}>
                 <option value="">Choose a partner</option>
-                {data.referrals.filter((profile) => profile.is_active).map((profile) => <option key={profile.id} value={profile.id}>{profile.display_name} · {profile.referral_code}</option>)}
+                {data.referrals.filter((profile) => profile.is_active).map((profile) => <option key={profile.id} value={profile.id}>{profile.display_name} · {profile.referral_code} · {Number(profile.commission_percent ?? 0).toFixed(2)}%</option>)}
               </select>
             </label>
-            <label className="mt-4 block text-sm font-semibold text-slate-700">Amount (ZAR)
-              <input className={`${inputStyle} mt-2`} required type="number" min="0.01" max="1000000" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
-            </label>
+            <fieldset className="mt-4">
+              <legend className="text-sm font-semibold text-slate-700">Commission method</legend>
+              <div className="mt-2 flex flex-wrap gap-4 text-sm text-slate-700">
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="commission-method" checked={form.calculationMode === 'sale'} onChange={() => setForm({ ...form, calculationMode: 'sale' })} />
+                  Calculate from sale
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="commission-method" checked={form.calculationMode === 'manual'} onChange={() => setForm({ ...form, calculationMode: 'manual' })} />
+                  Manual adjustment
+                </label>
+              </div>
+            </fieldset>
+            {form.calculationMode === 'sale' ? (
+              <>
+                <label className="mt-4 block text-sm font-semibold text-slate-700">Commissionable sale amount (ZAR)
+                  <input
+                    className={`${inputStyle} mt-2`}
+                    required
+                    type="number"
+                    min="0.01"
+                    max="1000000"
+                    step="0.01"
+                    value={form.saleAmount}
+                    onChange={(event) => setForm({ ...form, saleAmount: event.target.value })}
+                  />
+                </label>
+                <div className="mt-3 rounded-xl bg-slate-50 p-3 text-sm">
+                  {!selectedAffiliate
+                    ? <p className="text-slate-600">Choose an affiliate to see the saved rate and commission calculation.</p>
+                    : selectedCommissionRate <= 0
+                      ? <p className="text-amber-800">This affiliate has no commission rate. Set one under Manage or use a manual adjustment.</p>
+                      : (
+                        <div className="flex flex-wrap justify-between gap-2">
+                          <span className="text-slate-600">Rate: <strong className="text-slate-900">{selectedCommissionRate.toFixed(2)}%</strong></span>
+                          <span className="font-bold text-slate-900">Calculated: {calculatedCommissionCents === null ? '—' : zar(calculatedCommissionCents)}</span>
+                        </div>
+                      )}
+                </div>
+              </>
+            ) : (
+              <label className="mt-4 block text-sm font-semibold text-slate-700">Commission amount (ZAR)
+                <input className={`${inputStyle} mt-2`} required type="number" min="0.01" max="1000000" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+              </label>
+            )}
             <label className="mt-4 block text-sm font-semibold text-slate-700">Description
               <input className={`${inputStyle} mt-2`} required maxLength={240} placeholder="e.g. Fibre installation referral" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             </label>
-            <button disabled={saving} className={`${buttonStyle} mt-5`}>{saving ? 'Saving…' : 'Add commission'}</button>
+            <button disabled={saving || (form.calculationMode === 'sale' && (!selectedAffiliate || selectedCommissionRate <= 0 || saleAmountCents === null))} className={`${buttonStyle} mt-5`}>{saving ? 'Saving…' : 'Add commission'}</button>
           </form>
 
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -371,7 +433,10 @@ const ReferralAdminDashboardPage: React.FC = () => {
                   const nextStatus: ReferralCommission['status'] = item.status === 'pending' ? 'approved' : item.status === 'approved' ? 'paid' : 'pending';
                   return <tr key={item.id}>
                     <td className="px-4 py-4"><p className="font-bold">{item.display_name}</p><p className="text-xs text-slate-500">{item.referral_code}</p></td>
-                    <td className="px-4 py-4">{item.description}</td><td className="px-4 py-4 font-bold">{zar(item.amount_cents)}</td><td className="px-4 py-4">{dateLabel(item.created_at)}</td>
+                    <td className="px-4 py-4">
+                      <p>{item.description}</p>
+                      {item.sale_amount_cents != null && item.commission_rate_percent != null && <p className="mt-1 text-xs text-slate-500">Sale {zar(item.sale_amount_cents)} × {Number(item.commission_rate_percent).toFixed(2)}%</p>}
+                    </td><td className="px-4 py-4 font-bold">{zar(item.amount_cents)}</td><td className="px-4 py-4">{dateLabel(item.created_at)}</td>
                     <td className="px-4 py-4"><span className="font-bold capitalize">{item.status}</span></td>
                     <td className="px-4 py-4"><button className="font-bold text-blue-700 underline" onClick={() => void updateCommission(item, nextStatus)}>Mark {nextStatus}</button></td>
                   </tr>;
@@ -486,7 +551,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
                 value={profileEdit.commissionPercent}
                 onChange={(event) => setProfileEdit({ ...profileEdit, commissionPercent: event.target.value })}
               />
-              <span className="mt-1 block text-xs font-normal text-slate-500">Saved for this affiliate. Manual commission entries are not recalculated.</span>
+              <span className="mt-1 block text-xs font-normal text-slate-500">Used for future sale-based calculations. Existing commission entries are unchanged.</span>
             </label>
             <label className="flex items-center gap-3 rounded-xl bg-slate-50 p-3 text-sm font-semibold text-slate-700"><input type="checkbox" checked={profileEdit.isActive} onChange={(e) => setProfileEdit({ ...profileEdit, isActive: e.target.checked })} />Allow this partner’s referral links to track new activity</label>
             <button disabled={saving} className={buttonStyle}>{saving ? 'Saving…' : 'Save profile'}</button>
