@@ -252,8 +252,10 @@ const WholesaleVoiceRatesPage: React.FC = () => {
                     </div>
                 </div>
 
-                <div className="bg-brand-blue rounded-3xl p-10 text-white relative overflow-hidden shadow-2xl">
-                    <div className="absolute top-0 right-0 w-64 h-64 bg-white opacity-5 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none"></div>
+                <div className="bg-brand-blue rounded-3xl p-10 text-white relative shadow-2xl">
+                    <div aria-hidden="true" className="absolute inset-0 rounded-3xl overflow-hidden pointer-events-none">
+                        <div className="absolute top-0 right-0 w-64 h-64 bg-white opacity-5 rounded-full blur-3xl -mr-16 -mt-16"></div>
+                    </div>
                     <div className="relative z-10">
                         <h3 className="text-2xl font-bold mb-4">Request Rate Sheet</h3>
                         <p className="text-blue-100 mb-8">
