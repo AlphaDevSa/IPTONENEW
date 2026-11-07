@@ -15,6 +15,7 @@ interface DashboardData {
 
 const fieldClass = 'mt-2 w-full rounded-xl border border-gray-200 px-4 py-3 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const labelClass = 'text-sm font-semibold text-gray-700';
+const affiliatePublicSiteOrigin = 'https://iptone.co.za';
 
 const ReferralDashboardPage: React.FC = () => {
   const { isLoaded, user, logout } = useAuth();
@@ -58,7 +59,7 @@ const ReferralDashboardPage: React.FC = () => {
 
   const referralLink = useMemo(() => {
     if (!data?.profile) return '';
-    return `${window.location.origin}/?ref=${encodeURIComponent(data.profile.referral_code)}`;
+    return `${affiliatePublicSiteOrigin}/?ref=${encodeURIComponent(data.profile.referral_code)}`;
   }, [data?.profile?.referral_code]);
 
   const saveProfile = async (event: React.FormEvent) => {
