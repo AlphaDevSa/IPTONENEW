@@ -1,3 +1,20 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+select {
+  appearance: auto;
+  color: #111827;
+  color-scheme: light;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+select option {
+  color: #111827;
+  background-color: #ffffff;
+}
+
+select:disabled {
+  cursor: not-allowed;
+}

@@ -673,7 +673,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
         </section>
       </div>
 
-      {selectedProfile && <div role="dialog" aria-modal="true" aria-labelledby="edit-referral-title" className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4">
+      {selectedProfile && <div role="dialog" aria-modal="true" aria-labelledby="edit-referral-title" className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4">
         <div className="my-8 max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
           <div className="flex items-start justify-between gap-4"><div><h2 id="edit-referral-title" className="text-2xl font-black text-slate-950">Manage referral profile</h2><p className="mt-1 text-sm text-slate-500">{selectedProfile.email} · {selectedProfile.referral_code}</p></div><button aria-label="Close profile manager" className="rounded-lg px-3 py-1 text-xl text-slate-500 hover:bg-slate-100" onClick={() => { setSelectedProfile(null); setResetLink(''); setResetLinkExpiry(''); setPasswordForm({ password: '', confirmPassword: '' }); setPasswordError(''); setPasswordMessage(''); }}>×</button></div>
           <form onSubmit={saveProfile} className="mt-5 space-y-4">
