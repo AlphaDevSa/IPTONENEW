@@ -5,6 +5,7 @@ import { ClerkProvider } from '@clerk/react';
 import { publishableKeyFromHost } from '@clerk/react/internal';
 import { shadcn } from '@clerk/themes';
 import App from './App';
+import './styles.css';
 import './vite-env.d.ts';
 
 function migrateHashToPath() {
