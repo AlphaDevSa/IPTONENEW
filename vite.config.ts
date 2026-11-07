@@ -9,6 +9,10 @@ export default defineConfig(({ mode }) => {
         port: 5000,
         host: '0.0.0.0',
         allowedHosts: true,
+        hmr: {
+          port: 24678,
+          clientPort: 3000,
+        },
         watch: {
           ignored: ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/.local/**', '**/.agents/**'],
         },
@@ -19,6 +23,7 @@ export default defineConfig(({ mode }) => {
         'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY)
       },
       resolve: {
+        dedupe: ['react', 'react-dom'],
         alias: {
           '@': path.resolve(__dirname, '.'),
         }
