@@ -177,6 +177,12 @@ const Header: React.FC<HeaderProps> = ({ currentPath }) => {
                                 <button key={item.path} onClick={() => handleNavLinkClick(item.path)} className={`text-xs xl:text-sm hover:text-brand-blue font-medium transition-colors whitespace-nowrap px-1 py-2 ${isLinkActive ? 'text-brand-blue font-semibold' : 'text-gray-600'}`}>{item.name}</button>
                             )
                         })}
+                        <button
+                            onClick={() => handleNavLinkClick('/referral/dashboard')}
+                            className="rounded-lg border border-brand-blue px-3 py-2 text-xs font-semibold text-brand-blue transition-colors hover:bg-blue-50 xl:text-sm"
+                        >
+                            Partner portal
+                        </button>
                     </div>
                     <div className="lg:hidden flex items-center">
                         <button onClick={() => setIsMenuOpen(!isMenuOpen)} aria-label="Open menu" className="p-2 rounded-md hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-brand-blue">
@@ -216,6 +222,12 @@ const Header: React.FC<HeaderProps> = ({ currentPath }) => {
                                 </button>
                             )
                         })}
+                        <button
+                            onClick={() => handleMobileLinkClick('/referral/dashboard')}
+                            className="mt-2 block w-full rounded-md px-3 py-2 text-left text-base font-semibold text-brand-blue hover:bg-blue-50"
+                        >
+                            Partner portal
+                        </button>
                     </div>
                 </div>
             )}

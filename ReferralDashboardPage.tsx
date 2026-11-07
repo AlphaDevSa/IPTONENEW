@@ -1,0 +1,222 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useUser } from '@clerk/react';
+import { BankDetails, ReferralCommission, ReferralProfile, dateLabel, referralApi, zar } from './referralApi';
+
+interface DashboardData {
+  role: 'admin' | 'referral';
+  name?: string;
+  profile?: ReferralProfile;
+  activity?: { clicks: number; leads: number };
+  commissions?: ReferralCommission[];
+  bankDetails?: BankDetails | null;
+}
+
+const fieldClass = 'mt-2 w-full rounded-xl border border-gray-200 px-4 py-3 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
+const labelClass = 'text-sm font-semibold text-gray-700';
+
+const ReferralDashboardPage: React.FC = () => {
+  const { isLoaded, isSignedIn } = useUser();
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [profileForm, setProfileForm] = useState({ displayName: '', companyName: '', phone: '' });
+  const [bankForm, setBankForm] = useState<BankDetails>({
+    accountHolder: '', bankName: '', branchCode: '', accountType: '', accountNumber: '',
+  });
+
+  const refresh = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const result = await referralApi<DashboardData>('/api/referrals/me');
+      setData(result);
+      if (result.profile) {
+        setProfileForm({
+          displayName: result.profile.display_name,
+          companyName: result.profile.company_name || '',
+          phone: result.profile.phone || '',
+        });
+      }
+      if (result.bankDetails) setBankForm(result.bankDetails);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load your account.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isSignedIn) void refresh();
+    else if (isLoaded) setLoading(false);
+  }, [isLoaded, isSignedIn]);
+
+  const referralLink = useMemo(() => {
+    if (!data?.profile) return '';
+    return `${window.location.origin}/?ref=${encodeURIComponent(data.profile.referral_code)}`;
+  }, [data?.profile?.referral_code]);
+
+  const saveProfile = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      await referralApi('/api/referrals/me/profile', {
+        method: 'PUT',
+        body: JSON.stringify(profileForm),
+      });
+      setNotice('Your profile has been saved.');
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save your profile.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveBank = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      await referralApi('/api/referrals/me/bank-details', {
+        method: 'PUT',
+        body: JSON.stringify(bankForm),
+      });
+      setNotice('Your payout details have been saved securely.');
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save payout details.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!isLoaded || loading) return <div className="min-h-screen bg-gray-50 px-4 py-24 text-center text-gray-600">Loading referral dashboard…</div>;
+  if (!isSignedIn) {
+    return (
+      <section className="min-h-screen bg-gray-50 px-4 py-24">
+        <div className="mx-auto max-w-xl rounded-3xl border border-gray-200 bg-white p-10 text-center shadow-sm">
+          <p className="text-sm font-bold uppercase tracking-widest text-blue-700">IPT One referrals</p>
+          <h1 className="mt-3 text-3xl font-black text-gray-900">Your partner dashboard</h1>
+          <p className="mt-3 text-gray-600">Sign in to manage your referral profile, link, payout details and commissions.</p>
+          <div className="mt-7 flex justify-center gap-3">
+            <Link className="rounded-xl bg-blue-700 px-5 py-3 font-bold text-white hover:bg-blue-800" to="/sign-in">Sign in</Link>
+            <Link className="rounded-xl border border-gray-300 px-5 py-3 font-bold text-gray-800 hover:bg-gray-50" to="/sign-up">Create account</Link>
+          </div>
+        </div>
+      </section>
+    );
+  }
+  if (data?.role === 'admin') {
+    return <div className="min-h-screen bg-gray-50 px-4 py-24 text-center"><h1 className="text-3xl font-black text-gray-900">Administrator account</h1><Link className="mt-4 inline-block font-bold text-blue-700 underline" to="/admin/affiliate-dashboard">Open admin referral manager</Link></div>;
+  }
+  if (!data?.profile) {
+    return <div className="min-h-screen bg-gray-50 px-4 py-24 text-center text-red-700">{error || 'Your referral profile is not available.'}</div>;
+  }
+
+  const totalOwed = (data.commissions || []).filter((item) => item.status !== 'paid').reduce((sum, item) => sum + Number(item.amount_cents), 0);
+  const totalPaid = (data.commissions || []).filter((item) => item.status === 'paid').reduce((sum, item) => sum + Number(item.amount_cents), 0);
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(referralLink);
+      setNotice('Referral link copied.');
+    } catch {
+      setNotice(referralLink);
+    }
+  };
+
+  return (
+    <section className="min-h-screen bg-slate-50 px-4 py-12 sm:py-16">
+      <div className="mx-auto max-w-6xl">
+        <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+          <div>
+            <p className="text-sm font-bold uppercase tracking-[0.18em] text-blue-700">Partner portal</p>
+            <h1 className="mt-2 text-3xl font-black text-slate-950 sm:text-4xl">Welcome, {data.profile.display_name || 'Partner'}</h1>
+            <p className="mt-2 text-slate-600">Your referral activity, commissions and account details.</p>
+          </div>
+          <button onClick={() => void refresh()} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">Refresh dashboard</button>
+        </div>
+
+        {error && <p role="alert" className="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+        {notice && <p role="status" className="mt-6 break-all rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
+        {!data.profile.is_active && <p className="mt-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">Your referral account is paused. New clicks will not be credited; contact IPT One for help.</p>}
+
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ['Link clicks', data.activity?.clicks || 0],
+            ['Enquiries', data.activity?.leads || 0],
+            ['Outstanding commission', zar(totalOwed)],
+            ['Paid commission', zar(totalPaid)],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <p className="text-sm text-slate-500">{label}</p><p className="mt-3 text-2xl font-black text-slate-950">{value}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-8 grid gap-6 lg:grid-cols-2">
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="text-xl font-extrabold text-slate-950">Your referral link</h2>
+            <p className="mt-2 text-sm text-slate-600">Share this link to track visits and enquiries from your referrals.</p>
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+              <input aria-label="Referral link" readOnly value={referralLink} className={fieldClass} />
+              <button onClick={() => void copyLink()} className="shrink-0 rounded-xl bg-blue-700 px-5 py-3 font-bold text-white hover:bg-blue-800">Copy link</button>
+            </div>
+            <p className="mt-3 text-xs text-slate-500">Code: <strong>{data.profile.referral_code}</strong></p>
+          </section>
+
+          <form onSubmit={saveProfile} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="text-xl font-extrabold text-slate-950">Referral profile</h2>
+            <p className="mt-2 text-sm text-slate-600">Update the contact information attached to your partner account.</p>
+            <div className="mt-5 grid gap-4">
+              <label className={labelClass}>Full name<input className={fieldClass} required maxLength={120} value={profileForm.displayName} onChange={(e) => setProfileForm({ ...profileForm, displayName: e.target.value })} /></label>
+              <label className={labelClass}>Business name<input className={fieldClass} maxLength={120} value={profileForm.companyName} onChange={(e) => setProfileForm({ ...profileForm, companyName: e.target.value })} /></label>
+              <label className={labelClass}>Phone number<input className={fieldClass} maxLength={40} value={profileForm.phone} onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })} /></label>
+            </div>
+            <button disabled={saving} className="mt-5 rounded-xl bg-slate-900 px-5 py-3 font-bold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save profile'}</button>
+          </form>
+        </div>
+
+        <div className="mt-8 grid gap-6 lg:grid-cols-2">
+          <form onSubmit={saveBank} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="text-xl font-extrabold text-slate-950">Payout bank details</h2>
+            <p className="mt-2 text-sm text-slate-600">Details are encrypted before they are stored and are only available to you and IPT One administrators.</p>
+            {[
+              ['Account holder', 'accountHolder', 'text'],
+              ['Bank name', 'bankName', 'text'],
+              ['Branch code', 'branchCode', 'text'],
+              ['Account type', 'accountType', 'text'],
+              ['Account number', 'accountNumber', 'text'],
+            ].map(([label, key, type]) => (
+              <label key={key} className={`${labelClass} mt-4 block`}>{label}
+                <input className={fieldClass} required type={type} autoComplete="off" maxLength={120} value={bankForm[key as keyof BankDetails]} onChange={(e) => setBankForm({ ...bankForm, [key]: e.target.value })} />
+              </label>
+            ))}
+            <button disabled={saving} className="mt-5 rounded-xl bg-slate-900 px-5 py-3 font-bold text-white disabled:opacity-50">{saving ? 'Saving…' : data.bankDetails ? 'Update bank details' : 'Save bank details'}</button>
+          </form>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="text-xl font-extrabold text-slate-950">Commission history</h2>
+            <p className="mt-2 text-sm text-slate-600">Amounts and payment statuses recorded by IPT One.</p>
+            <div className="mt-4 space-y-3">
+              {!data.commissions?.length && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">No commissions have been added yet.</p>}
+              {data.commissions?.map((item) => (
+                <article key={item.id} className="flex flex-col justify-between gap-2 rounded-xl border border-slate-100 p-4 sm:flex-row sm:items-center">
+                  <div><p className="font-bold text-slate-900">{item.description}</p><p className="mt-1 text-xs text-slate-500">{dateLabel(item.created_at)}</p></div>
+                  <div className="sm:text-right"><p className="font-black text-slate-900">{zar(item.amount_cents)}</p><span className={`mt-1 inline-block rounded-full px-2.5 py-1 text-xs font-bold capitalize ${item.status === 'paid' ? 'bg-emerald-100 text-emerald-800' : item.status === 'approved' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800'}`}>{item.status}</span></div>
+                </article>
+              ))}
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+  );
+};
+
+export default ReferralDashboardPage;

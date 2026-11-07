@@ -1,0 +1,55 @@
+export interface ReferralProfile {
+  id: number;
+  referral_code: string;
+  display_name: string;
+  email?: string;
+  company_name: string;
+  phone: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface ReferralCommission {
+  id: number;
+  profile_id: number;
+  amount_cents: number;
+  currency: string;
+  description: string;
+  status: 'pending' | 'approved' | 'paid';
+  created_at: string;
+  paid_at: string | null;
+  display_name?: string;
+  email?: string;
+  referral_code?: string;
+}
+
+export interface BankDetails {
+  accountHolder: string;
+  bankName: string;
+  branchCode: string;
+  accountType: string;
+  accountNumber: string;
+}
+
+export async function referralApi<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch(path, {
+    ...options,
+    credentials: 'same-origin',
+    headers: {
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...options.headers,
+    },
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || `Request failed (${response.status}).`);
+  }
+  return payload as T;
+}
+
+export const zar = (amountCents: number | string) =>
+  new Intl.NumberFormat('en-ZA', { style: 'currency', currency: 'ZAR' })
+    .format(Number(amountCents) / 100);
+
+export const dateLabel = (value: string) =>
+  new Date(value).toLocaleDateString('en-ZA', { dateStyle: 'medium' });

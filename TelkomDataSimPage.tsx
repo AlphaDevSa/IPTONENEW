@@ -24,6 +24,11 @@ interface FormErrors {
     city?: string; postalCode?: string; province?: string; terms?: string;
 }
 
+interface Plan {
+    name: string;
+    price: string;
+}
+
 const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClose }) => {
     const [formData, setFormData] = useState<OrderFormData>({ 
         name: '', email: '', phone: '', streetAddress: '', 

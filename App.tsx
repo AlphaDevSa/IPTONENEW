@@ -58,7 +58,10 @@ import LandlineLandingPage from "./LandlineLandingPage";
 import * as analytics from './analytics';
 import { initializeAffiliateTracking, saveAffiliateLead } from './affiliateTracking';
 import { useLocation, useNavigate } from "react-router-dom";
-import AffiliateDashboardPage from './AffiliateDashboardPage';
+import ReferralAdminDashboardPage from './ReferralAdminDashboardPage';
+import ReferralDashboardPage from './ReferralDashboardPage';
+import { SignIn, SignUp } from '@clerk/react';
+import { Navigate } from 'react-router-dom';
 
 const pageMetadata: { [key: string]: { title: string; description: string; keywords: string; } } = {
   '/': {
@@ -362,7 +365,12 @@ const routeComponents: { [key: string]: React.FC } = {
   '/partners/agents': AgentsPage,
   '/partners/resellers': ResellersPage,
   '/partners/wholesale': WholesalePage,
-  '/admin/affiliate-dashboard': AffiliateDashboardPage,
+  '/admin/affiliate-dashboard': ReferralAdminDashboardPage,
+  '/referral/dashboard': ReferralDashboardPage,
+  '/sign-in': () => <SignIn routing="path" path="/sign-in" signUpUrl="/sign-up" />,
+  '/sign-up': () => <SignUp routing="path" path="/sign-up" signInUrl="/sign-in" />,
+  '/login': () => <Navigate to="/sign-in" replace />,
+  '/register': () => <Navigate to="/sign-up" replace />,
 };
 
 const updateSeoTags = (metadata: { title: string; description: string; keywords: string; }, path: string) => {
@@ -577,7 +585,37 @@ export default function App() {
   }, [routerNavigate]);
 
   useEffect(() => {
+    const referralParams = new URLSearchParams(location.search);
+    const referralCode = referralParams.get('ref')
+      || referralParams.get('affiliate_id')
+      || referralParams.get('agent_id')
+      || referralParams.get('partner_id')
+      || referralParams.get('affiliate')
+      || referralParams.get('agent')
+      || referralParams.get('partner');
     const affiliate = initializeAffiliateTracking(location.search);
+    if (referralCode) {
+      const sessionKey = `iptone_referral_click_${referralCode.toUpperCase()}`;
+      try {
+        if (!sessionStorage.getItem(sessionKey)) {
+          sessionStorage.setItem(sessionKey, '1');
+          void fetch('/api/referrals/track', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              code: referralCode,
+              eventType: 'click',
+              landingPath: location.pathname,
+              source: referralParams.get('source') || referralParams.get('utm_source') || 'referral',
+              campaign: referralParams.get('campaign') || referralParams.get('utm_campaign') || '',
+            }),
+          }).catch(() => undefined);
+        }
+      } catch {
+        // Tracking remains optional when browser storage is unavailable.
+      }
+    }
     if (affiliate) {
       analytics.event({
         action: 'affiliate_visit',
@@ -597,8 +635,9 @@ export default function App() {
       });
     }
 
-    const isNotFound = !routeComponents[currentPath];
-    const metadataKey = isNotFound ? '404' : currentPath;
+    const isClerkRoute = currentPath.startsWith('/sign-in') || currentPath.startsWith('/sign-up');
+    const isNotFound = !routeComponents[currentPath] && !isClerkRoute;
+    const metadataKey = isNotFound && !isClerkRoute ? '404' : currentPath;
     const metadata = pageMetadata[metadataKey] || pageMetadata['/'];
     const breadcrumbTrail = generateBreadcrumbTrail(currentPath);
     
@@ -611,12 +650,22 @@ export default function App() {
     }
   }, [currentPath, generateBreadcrumbTrail, location.search]);
 
-  const PageComponent = routeComponents[currentPath] || NotFoundPage;
+  const isClerkRoute = currentPath.startsWith('/sign-in') || currentPath.startsWith('/sign-up');
+  const PageComponent = isClerkRoute
+    ? currentPath.startsWith('/sign-in')
+      ? routeComponents['/sign-in']
+      : routeComponents['/sign-up']
+    : routeComponents[currentPath] || NotFoundPage;
   const breadcrumbTrail = generateBreadcrumbTrail(currentPath);
   const isLandingPage = currentPath === '/landline-deal';
 
   return (
     <NavigationProvider value={navigate}>
+      {isClerkRoute ? (
+        <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
+          <PageComponent />
+        </div>
+      ) : (
       <div className={`bg-gray-50 min-h-screen font-sans text-gray-800 ${isLandingPage ? '' : 'pt-24'}`}>
           {!isLandingPage && <Header currentPath={currentPath} />}
           <main>
@@ -634,6 +683,7 @@ export default function App() {
           <FloatingSocialShare />
           <CookieConsentBanner />
       </div>
+      )}
     </NavigationProvider>
   );
 }
