@@ -1,6 +1,7 @@
 export interface ReferralProfile {
   id: number;
   referral_code: string;
+  landing_path: string;
   display_name: string;
   email?: string;
   company_name: string;

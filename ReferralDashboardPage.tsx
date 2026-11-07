@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { BankDetails, ReferralCommission, ReferralProfile, dateLabel, referralApi, zar } from './referralApi';
 import ReferralPortalHeader from './components/ReferralPortalHeader';
 import { useAuth } from './AuthContext';
+import { affiliateLandingPages } from './affiliateLandingPages';
 
 interface DashboardData {
   role: 'admin' | 'referral';
@@ -27,6 +28,7 @@ const ReferralDashboardPage: React.FC = () => {
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
   const [profileForm, setProfileForm] = useState({ displayName: '', companyName: '', phone: '' });
+  const [selectedLandingPath, setSelectedLandingPath] = useState('/');
   const [bankForm, setBankForm] = useState<BankDetails>({
     accountHolder: '', bankName: '', branchCode: '', accountType: '', accountNumber: '',
   });
@@ -43,6 +45,7 @@ const ReferralDashboardPage: React.FC = () => {
           companyName: result.profile.company_name || '',
           phone: result.profile.phone || '',
         });
+        setSelectedLandingPath(result.profile.landing_path || '/');
       }
       if (result.bankDetails) setBankForm(result.bankDetails);
     } catch (err) {
@@ -59,8 +62,9 @@ const ReferralDashboardPage: React.FC = () => {
 
   const referralLink = useMemo(() => {
     if (!data?.profile) return '';
-    return `${affiliatePublicSiteOrigin}/?ref=${encodeURIComponent(data.profile.referral_code)}`;
-  }, [data?.profile?.referral_code]);
+    const landingPath = data.profile.landing_path || '/';
+    return `${affiliatePublicSiteOrigin}${landingPath}?ref=${encodeURIComponent(data.profile.referral_code)}`;
+  }, [data?.profile?.landing_path, data?.profile?.referral_code]);
 
   const saveProfile = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -76,6 +80,27 @@ const ReferralDashboardPage: React.FC = () => {
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save your profile.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveLandingPage = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await referralApi<{ landingPath: string }>('/api/referrals/me/landing-page', {
+        method: 'PUT',
+        body: JSON.stringify({ landingPath: selectedLandingPath }),
+      });
+      setData((current) => current?.profile
+        ? { ...current, profile: { ...current.profile, landing_path: result.landingPath } }
+        : current);
+      setNotice('Referral link destination saved. Your tracking code is unchanged.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save your referral landing page.');
     } finally {
       setSaving(false);
     }
@@ -200,6 +225,27 @@ const ReferralDashboardPage: React.FC = () => {
               <button onClick={() => void copyLink()} className="shrink-0 rounded-xl bg-blue-700 px-5 py-3 font-bold text-white hover:bg-blue-800">Copy link</button>
             </div>
             <p className="mt-3 text-xs text-slate-500">Code: <strong>{data.profile.referral_code}</strong></p>
+            <form onSubmit={saveLandingPage} className="mt-5 border-t border-slate-100 pt-5">
+              <label className={labelClass}>Landing page
+                <select
+                  className={fieldClass}
+                  value={selectedLandingPath}
+                  onChange={(event) => setSelectedLandingPath(event.target.value)}
+                >
+                  {affiliateLandingPages.map((page) => (
+                    <option key={page.path} value={page.path}>{page.label}</option>
+                  ))}
+                </select>
+              </label>
+              <p className="mt-2 text-xs text-slate-500">Choose where visitors land. Your IPT One domain and referral tracking code stay on the link.</p>
+              <button
+                type="submit"
+                disabled={saving || selectedLandingPath === (data.profile.landing_path || '/')}
+                className="mt-4 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {saving ? 'Saving…' : 'Save landing page'}
+              </button>
+            </form>
           </section>
 
           <form onSubmit={saveProfile} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">

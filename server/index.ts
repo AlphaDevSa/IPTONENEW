@@ -5,6 +5,7 @@ import express from 'express';
 import { Pool } from 'pg';
 import { createServer as createViteServer } from 'vite';
 import { createAuthRouter, hashPassword, loadAuthUser, requireAdmin, requireUser, seedInitialAccounts, type AuthRequest, type AuthUser } from './auth';
+import { isAffiliateLandingPath } from '../affiliateLandingPages';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -24,7 +25,7 @@ app.use('/api/auth', createAuthRouter(pool, adminEmail));
 
 const profileFor = async (user: AuthUser) => {
   const existing = await pool.query(
-    'SELECT id, user_id, referral_code, display_name, email, company_name, phone, is_active, created_at FROM referral_profiles WHERE user_id = $1',
+    'SELECT id, user_id, referral_code, landing_path, display_name, email, company_name, phone, is_active, created_at FROM referral_profiles WHERE user_id = $1',
     [user.id],
   );
   if (existing.rowCount) return existing.rows[0];
@@ -37,7 +38,7 @@ const profileFor = async (user: AuthUser) => {
         `INSERT INTO referral_profiles (user_id, referral_code, display_name, email, company_name, phone, is_active)
          VALUES ($1, $2, $3, $4, '', $5, FALSE)
          ON CONFLICT (user_id) WHERE user_id IS NOT NULL DO UPDATE SET user_id = EXCLUDED.user_id
-         RETURNING id, user_id, referral_code, display_name, email, company_name, phone, is_active, created_at`,
+         RETURNING id, user_id, referral_code, landing_path, display_name, email, company_name, phone, is_active, created_at`,
         [user.id, code, name, user.email, user.whatsapp_number],
       );
       return created.rows[0];
@@ -156,6 +157,29 @@ app.put('/api/referrals/me/profile', requireUser, async (req, res) => {
   }
 });
 
+app.put('/api/referrals/me/landing-page', requireUser, async (req, res) => {
+  const user = (req as AuthRequest).authUser!;
+  const landingPath = req.body?.landingPath;
+  if (user.role !== 'affiliate') return res.status(403).json({ error: 'Affiliate access is required.' });
+  if (!isAffiliateLandingPath(landingPath)) {
+    return res.status(400).json({ error: 'Choose a valid IPT One landing page.' });
+  }
+
+  try {
+    const profile = await profileFor(user);
+    const updated = await pool.query(
+      `UPDATE referral_profiles SET landing_path = $1, updated_at = NOW()
+       WHERE id = $2
+       RETURNING landing_path`,
+      [landingPath, profile.id],
+    );
+    if (!updated.rowCount) return res.status(404).json({ error: 'Referral profile not found.' });
+    res.json({ landingPath: updated.rows[0].landing_path });
+  } catch {
+    res.status(500).json({ error: 'Unable to save the referral landing page.' });
+  }
+});
+
 app.put('/api/referrals/me/bank-details', requireUser, async (req, res) => {
   const details = {
     accountHolder: validText(req.body?.accountHolder, 120),
@@ -184,7 +208,7 @@ app.put('/api/referrals/me/bank-details', requireUser, async (req, res) => {
 app.get('/api/admin/referrals', requireAdmin, async (_req, res) => {
   try {
     const result = await pool.query(
-      `SELECT p.id, p.referral_code, p.display_name, p.email, p.company_name, p.phone, p.is_active, p.created_at,
+      `SELECT p.id, p.referral_code, p.landing_path, p.display_name, p.email, p.company_name, p.phone, p.is_active, p.created_at,
           (SELECT COUNT(*)::int FROM referral_events e WHERE e.profile_id = p.id AND e.event_type = 'click') AS clicks,
           (SELECT COUNT(*)::int FROM referral_events e WHERE e.profile_id = p.id AND e.event_type = 'lead') AS leads,
           (SELECT COALESCE(SUM(c.amount_cents), 0)::bigint FROM referral_commissions c WHERE c.profile_id = p.id AND c.status <> 'paid') AS outstanding_cents,
