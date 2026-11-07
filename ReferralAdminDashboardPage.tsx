@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useUser } from '@clerk/react';
+import { useClerk, useUser } from '@clerk/react';
 import { BankDetails, ReferralCommission, ReferralProfile, dateLabel, referralApi, zar } from './referralApi';
 
 interface AdminData {
@@ -17,7 +17,8 @@ const inputStyle = 'w-full rounded-xl border border-slate-200 px-3 py-2.5 text-s
 const buttonStyle = 'rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50';
 
 const ReferralAdminDashboardPage: React.FC = () => {
-  const { isLoaded, isSignedIn } = useUser();
+  const { isLoaded, isSignedIn, user } = useUser();
+  const { signOut } = useClerk();
   const [data, setData] = useState<AdminData>({ referrals: [], commissions: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -45,7 +46,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
   useEffect(() => {
     if (isSignedIn) void refresh();
     else if (isLoaded) setLoading(false);
-  }, [isLoaded, isSignedIn, refresh]);
+  }, [isLoaded, isSignedIn, user?.id, refresh]);
 
   const addCommission = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -139,7 +140,10 @@ const ReferralAdminDashboardPage: React.FC = () => {
             <h1 className="mt-2 text-3xl font-black text-slate-950 sm:text-4xl">Referral manager</h1>
             <p className="mt-2 text-slate-600">Manage partner profiles, link activity and commission payments.</p>
           </div>
-          <button className={buttonStyle} onClick={() => void refresh()}>Refresh data</button>
+          <div className="flex gap-3">
+            <button className={buttonStyle} onClick={() => void refresh()}>Refresh data</button>
+            <button className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50" onClick={() => void signOut({ redirectUrl: '/' })}>Sign out</button>
+          </div>
         </div>
         {error && <p role="alert" className="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         {notice && <p role="status" className="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}

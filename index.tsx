@@ -39,6 +39,8 @@ function AppWithAuthentication() {
       proxyUrl={clerkProxyUrl}
       signInUrl="/sign-in"
       signUpUrl="/sign-up"
+      signInFallbackRedirectUrl="/referral/dashboard"
+      signUpFallbackRedirectUrl="/referral/dashboard"
       routerPush={(to) => navigate(to)}
       routerReplace={(to) => navigate(to, { replace: true })}
       appearance={{

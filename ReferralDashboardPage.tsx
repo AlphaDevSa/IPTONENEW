@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useUser } from '@clerk/react';
+import { useClerk } from '@clerk/react';
+import { Navigate } from 'react-router-dom';
 import { BankDetails, ReferralCommission, ReferralProfile, dateLabel, referralApi, zar } from './referralApi';
 
 interface DashboardData {
@@ -16,7 +18,8 @@ const fieldClass = 'mt-2 w-full rounded-xl border border-gray-200 px-4 py-3 text
 const labelClass = 'text-sm font-semibold text-gray-700';
 
 const ReferralDashboardPage: React.FC = () => {
-  const { isLoaded, isSignedIn } = useUser();
+  const { isLoaded, isSignedIn, user } = useUser();
+  const { signOut } = useClerk();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -51,7 +54,7 @@ const ReferralDashboardPage: React.FC = () => {
   useEffect(() => {
     if (isSignedIn) void refresh();
     else if (isLoaded) setLoading(false);
-  }, [isLoaded, isSignedIn]);
+  }, [isLoaded, isSignedIn, user?.id]);
 
   const referralLink = useMemo(() => {
     if (!data?.profile) return '';
@@ -113,7 +116,7 @@ const ReferralDashboardPage: React.FC = () => {
     );
   }
   if (data?.role === 'admin') {
-    return <div className="min-h-screen bg-gray-50 px-4 py-24 text-center"><h1 className="text-3xl font-black text-gray-900">Administrator account</h1><Link className="mt-4 inline-block font-bold text-blue-700 underline" to="/admin/affiliate-dashboard">Open admin referral manager</Link></div>;
+    return <Navigate to="/admin/affiliate-dashboard" replace />;
   }
   if (!data?.profile) {
     return <div className="min-h-screen bg-gray-50 px-4 py-24 text-center text-red-700">{error || 'Your referral profile is not available.'}</div>;
@@ -139,7 +142,10 @@ const ReferralDashboardPage: React.FC = () => {
             <h1 className="mt-2 text-3xl font-black text-slate-950 sm:text-4xl">Welcome, {data.profile.display_name || 'Partner'}</h1>
             <p className="mt-2 text-slate-600">Your referral activity, commissions and account details.</p>
           </div>
-          <button onClick={() => void refresh()} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">Refresh dashboard</button>
+          <div className="flex gap-3">
+            <button onClick={() => void refresh()} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">Refresh dashboard</button>
+            <button onClick={() => void signOut({ redirectUrl: '/' })} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">Sign out</button>
+          </div>
         </div>
 
         {error && <p role="alert" className="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}

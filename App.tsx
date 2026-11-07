@@ -14,7 +14,7 @@ import { initializeAffiliateTracking, saveAffiliateLead } from './affiliateTrack
 import { useLocation, useNavigate } from "react-router-dom";
 import ReferralAdminDashboardPage from './ReferralAdminDashboardPage';
 import ReferralDashboardPage from './ReferralDashboardPage';
-import { SignIn, SignUp } from '@clerk/react';
+import { SignIn, SignUp, useUser } from '@clerk/react';
 import { Navigate } from 'react-router-dom';
 
 const HomePage = lazy(() => import('./HomePage'));
@@ -370,8 +370,8 @@ const routeComponents: { [key: string]: React.LazyExoticComponent<React.Componen
   '/partners/wholesale': WholesalePage,
   '/admin/affiliate-dashboard': ReferralAdminDashboardPage,
   '/referral/dashboard': ReferralDashboardPage,
-  '/sign-in': () => <SignIn routing="path" path="/sign-in" signUpUrl="/sign-up" />,
-  '/sign-up': () => <SignUp routing="path" path="/sign-up" signInUrl="/sign-in" />,
+  '/sign-in': () => <SignIn routing="path" path="/sign-in" signUpUrl="/sign-up" fallbackRedirectUrl="/referral/dashboard" />,
+  '/sign-up': () => <SignUp routing="path" path="/sign-up" signInUrl="/sign-in" fallbackRedirectUrl="/referral/dashboard" />,
   '/login': () => <Navigate to="/sign-in" replace />,
   '/register': () => <Navigate to="/sign-up" replace />,
 };
@@ -543,6 +543,7 @@ const updateStructuredData = (path: string, trail: { name: string; path: string 
 }
 
 export default function App() {
+  const { isLoaded: authLoaded, isSignedIn } = useUser();
   const location = useLocation();
   const routerNavigate = useNavigate();
   const currentPath = location.pathname || '/';
@@ -586,6 +587,12 @@ export default function App() {
     routerNavigate(path);
     window.scrollTo(0, 0);
   }, [routerNavigate]);
+
+  useEffect(() => {
+    if (currentPath === '/' && authLoaded && isSignedIn) {
+      routerNavigate('/referral/dashboard', { replace: true });
+    }
+  }, [currentPath, authLoaded, isSignedIn, routerNavigate]);
 
   useEffect(() => {
     const referralParams = new URLSearchParams(location.search);

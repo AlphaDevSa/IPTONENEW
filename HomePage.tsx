@@ -661,17 +661,14 @@ const HomePage: React.FC = () => {
                         Don't settle for slow internet. We check availability across <strong>OpenServe, Vumatel, Frogfoot, MetroFibre</strong> and 20+ other networks instantly to find you the best deal.
                     </p>
 
-                    {/* Mock Search Input */}
-                    <div 
-                        onClick={() => navigate('/coverage-check')}
-                        className="group relative max-w-md bg-white rounded-full p-2 pl-6 flex items-center shadow-2xl cursor-pointer hover:scale-[1.02] transition-transform duration-300"
+                    <a
+                        href="https://www.iptoneconnect.co.za"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex rounded-full bg-brand-blue px-8 py-4 font-bold text-white shadow-2xl transition-colors hover:bg-blue-700"
                     >
-                        <MapPin className="w-6 h-6 text-gray-400 mr-3" />
-                        <span className="text-gray-500 text-lg flex-grow">Enter your street address...</span>
-                        <button className="bg-brand-blue text-white rounded-full p-3 px-6 font-bold group-hover:bg-blue-700 transition-colors">
-                            Check Now
-                        </button>
-                    </div>
+                        Check Now
+                    </a>
                     
                     <p className="mt-4 text-sm text-gray-500 pl-4">
                         Checks Fibre, LTE & 5G availability.
