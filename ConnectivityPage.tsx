@@ -1,11 +1,52 @@
 
 import React from 'react';
-import { connectivityCategory } from './servicesData';
 import { useNavigation } from './NavigationContext';
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from './components/Card';
 import { Button } from './components/Button';
-import { Wifi, Tower, Globe, TrendingUp, MapPin, Zap, Tag, Shield, Check, Server, Building, Activity, Smartphone, Signal, SimCard, ArrowRight, CheckCircle } from './components/icons';
+import { Wifi, Tower, Globe, Zap, Shield, Check, Server, Building, Activity, Signal, SimCard, ArrowRight, CheckCircle } from './components/icons';
 import CtaSection from './components/CtaSection';
+
+const connectionServices = [
+    {
+        name: 'Home Fibre',
+        path: '/connectivity/fiber-internet/home',
+        description: 'Fast, reliable fibre for streaming, remote work, and everyday home use.',
+        features: ['Residential fibre plans', 'Check coverage by address', 'Stable home connectivity'],
+        icon: <Wifi className="w-10 h-10 text-brand-blue" />,
+        iconBackground: 'bg-blue-50',
+    },
+    {
+        name: 'Business Fibre',
+        path: '/connectivity/fiber-internet/business',
+        description: 'Business-grade fibre for cloud apps, video calls, and connected teams.',
+        features: ['Symmetrical speed options', 'Business SLA options', 'Static IP options'],
+        icon: <Building className="w-10 h-10 text-indigo-600" />,
+        iconBackground: 'bg-indigo-50',
+    },
+    {
+        name: 'Corporate Fibre',
+        path: '/connectivity/fiber-internet/corporate',
+        description: 'Scalable, high-capacity fibre for organisations with demanding connectivity needs.',
+        features: ['Dedicated fibre options', 'Scalable bandwidth', 'Corporate quote requests'],
+        icon: <Server className="w-10 h-10 text-slate-700" />,
+        iconBackground: 'bg-slate-100',
+    },
+    {
+        name: 'Fixed LTE & 5G',
+        path: '/connectivity/lte-5g',
+        description: 'Plug-and-play wireless internet for homes and offices, without waiting for a fibre installation.',
+        features: ['Fixed-location packages', 'MTN, Telkom, and Vodacom options', 'Fibre alternative or backup'],
+        icon: <Tower className="w-10 h-10 text-purple-600" />,
+        iconBackground: 'bg-purple-50',
+    },
+    {
+        name: 'Mobile Data SIMs',
+        path: '/connectivity/data-sim',
+        description: 'Flexible LTE and 5G data for smartphones, tablets, routers, and mobile teams.',
+        features: ['MTN, Telkom, and Vodacom networks', 'SIM-only options', 'Connect wherever you work'],
+        icon: <SimCard className="w-10 h-10 text-brand-green" />,
+        iconBackground: 'bg-green-50',
+    },
+];
 
 const ConnectivityPage: React.FC = () => {
     const navigate = useNavigation();
@@ -140,46 +181,31 @@ const ConnectivityPage: React.FC = () => {
                 </p>
             </div>
 
-            <div className="grid md:grid-cols-3 gap-8">
-                {connectivityCategory?.subServices?.map((service, index) => {
-                    let icon = <Wifi className="w-10 h-10 text-brand-blue" />;
-                    let bg = "bg-blue-50";
-                    
-                    if (service.path.includes('lte')) {
-                        icon = <Tower className="w-10 h-10 text-purple-600" />;
-                        bg = "bg-purple-50";
-                    } else if (service.path.includes('sim')) {
-                        icon = <SimCard className="w-10 h-10 text-brand-green" />;
-                        bg = "bg-green-50";
-                    }
-
-                    return (
-                        <div key={index} className="bg-white rounded-2xl shadow-sm border border-gray-200 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col">
-                            <div className="p-8 flex-grow">
-                                <div className={`${bg} w-20 h-20 rounded-2xl flex items-center justify-center mb-6`}>
-                                    {icon}
-                                </div>
-                                <h3 className="text-2xl font-bold text-gray-900 mb-3">{service.name}</h3>
-                                <p className="text-gray-600 mb-6 leading-relaxed">
-                                    {service.description}
-                                </p>
-                                <ul className="space-y-3 mb-8">
-                                    {service.subServices?.slice(0, 3).map((sub, idx) => (
-                                        <li key={idx} className="flex items-center text-sm text-gray-600">
-                                            <CheckCircle className="w-4 h-4 text-gray-400 mr-2" />
-                                            {sub.name}
-                                        </li>
-                                    ))}
-                                </ul>
+            <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+                {connectionServices.map((service) => (
+                    <article key={service.path} className="flex flex-col rounded-2xl border border-gray-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl">
+                        <div className="flex-grow p-7">
+                            <div className={`${service.iconBackground} mb-6 flex h-16 w-16 items-center justify-center rounded-2xl`}>
+                                {service.icon}
                             </div>
-                            <div className="p-8 pt-0 mt-auto">
-                                <Button onClick={() => navigate(service.path)} variant="outline" className="w-full justify-between group">
-                                    View Options <ArrowRight className="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" />
-                                </Button>
-                            </div>
+                            <h3 className="mb-3 text-2xl font-bold text-gray-900">{service.name}</h3>
+                            <p className="mb-6 leading-relaxed text-gray-600">{service.description}</p>
+                            <ul className="mb-2 space-y-3">
+                                {service.features.map((feature) => (
+                                    <li key={feature} className="flex items-start text-sm text-gray-600">
+                                        <CheckCircle className="mr-2 mt-0.5 h-4 w-4 shrink-0 text-brand-blue" />
+                                        <span>{feature}</span>
+                                    </li>
+                                ))}
+                            </ul>
                         </div>
-                    );
-                })}
+                        <div className="mt-auto px-7 pb-7">
+                            <Button onClick={() => navigate(service.path)} variant="outline" className="group w-full justify-between">
+                                View Options <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
+                            </Button>
+                        </div>
+                    </article>
+                ))}
             </div>
         </div>
       </section>
