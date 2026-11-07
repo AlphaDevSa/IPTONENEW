@@ -230,7 +230,11 @@ export function requireAdmin(request: Request, response: Response, next: NextFun
   next();
 }
 
-export function createAuthRouter(pool: Pool, adminEmail: string) {
+export function createAuthRouter(
+  pool: Pool,
+  adminEmail: string,
+  sendWelcomeEmail?: (user: AuthUser) => Promise<'sent' | 'not_configured' | 'no_template' | 'failed'>,
+) {
   const router = Router();
   const limitLogin = createRateLimiter('auth-login', 10, 15 * 60 * 1000);
   const limitRegister = createRateLimiter('auth-register', 5, 60 * 60 * 1000);
@@ -272,7 +276,15 @@ export function createAuthRouter(pool: Pool, adminEmail: string) {
         [id, email, firstName, lastName, whatsappNumber, passwordHash],
       );
       await createSession(id, response);
-      response.status(201).json({ user: safeUser(created.rows[0]) });
+      let welcomeEmailStatus: 'sent' | 'not_configured' | 'no_template' | 'failed' = 'not_configured';
+      if (sendWelcomeEmail) {
+        try {
+          welcomeEmailStatus = await sendWelcomeEmail(created.rows[0]);
+        } catch {
+          welcomeEmailStatus = 'failed';
+        }
+      }
+      response.status(201).json({ user: safeUser(created.rows[0]), welcomeEmailStatus });
     } catch (error) {
       if ((error as { code?: string }).code === '23505') {
         return response.status(409).json({ error: 'An account with that email already exists.' });

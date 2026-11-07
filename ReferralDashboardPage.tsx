@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { BankDetails, ReferralCommission, ReferralProfile, dateLabel, referralApi, zar } from './referralApi';
 import ReferralPortalHeader from './components/ReferralPortalHeader';
+import { Logo } from './components/Logo';
 import { useAuth } from './AuthContext';
 import { affiliateLandingPages } from './affiliateLandingPages';
 
@@ -21,6 +22,7 @@ const affiliatePublicSiteOrigin = 'https://iptone.co.za';
 const ReferralDashboardPage: React.FC = () => {
   const { isLoaded, user, logout } = useAuth();
   const isSignedIn = Boolean(user);
+  const location = useLocation();
   const navigate = useNavigate();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -144,8 +146,10 @@ const ReferralDashboardPage: React.FC = () => {
     return (
       <section className="min-h-screen bg-gray-50 px-4 py-8 sm:py-12">
         <div className="mx-auto max-w-6xl">
-          <ReferralPortalHeader />
           <div className="mx-auto max-w-xl rounded-3xl border border-gray-200 bg-white p-8 text-center shadow-sm sm:p-10">
+            <Link to="/" aria-label="IPT One main site" className="mb-6 inline-flex">
+              <Logo className="h-12 w-auto sm:h-14" />
+            </Link>
             <p className="text-sm font-bold uppercase tracking-widest text-blue-700">IPT One referrals</p>
             <h1 className="mt-3 text-3xl font-black text-gray-900">Your affiliate dashboard</h1>
             <p className="mt-3 text-gray-600">Sign in to manage your referral profile, link, payout details and commissions.</p>
@@ -153,6 +157,9 @@ const ReferralDashboardPage: React.FC = () => {
               <Link className="rounded-xl bg-blue-700 px-5 py-3 font-bold text-white hover:bg-blue-800" to="/sign-in">Sign in</Link>
               <Link className="rounded-xl border border-gray-300 px-5 py-3 font-bold text-gray-800 hover:bg-gray-50" to="/sign-up">Create account</Link>
             </div>
+            <p className="mt-6 text-sm">
+              <Link to="/" className="font-semibold text-blue-700 hover:underline">Back to Main Site</Link>
+            </p>
           </div>
         </div>
       </section>
@@ -174,6 +181,7 @@ const ReferralDashboardPage: React.FC = () => {
 
   const totalOwed = (data.commissions || []).filter((item) => item.status !== 'paid').reduce((sum, item) => sum + Number(item.amount_cents), 0);
   const totalPaid = (data.commissions || []).filter((item) => item.status === 'paid').reduce((sum, item) => sum + Number(item.amount_cents), 0);
+  const welcomeEmailStatus = (location.state as { welcomeEmailStatus?: string } | null)?.welcomeEmailStatus;
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(referralLink);
@@ -201,6 +209,15 @@ const ReferralDashboardPage: React.FC = () => {
 
         {error && <p role="alert" className="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         {notice && <p role="status" className="mt-6 break-all rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
+        {welcomeEmailStatus && <p role="status" className={`mt-6 rounded-xl px-4 py-3 text-sm ${welcomeEmailStatus === 'sent' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
+          {welcomeEmailStatus === 'sent'
+            ? 'A welcome email has been sent to your email address.'
+            : welcomeEmailStatus === 'not_configured'
+              ? 'Your account was created, but welcome email delivery is not configured yet. Contact IPT One.'
+              : welcomeEmailStatus === 'no_template'
+                ? 'Your account was created, but no active welcome email template is set. Contact IPT One.'
+                : 'Your account was created, but the welcome email could not be sent. Contact IPT One.'}
+        </p>}
         {!data.profile.is_active && <p className="mt-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{user?.emailVerified ? 'Your referral account is paused. New clicks will not be credited; contact IPT One for help.' : 'Your profile is awaiting IPT One approval. Referral activity will be enabled after approval.'}</p>}
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

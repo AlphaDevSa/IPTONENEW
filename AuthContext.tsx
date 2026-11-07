@@ -19,12 +19,19 @@ interface SignUpDetails {
   password: string;
 }
 
+export type WelcomeEmailStatus = 'sent' | 'not_configured' | 'no_template' | 'failed';
+
+export interface RegistrationResult {
+  user: AuthUser;
+  welcomeEmailStatus: WelcomeEmailStatus;
+}
+
 interface AuthContextValue {
   user: AuthUser | null;
   isLoaded: boolean;
   refresh: () => Promise<AuthUser | null>;
   login: (email: string, password: string) => Promise<AuthUser>;
-  register: (details: SignUpDetails) => Promise<AuthUser>;
+  register: (details: SignUpDetails) => Promise<RegistrationResult>;
   logout: () => Promise<void>;
 }
 
@@ -75,12 +82,12 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   }, []);
 
   const register = useCallback(async (details: SignUpDetails) => {
-    const result = await authRequest<{ user: AuthUser }>('/api/auth/register', {
+    const result = await authRequest<RegistrationResult>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify(details),
     });
     setUser(result.user);
-    return result.user;
+    return result;
   }, []);
 
   const logout = useCallback(async () => {

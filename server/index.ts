@@ -5,6 +5,7 @@ import express from 'express';
 import { Pool } from 'pg';
 import { createServer as createViteServer } from 'vite';
 import { createAuthRouter, hashPassword, loadAuthUser, requireAdmin, requireUser, seedInitialAccounts, type AuthRequest, type AuthUser } from './auth';
+import { createAdminEmailRouter, seedDefaultAffiliateWelcomeTemplate, sendAffiliateWelcomeEmail } from './email';
 import { isAffiliateLandingPath } from '../affiliateLandingPages';
 
 const app = express();
@@ -18,10 +19,10 @@ if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
 if (!process.env.SESSION_SECRET) throw new Error('SESSION_SECRET is required to protect payout details.');
 if (!adminEmail) throw new Error('ADMIN_EMAIL is required to provision the administrator account.');
 await seedInitialAccounts(pool, adminEmail, process.env.INITIAL_ADMIN_PASSWORD || '');
+await seedDefaultAffiliateWelcomeTemplate(pool);
 
 app.use(express.json({ limit: '32kb' }));
 app.use('/api', loadAuthUser(pool));
-app.use('/api/auth', createAuthRouter(pool, adminEmail));
 
 const profileFor = async (user: AuthUser) => {
   const existing = await pool.query(
@@ -48,6 +49,12 @@ const profileFor = async (user: AuthUser) => {
   }
   throw new Error('Unable to generate a unique referral code.');
 };
+
+app.use('/api/auth', createAuthRouter(pool, adminEmail, async (user) => {
+  const profile = await profileFor(user);
+  return sendAffiliateWelcomeEmail(pool, user, profile);
+}));
+app.use('/api/admin/email-templates', createAdminEmailRouter(pool));
 
 const encryptionKey = () => crypto
   .createHash('sha256')
@@ -208,7 +215,7 @@ app.put('/api/referrals/me/bank-details', requireUser, async (req, res) => {
 app.get('/api/admin/referrals', requireAdmin, async (_req, res) => {
   try {
     const result = await pool.query(
-      `SELECT p.id, p.referral_code, p.landing_path, p.display_name, p.email, p.company_name, p.phone, p.is_active, p.created_at,
+      `SELECT p.id, p.referral_code, p.landing_path, p.display_name, p.email, p.company_name, p.phone, p.commission_percent, p.is_active, p.created_at,
           (SELECT COUNT(*)::int FROM referral_events e WHERE e.profile_id = p.id AND e.event_type = 'click') AS clicks,
           (SELECT COUNT(*)::int FROM referral_events e WHERE e.profile_id = p.id AND e.event_type = 'lead') AS leads,
           (SELECT COALESCE(SUM(c.amount_cents), 0)::bigint FROM referral_commissions c WHERE c.profile_id = p.id AND c.status <> 'paid') AS outstanding_cents,
@@ -231,24 +238,39 @@ app.get('/api/admin/referrals', requireAdmin, async (_req, res) => {
 app.patch('/api/admin/referrals/:id', requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid referral profile.' });
+  const rawCommissionPercent = req.body?.commissionPercent;
+  const commissionPercentText = typeof rawCommissionPercent === 'number'
+    ? String(rawCommissionPercent)
+    : typeof rawCommissionPercent === 'string'
+      ? rawCommissionPercent.trim()
+      : '';
   const updates = {
     displayName: validText(req.body?.displayName, 120),
     companyName: validText(req.body?.companyName, 120),
     phone: validText(req.body?.phone, 40),
+    commissionPercent: Number(commissionPercentText),
     isActive: req.body?.isActive,
   };
   if (typeof updates.isActive !== 'boolean' || !updates.displayName) {
     return res.status(400).json({ error: 'Provide a name and active status.' });
   }
+  if (
+    !/^\d{1,3}(?:\.\d{1,2})?$/.test(commissionPercentText)
+    || !Number.isFinite(updates.commissionPercent)
+    || updates.commissionPercent < 0
+    || updates.commissionPercent > 100
+  ) {
+    return res.status(400).json({ error: 'Commission rate must be between 0 and 100 percent, with up to two decimal places.' });
+  }
   try {
     const result = await pool.query(
       `UPDATE referral_profiles SET display_name = $1, company_name = $2, phone = $3,
-         is_active = $4, updated_at = NOW()
-       WHERE id = $5 RETURNING id`,
-      [updates.displayName, updates.companyName, updates.phone, updates.isActive, id],
+         commission_percent = $4, is_active = $5, updated_at = NOW()
+       WHERE id = $6 RETURNING id, commission_percent`,
+      [updates.displayName, updates.companyName, updates.phone, updates.commissionPercent, updates.isActive, id],
     );
     if (!result.rowCount) return res.status(404).json({ error: 'Referral profile not found.' });
-    res.json({ saved: true });
+    res.json({ saved: true, commissionPercent: result.rows[0].commission_percent });
   } catch {
     res.status(500).json({ error: 'Unable to update referral profile.' });
   }

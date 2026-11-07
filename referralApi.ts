@@ -6,6 +6,7 @@ export interface ReferralProfile {
   email?: string;
   company_name: string;
   phone: string;
+  commission_percent?: number | string;
   is_active: boolean;
   created_at: string;
 }

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import ReferralPortalHeader from './components/ReferralPortalHeader';
+import { Logo } from './components/Logo';
 import { useAuth } from './AuthContext';
 
 const inputClass =
@@ -31,8 +31,10 @@ const ReferralSignInPage: React.FC = () => {
 
   return (
     <main className="mx-auto w-full max-w-md">
-      <ReferralPortalHeader />
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-900/5 sm:p-8">
+        <Link to="/" aria-label="IPT One main site" className="mb-6 inline-flex">
+          <Logo className="h-12 w-auto sm:h-14" />
+        </Link>
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">IPT One Affiliate Portal</p>
         <h1 className="mt-2 text-2xl font-black text-slate-950">Sign in</h1>
         <p className="mt-2 text-sm leading-6 text-slate-600">Sign in to manage your referral account.</p>
@@ -58,6 +60,9 @@ const ReferralSignInPage: React.FC = () => {
           </button>
           <p className="pt-2 text-center text-sm text-slate-600">
             Need an account? <Link to="/sign-up" className="font-bold text-blue-700 hover:underline">Create one</Link>
+          </p>
+          <p className="pt-2 text-center text-sm">
+            <Link to="/" className="font-semibold text-blue-700 hover:underline">Back to Main Site</Link>
           </p>
         </form>
       </section>
