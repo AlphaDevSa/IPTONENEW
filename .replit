@@ -31,6 +31,10 @@ waitForPort = 5000
 outputType = "webview"
 
 [[ports]]
+localPort = 3001
+externalPort = 80
+
+[[ports]]
 localPort = 5000
 externalPort = 5000
 
@@ -46,3 +50,8 @@ ADMIN_EMAIL = "info@iptone.co.za"
 [postMerge]
 path = "scripts/post-merge.sh"
 timeoutMs = 180000
+
+[deployment]
+deploymentTarget = "autoscale"
+run = ["npm", "run", "start"]
+build = ["npm", "run", "build"]
