@@ -3,7 +3,7 @@
 ## Running on Replit
 - Stack: React 19, TypeScript, React Router, and Vite. Keep the imported structure.
 - Click Run to start the `Start application` workflow (`npm run dev`).
-- Vite serves on `0.0.0.0:5000`; Replit maps local port 5000 to the HTTPS preview host. Use the preview URL without `:5000` (the explicit-port URL returns 502).
+- Vite serves on `0.0.0.0:5000`; Replit maps it to external port 5000, so the development preview URL includes `:5000`.
 - Install the existing dependencies with `npm ci` when setting up a fresh checkout.
 - Build the static site with `npm run build`; output is written to `dist/`.
 
