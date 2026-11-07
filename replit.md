@@ -16,7 +16,7 @@
 ## Referral partner portal
 - Sign-in and account creation use app-managed email/password accounts in PostgreSQL. Do not add Clerk. Affiliates register at `/sign-up`; the referral dashboard is at `/referral/dashboard`.
 - `ADMIN_EMAIL` identifies the only administrator. The first admin account is bootstrapped from `INITIAL_ADMIN_PASSWORD`; public sign-up cannot claim the administrator address.
-- No mail provider is connected. New affiliate profiles remain paused until approved, and administrators generate one-time password reset links to share out of band; links expire after 30 minutes.
+- No mail provider is connected. New affiliate profiles remain paused until approved. Administrators can set an affiliate password in profile management or generate a one-time reset link to share out of band; links expire after 30 minutes.
 - Referral profiles, click/enquiry events, commission records and encrypted bank details are stored in the Replit PostgreSQL database. New commission entries are manual ZAR amounts with pending, approved and paid states; this feature does not initiate bank transfers.
 - Referral codes are shared as `/?ref=IPT-CODE`. Clicks are counted once per browser session; successful contact/agent form submissions with a stored referral are counted as enquiries.
 - Payout account details are encrypted with AES-256-GCM using a key derived from `SESSION_SECRET`. Keep that secret stable: rotating it makes previously stored bank details unreadable. Account details are only returned to the signed-in referral owner or the allowlisted administrator.

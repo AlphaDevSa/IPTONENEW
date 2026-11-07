@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { Pool } from 'pg';
 import { createServer as createViteServer } from 'vite';
-import { createAuthRouter, loadAuthUser, requireAdmin, requireUser, seedInitialAccounts, type AuthRequest, type AuthUser } from './auth';
+import { createAuthRouter, hashPassword, loadAuthUser, requireAdmin, requireUser, seedInitialAccounts, type AuthRequest, type AuthUser } from './auth';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -230,6 +230,62 @@ app.patch('/api/admin/referrals/:id', requireAdmin, async (req, res) => {
   }
 });
 
+app.post('/api/admin/referrals/:id/password', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid referral profile.' });
+  if (password.length < 12 || password.length > 128) {
+    return res.status(400).json({ error: 'Password must be between 12 and 128 characters.' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const profile = await client.query<{ user_id: string | null; role: string | null }>(
+      `SELECT p.user_id, u.role
+       FROM referral_profiles p
+       LEFT JOIN app_users u ON u.id = p.user_id
+       WHERE p.id = $1
+       FOR UPDATE OF p`,
+      [id],
+    );
+    if (!profile.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Referral profile not found.' });
+    }
+    const { user_id: userId, role } = profile.rows[0];
+    if (!userId) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'This legacy referral profile has not been registered in the new login system.' });
+    }
+    if (role !== 'affiliate') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'This profile is not linked to an affiliate account.' });
+    }
+
+    const passwordHash = await hashPassword(password);
+    const updated = await client.query(
+      `UPDATE app_users SET password_hash = $1, updated_at = NOW()
+       WHERE id = $2 AND role = 'affiliate'
+       RETURNING id`,
+      [passwordHash, userId],
+    );
+    if (!updated.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Affiliate account could not be updated.' });
+    }
+    await client.query('DELETE FROM app_auth_sessions WHERE user_id = $1', [userId]);
+    await client.query('DELETE FROM app_password_reset_tokens WHERE user_id = $1', [userId]);
+    await client.query('COMMIT');
+    res.json({ passwordUpdated: true, sessionsRevoked: true });
+  } catch {
+    await client.query('ROLLBACK').catch(() => undefined);
+    res.status(500).json({ error: 'Unable to change the affiliate password.' });
+  } finally {
+    client.release();
+  }
+});
+
 app.post('/api/admin/commissions', requireAdmin, async (req, res) => {
   const profileId = Number(req.body?.profileId);
   const amount = Number(req.body?.amount);
@@ -255,13 +311,17 @@ app.post('/api/admin/referrals/:id/password-reset-link', requireAdmin, async (re
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid referral profile.' });
   try {
-    const profile = await pool.query<{ user_id: string | null }>(
-      'SELECT user_id FROM referral_profiles WHERE id = $1',
+    const profile = await pool.query<{ user_id: string | null; role: string | null }>(
+      `SELECT p.user_id, u.role
+       FROM referral_profiles p
+       LEFT JOIN app_users u ON u.id = p.user_id
+       WHERE p.id = $1`,
       [id],
     );
     if (!profile.rowCount) return res.status(404).json({ error: 'Referral profile not found.' });
-    const userId = profile.rows[0].user_id;
+    const { user_id: userId, role } = profile.rows[0];
     if (!userId) return res.status(409).json({ error: 'This legacy account has not been registered in the new login system.' });
+    if (role !== 'affiliate') return res.status(409).json({ error: 'This profile is not linked to an affiliate account.' });
 
     const token = crypto.randomBytes(32).toString('base64url');
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');

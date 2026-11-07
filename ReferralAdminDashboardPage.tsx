@@ -30,6 +30,9 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const [bankDetails, setBankDetails] = useState<BankDetails | null>(null);
   const [resetLink, setResetLink] = useState('');
   const [resetLinkExpiry, setResetLinkExpiry] = useState('');
+  const [passwordForm, setPasswordForm] = useState({ password: '', confirmPassword: '' });
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordMessage, setPasswordMessage] = useState('');
   const [profileEdit, setProfileEdit] = useState({
     displayName: '', companyName: '', phone: '', isActive: true,
   });
@@ -89,6 +92,9 @@ const ReferralAdminDashboardPage: React.FC = () => {
     setBankDetails(null);
     setResetLink('');
     setResetLinkExpiry('');
+    setPasswordForm({ password: '', confirmPassword: '' });
+    setPasswordError('');
+    setPasswordMessage('');
     setProfileEdit({
       displayName: profile.display_name,
       companyName: profile.company_name || '',
@@ -141,6 +147,35 @@ const ReferralAdminDashboardPage: React.FC = () => {
       setNotice('One-time password reset link created. Send it to the affiliate through a trusted channel.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to create a password reset link.');
+    }
+  };
+
+  const changeAffiliatePassword = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!selectedProfile) return;
+    setPasswordError('');
+    setPasswordMessage('');
+    if (passwordForm.password !== passwordForm.confirmPassword) {
+      setPasswordError('The passwords do not match.');
+      return;
+    }
+    if (passwordForm.password.length < 12 || passwordForm.password.length > 128) {
+      setPasswordError('Use a password between 12 and 128 characters.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await referralApi(`/api/admin/referrals/${selectedProfile.id}/password`, {
+        method: 'POST',
+        body: JSON.stringify({ password: passwordForm.password }),
+      });
+      setPasswordForm({ password: '', confirmPassword: '' });
+      setPasswordMessage('Password changed. All active sessions were signed out; share the new password securely.');
+    } catch (err) {
+      setPasswordError(err instanceof Error ? err.message : 'Unable to change the affiliate password.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -260,7 +295,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
 
       {selectedProfile && <div role="dialog" aria-modal="true" aria-labelledby="edit-referral-title" className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4">
         <div className="my-8 max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
-          <div className="flex items-start justify-between gap-4"><div><h2 id="edit-referral-title" className="text-2xl font-black text-slate-950">Manage referral profile</h2><p className="mt-1 text-sm text-slate-500">{selectedProfile.email} · {selectedProfile.referral_code}</p></div><button aria-label="Close profile manager" className="rounded-lg px-3 py-1 text-xl text-slate-500 hover:bg-slate-100" onClick={() => { setSelectedProfile(null); setResetLink(''); setResetLinkExpiry(''); }}>×</button></div>
+          <div className="flex items-start justify-between gap-4"><div><h2 id="edit-referral-title" className="text-2xl font-black text-slate-950">Manage referral profile</h2><p className="mt-1 text-sm text-slate-500">{selectedProfile.email} · {selectedProfile.referral_code}</p></div><button aria-label="Close profile manager" className="rounded-lg px-3 py-1 text-xl text-slate-500 hover:bg-slate-100" onClick={() => { setSelectedProfile(null); setResetLink(''); setResetLinkExpiry(''); setPasswordForm({ password: '', confirmPassword: '' }); setPasswordError(''); setPasswordMessage(''); }}>×</button></div>
           <form onSubmit={saveProfile} className="mt-5 space-y-4">
             {[
               ['Full name', 'displayName'], ['Business name', 'companyName'], ['Phone', 'phone'],
@@ -269,16 +304,49 @@ const ReferralAdminDashboardPage: React.FC = () => {
             <button disabled={saving} className={buttonStyle}>{saving ? 'Saving…' : 'Save profile'}</button>
           </form>
           <div className="mt-6 border-t border-slate-100 pt-5">
-            <h3 className="font-bold text-slate-900">Password reset</h3>
-            <p className="mt-1 text-xs text-slate-500">Email delivery is disabled. Generate a one-time link and share it through a trusted channel. It expires in 30 minutes.</p>
-            <button type="button" className="mt-3 rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50" onClick={() => void createPasswordResetLink()}>Generate reset link</button>
-            {resetLink && <div className="mt-3 space-y-2">
-              <label className="block text-xs font-semibold text-slate-600">One-time reset link
-                <input readOnly value={resetLink} className={`${inputStyle} mt-1 text-xs`} onFocus={(event) => event.currentTarget.select()} />
+            <h3 className="font-bold text-slate-900">Change affiliate password</h3>
+            <p className="mt-1 text-xs text-slate-500">Set a new password now. This signs the affiliate out of all active sessions; share the new password through a trusted channel.</p>
+            {passwordError && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{passwordError}</p>}
+            {passwordMessage && <p role="status" className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{passwordMessage}</p>}
+            <form onSubmit={changeAffiliatePassword} className="mt-3 space-y-3">
+              <label className="block text-xs font-semibold text-slate-600">New password
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={12}
+                  maxLength={128}
+                  required
+                  value={passwordForm.password}
+                  onChange={(event) => setPasswordForm({ ...passwordForm, password: event.target.value })}
+                  className={`${inputStyle} mt-1`}
+                />
               </label>
-              <button type="button" className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-bold text-white hover:bg-blue-800" onClick={() => void copyResetLink()}>Copy reset link</button>
-              <p className="text-xs text-slate-500">Expires {new Date(resetLinkExpiry).toLocaleString('en-ZA')} and can only be used once.</p>
-            </div>}
+              <label className="block text-xs font-semibold text-slate-600">Confirm new password
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={12}
+                  maxLength={128}
+                  required
+                  value={passwordForm.confirmPassword}
+                  onChange={(event) => setPasswordForm({ ...passwordForm, confirmPassword: event.target.value })}
+                  className={`${inputStyle} mt-1`}
+                />
+              </label>
+              <button type="submit" disabled={saving} className={buttonStyle}>{saving ? 'Changing…' : 'Change password'}</button>
+            </form>
+            <div className="mt-5 border-t border-slate-100 pt-4">
+              <h4 className="text-sm font-bold text-slate-900">Or send a one-time reset link</h4>
+              <p className="mt-1 text-xs text-slate-500">Email delivery is disabled. Generate a link and share it through a trusted channel. It expires in 30 minutes.</p>
+              <button type="button" disabled={saving} className="mt-3 rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50" onClick={() => void createPasswordResetLink()}>Generate reset link</button>
+              {resetLink && <div className="mt-3 space-y-2">
+                <label className="block text-xs font-semibold text-slate-600">One-time reset link
+                  <input readOnly value={resetLink} className={`${inputStyle} mt-1 text-xs`} onFocus={(event) => event.currentTarget.select()} />
+                </label>
+                <button type="button" className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-bold text-white hover:bg-blue-800" onClick={() => void copyResetLink()}>Copy reset link</button>
+                <p className="text-xs text-slate-500">Expires {new Date(resetLinkExpiry).toLocaleString('en-ZA')} and can only be used once.</p>
+              </div>}
+            </div>
           </div>
           <div className="mt-6 border-t border-slate-100 pt-5">
             <h3 className="font-bold text-slate-900">Payout bank details</h3>
