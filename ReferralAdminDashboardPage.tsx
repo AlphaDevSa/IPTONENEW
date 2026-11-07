@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useClerk, useUser } from '@clerk/react';
+import { Link, useNavigate } from 'react-router-dom';
 import { BankDetails, ReferralCommission, ReferralProfile, dateLabel, referralApi, zar } from './referralApi';
+import { useAuth } from './AuthContext';
 
 interface AdminData {
   referrals: (ReferralProfile & {
@@ -17,8 +17,9 @@ const inputStyle = 'w-full rounded-xl border border-slate-200 px-3 py-2.5 text-s
 const buttonStyle = 'rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50';
 
 const ReferralAdminDashboardPage: React.FC = () => {
-  const { isLoaded, isSignedIn, user } = useUser();
-  const { signOut } = useClerk();
+  const { isLoaded, user, logout } = useAuth();
+  const isSignedIn = Boolean(user);
+  const navigate = useNavigate();
   const [data, setData] = useState<AdminData>({ referrals: [], commissions: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -27,6 +28,8 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const [form, setForm] = useState({ profileId: '', amount: '', description: '' });
   const [selectedProfile, setSelectedProfile] = useState<ReferralProfile | null>(null);
   const [bankDetails, setBankDetails] = useState<BankDetails | null>(null);
+  const [resetLink, setResetLink] = useState('');
+  const [resetLinkExpiry, setResetLinkExpiry] = useState('');
   const [profileEdit, setProfileEdit] = useState({
     displayName: '', companyName: '', phone: '', isActive: true,
   });
@@ -84,6 +87,8 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const editProfile = (profile: ReferralProfile & { clicks: number; leads: number }) => {
     setSelectedProfile(profile);
     setBankDetails(null);
+    setResetLink('');
+    setResetLinkExpiry('');
     setProfileEdit({
       displayName: profile.display_name,
       companyName: profile.company_name || '',
@@ -122,9 +127,44 @@ const ReferralAdminDashboardPage: React.FC = () => {
     }
   };
 
+  const createPasswordResetLink = async () => {
+    if (!selectedProfile) return;
+    setError('');
+    setNotice('');
+    try {
+      const result = await referralApi<{ resetPath: string; expiresAt: string }>(
+        `/api/admin/referrals/${selectedProfile.id}/password-reset-link`,
+        { method: 'POST' },
+      );
+      setResetLink(new URL(result.resetPath, window.location.origin).toString());
+      setResetLinkExpiry(result.expiresAt);
+      setNotice('One-time password reset link created. Send it to the affiliate through a trusted channel.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to create a password reset link.');
+    }
+  };
+
+  const copyResetLink = async () => {
+    if (!resetLink) return;
+    try {
+      await navigator.clipboard.writeText(resetLink);
+      setNotice('Password reset link copied. It expires after 30 minutes and works once.');
+    } catch {
+      setNotice('Copy the reset link from the field below and share it through a trusted channel.');
+    }
+  };
+
+  const signOut = async () => {
+    await logout();
+    navigate('/', { replace: true });
+  };
+
   if (!isLoaded || loading) return <div className="min-h-screen bg-slate-50 px-4 py-24 text-center text-slate-600">Loading admin dashboard…</div>;
   if (!isSignedIn) {
     return <div className="min-h-screen bg-slate-50 px-4 py-24 text-center"><h1 className="text-3xl font-black text-slate-950">Admin sign in required</h1><Link className="mt-4 inline-block font-bold text-blue-700 underline" to="/sign-in">Sign in</Link></div>;
+  }
+  if (user?.role !== 'admin') {
+    return <div className="min-h-screen bg-slate-50 px-4 py-24 text-center"><h1 className="text-3xl font-black text-slate-950">Administrator access required</h1><Link className="mt-4 inline-block font-bold text-blue-700 underline" to="/referral/dashboard">Open affiliate dashboard</Link></div>;
   }
 
   const totalOutstanding = data.referrals.reduce((sum, item) => sum + Number(item.outstanding_cents), 0);
@@ -142,7 +182,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
           </div>
           <div className="flex gap-3">
             <button className={buttonStyle} onClick={() => void refresh()}>Refresh data</button>
-            <button className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50" onClick={() => void signOut({ redirectUrl: '/' })}>Sign out</button>
+            <button className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50" onClick={() => void signOut()}>Sign out</button>
           </div>
         </div>
         {error && <p role="alert" className="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
@@ -220,7 +260,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
 
       {selectedProfile && <div role="dialog" aria-modal="true" aria-labelledby="edit-referral-title" className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4">
         <div className="my-8 max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
-          <div className="flex items-start justify-between gap-4"><div><h2 id="edit-referral-title" className="text-2xl font-black text-slate-950">Manage referral profile</h2><p className="mt-1 text-sm text-slate-500">{selectedProfile.email} · {selectedProfile.referral_code}</p></div><button aria-label="Close profile manager" className="rounded-lg px-3 py-1 text-xl text-slate-500 hover:bg-slate-100" onClick={() => setSelectedProfile(null)}>×</button></div>
+          <div className="flex items-start justify-between gap-4"><div><h2 id="edit-referral-title" className="text-2xl font-black text-slate-950">Manage referral profile</h2><p className="mt-1 text-sm text-slate-500">{selectedProfile.email} · {selectedProfile.referral_code}</p></div><button aria-label="Close profile manager" className="rounded-lg px-3 py-1 text-xl text-slate-500 hover:bg-slate-100" onClick={() => { setSelectedProfile(null); setResetLink(''); setResetLinkExpiry(''); }}>×</button></div>
           <form onSubmit={saveProfile} className="mt-5 space-y-4">
             {[
               ['Full name', 'displayName'], ['Business name', 'companyName'], ['Phone', 'phone'],
@@ -228,6 +268,18 @@ const ReferralAdminDashboardPage: React.FC = () => {
             <label className="flex items-center gap-3 rounded-xl bg-slate-50 p-3 text-sm font-semibold text-slate-700"><input type="checkbox" checked={profileEdit.isActive} onChange={(e) => setProfileEdit({ ...profileEdit, isActive: e.target.checked })} />Allow this partner’s referral links to track new activity</label>
             <button disabled={saving} className={buttonStyle}>{saving ? 'Saving…' : 'Save profile'}</button>
           </form>
+          <div className="mt-6 border-t border-slate-100 pt-5">
+            <h3 className="font-bold text-slate-900">Password reset</h3>
+            <p className="mt-1 text-xs text-slate-500">Email delivery is disabled. Generate a one-time link and share it through a trusted channel. It expires in 30 minutes.</p>
+            <button type="button" className="mt-3 rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50" onClick={() => void createPasswordResetLink()}>Generate reset link</button>
+            {resetLink && <div className="mt-3 space-y-2">
+              <label className="block text-xs font-semibold text-slate-600">One-time reset link
+                <input readOnly value={resetLink} className={`${inputStyle} mt-1 text-xs`} onFocus={(event) => event.currentTarget.select()} />
+              </label>
+              <button type="button" className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-bold text-white hover:bg-blue-800" onClick={() => void copyResetLink()}>Copy reset link</button>
+              <p className="text-xs text-slate-500">Expires {new Date(resetLinkExpiry).toLocaleString('en-ZA')} and can only be used once.</p>
+            </div>}
+          </div>
           <div className="mt-6 border-t border-slate-100 pt-5">
             <h3 className="font-bold text-slate-900">Payout bank details</h3>
             <p className="mt-1 text-xs text-slate-500">Sensitive account data is encrypted in storage. Only reveal it when needed for a payout.</p>

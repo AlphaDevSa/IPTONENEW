@@ -16,7 +16,9 @@ import ReferralAdminDashboardPage from './ReferralAdminDashboardPage';
 import ReferralDashboardPage from './ReferralDashboardPage';
 import ReferralSignInPage from './ReferralSignInPage';
 import ReferralSignUpPage from './ReferralSignUpPage';
-import { useUser } from '@clerk/react';
+import ReferralForgotPasswordPage from './ReferralForgotPasswordPage';
+import ReferralResetPasswordPage from './ReferralResetPasswordPage';
+import { useAuth } from './AuthContext';
 import { Navigate } from 'react-router-dom';
 
 const HomePage = lazy(() => import('./HomePage'));
@@ -374,6 +376,8 @@ const routeComponents: { [key: string]: React.LazyExoticComponent<React.Componen
   '/referral/dashboard': ReferralDashboardPage,
   '/sign-in': ReferralSignInPage,
   '/sign-up': ReferralSignUpPage,
+  '/forgot-password': ReferralForgotPasswordPage,
+  '/reset-password': ReferralResetPasswordPage,
   '/login': () => <Navigate to="/sign-in" replace />,
   '/register': () => <Navigate to="/sign-up" replace />,
 };
@@ -545,7 +549,8 @@ const updateStructuredData = (path: string, trail: { name: string; path: string 
 }
 
 export default function App() {
-  const { isLoaded: authLoaded, isSignedIn } = useUser();
+  const { isLoaded: authLoaded, user } = useAuth();
+  const isSignedIn = Boolean(user);
   const location = useLocation();
   const routerNavigate = useNavigate();
   const currentPath = location.pathname || '/';
@@ -647,9 +652,9 @@ export default function App() {
       });
     }
 
-    const isClerkRoute = currentPath.startsWith('/sign-in') || currentPath.startsWith('/sign-up');
-    const isNotFound = !routeComponents[currentPath] && !isClerkRoute;
-    const metadataKey = isNotFound && !isClerkRoute ? '404' : currentPath;
+    const isAuthRoute = ['/sign-in', '/sign-up', '/forgot-password', '/reset-password'].includes(currentPath);
+    const isNotFound = !routeComponents[currentPath] && !isAuthRoute;
+    const metadataKey = isNotFound && !isAuthRoute ? '404' : currentPath;
     const metadata = pageMetadata[metadataKey] || pageMetadata['/'];
     const breadcrumbTrail = generateBreadcrumbTrail(currentPath);
     
@@ -662,12 +667,10 @@ export default function App() {
     }
   }, [currentPath, generateBreadcrumbTrail, location.search]);
 
-  const isClerkRoute = currentPath.startsWith('/sign-in') || currentPath.startsWith('/sign-up');
-  const isPortalRoute = isClerkRoute || currentPath === '/referral/dashboard';
-  const PageComponent = isClerkRoute
-    ? currentPath.startsWith('/sign-in')
-      ? routeComponents['/sign-in']
-      : routeComponents['/sign-up']
+  const isAuthRoute = ['/sign-in', '/sign-up', '/forgot-password', '/reset-password'].includes(currentPath);
+  const isPortalRoute = isAuthRoute || currentPath === '/referral/dashboard';
+  const PageComponent = isAuthRoute
+    ? routeComponents[currentPath]
     : routeComponents[currentPath] || NotFoundPage;
   const breadcrumbTrail = generateBreadcrumbTrail(currentPath);
   const isLandingPage = currentPath === '/landline-deal';

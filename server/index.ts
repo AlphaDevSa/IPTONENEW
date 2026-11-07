@@ -1,18 +1,13 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import express, { type NextFunction, type Request, type Response } from 'express';
-import { clerkClient, clerkMiddleware, getAuth } from '@clerk/express';
-import { publishableKeyFromHost } from '@clerk/shared/keys';
+import express from 'express';
 import { Pool } from 'pg';
 import { createServer as createViteServer } from 'vite';
-import {
-  CLERK_PROXY_PATH,
-  clerkProxyMiddleware,
-  getClerkProxyHost,
-} from './middlewares/clerkProxyMiddleware';
+import { createAuthRouter, loadAuthUser, requireAdmin, requireUser, seedInitialAccounts, type AuthRequest, type AuthUser } from './auth';
 
 const app = express();
+app.set('trust proxy', 1);
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const port = Number(process.env.PORT || 5000);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -20,69 +15,30 @@ const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
 
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
 if (!process.env.SESSION_SECRET) throw new Error('SESSION_SECRET is required to protect payout details.');
+if (!adminEmail) throw new Error('ADMIN_EMAIL is required to provision the administrator account.');
+await seedInitialAccounts(pool, adminEmail, process.env.INITIAL_ADMIN_PASSWORD || '');
 
-app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 app.use(express.json({ limit: '32kb' }));
-app.use(clerkMiddleware((req) => ({
-  publishableKey: publishableKeyFromHost(
-    getClerkProxyHost(req) ?? '',
-    process.env.CLERK_PUBLISHABLE_KEY,
-  ),
-})));
+app.use('/api', loadAuthUser(pool));
+app.use('/api/auth', createAuthRouter(pool, adminEmail));
 
-type AuthedRequest = Request & { userId?: string; isAdmin?: boolean };
-
-const requireUser = (req: Request, res: Response, next: NextFunction) => {
-  const userId = getAuth(req).userId;
-  if (!userId) return res.status(401).json({ error: 'Please sign in to continue.' });
-  (req as AuthedRequest).userId = userId;
-  next();
-};
-
-const requireAdmin = async (req: Request, res: Response, next: NextFunction) => {
-  if (!adminEmail) return res.status(503).json({ error: 'Administrator access is not configured.' });
-  const userId = getAuth(req).userId;
-  if (!userId) return res.status(401).json({ error: 'Please sign in to continue.' });
-  try {
-    const user = await clerkClient.users.getUser(userId);
-    const primary = user.emailAddresses.find((email) => email.id === user.primaryEmailAddressId);
-    if (!primary || primary.emailAddress.toLowerCase() !== adminEmail || primary.verification?.status !== 'verified') {
-      return res.status(403).json({ error: 'Administrator access required.' });
-    }
-    (req as AuthedRequest).userId = userId;
-    (req as AuthedRequest).isAdmin = true;
-    next();
-  } catch {
-    res.status(401).json({ error: 'Unable to verify your account. Please sign in again.' });
-  }
-};
-
-const profileFor = async (userId: string) => {
+const profileFor = async (user: AuthUser) => {
   const existing = await pool.query(
-    'SELECT id, clerk_user_id, referral_code, display_name, company_name, phone, is_active, created_at FROM referral_profiles WHERE clerk_user_id = $1',
-    [userId],
+    'SELECT id, user_id, referral_code, display_name, email, company_name, phone, is_active, created_at FROM referral_profiles WHERE user_id = $1',
+    [user.id],
   );
   if (existing.rowCount) return existing.rows[0];
 
-  const user = await clerkClient.users.getUser(userId);
-  const unsafeMetadata = user.unsafeMetadata as Record<string, unknown>;
-  const metadataName = [unsafeMetadata.firstName, unsafeMetadata.lastName]
-    .filter((part): part is string => typeof part === 'string')
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .join(' ');
-  const name = user.fullName || metadataName || user.primaryEmailAddress?.emailAddress || 'Referral partner';
-  const email = user.primaryEmailAddress?.emailAddress || '';
-  const phone = typeof unsafeMetadata.whatsappNumber === 'string' ? unsafeMetadata.whatsappNumber.trim() : null;
+  const name = [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email;
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const code = `IPT-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
     try {
       const created = await pool.query(
-        `INSERT INTO referral_profiles (clerk_user_id, referral_code, display_name, email, phone)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (clerk_user_id) DO UPDATE SET clerk_user_id = EXCLUDED.clerk_user_id
-         RETURNING id, clerk_user_id, referral_code, display_name, company_name, phone, is_active, created_at`,
-        [userId, code, name, email, phone],
+        `INSERT INTO referral_profiles (user_id, referral_code, display_name, email, company_name, phone, is_active)
+         VALUES ($1, $2, $3, $4, '', $5, FALSE)
+         ON CONFLICT (user_id) WHERE user_id IS NOT NULL DO UPDATE SET user_id = EXCLUDED.user_id
+         RETURNING id, user_id, referral_code, display_name, email, company_name, phone, is_active, created_at`,
+        [user.id, code, name, user.email, user.whatsapp_number],
       );
       return created.rows[0];
     } catch (error) {
@@ -145,14 +101,11 @@ app.post('/api/referrals/track', async (req, res) => {
 
 app.get('/api/referrals/me', requireUser, async (req, res) => {
   try {
-    const userId = (req as AuthedRequest).userId!;
-    const user = await clerkClient.users.getUser(userId);
-    const primaryEmail = user.emailAddresses.find((email) => email.id === user.primaryEmailAddressId);
-    if (adminEmail && primaryEmail?.emailAddress.toLowerCase() === adminEmail && primaryEmail.verification?.status === 'verified') {
-      return res.json({ role: 'admin', name: user.fullName || primaryEmail.emailAddress });
+    const user = (req as AuthRequest).authUser!;
+    if (user.role === 'admin') {
+      return res.json({ role: 'admin', name: [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email });
     }
-
-    const profile = await profileFor(userId);
+    const profile = await profileFor(user);
     const [activity, commissions, bank] = await Promise.all([
       pool.query(
         `SELECT
@@ -183,7 +136,7 @@ app.get('/api/referrals/me', requireUser, async (req, res) => {
 
 app.put('/api/referrals/me/profile', requireUser, async (req, res) => {
   try {
-    const profile = await profileFor((req as AuthedRequest).userId!);
+    const profile = await profileFor((req as AuthRequest).authUser!);
     const displayName = validText(req.body?.displayName, 120);
     if (!displayName) return res.status(400).json({ error: 'Name is required.' });
     const updated = await pool.query(
@@ -215,7 +168,7 @@ app.put('/api/referrals/me/bank-details', requireUser, async (req, res) => {
     return res.status(400).json({ error: 'Complete all bank details before saving.' });
   }
   try {
-    const profile = await profileFor((req as AuthedRequest).userId!);
+    const profile = await profileFor((req as AuthRequest).authUser!);
     await pool.query(
       `INSERT INTO referral_bank_details (profile_id, encrypted_payload, updated_at)
        VALUES ($1, $2, NOW())
@@ -289,12 +242,39 @@ app.post('/api/admin/commissions', requireAdmin, async (req, res) => {
       `INSERT INTO referral_commissions (profile_id, amount_cents, description, created_by)
        SELECT id, $2, $3, $4 FROM referral_profiles WHERE id = $1 AND is_active = TRUE
        RETURNING id`,
-      [profileId, Math.round(amount * 100), description, (req as AuthedRequest).userId!],
+      [profileId, Math.round(amount * 100), description, (req as AuthRequest).authUser!.id],
     );
     if (!result.rowCount) return res.status(404).json({ error: 'Active referral profile not found.' });
     res.status(201).json({ saved: true });
   } catch {
     res.status(500).json({ error: 'Unable to add commission.' });
+  }
+});
+
+app.post('/api/admin/referrals/:id/password-reset-link', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid referral profile.' });
+  try {
+    const profile = await pool.query<{ user_id: string | null }>(
+      'SELECT user_id FROM referral_profiles WHERE id = $1',
+      [id],
+    );
+    if (!profile.rowCount) return res.status(404).json({ error: 'Referral profile not found.' });
+    const userId = profile.rows[0].user_id;
+    if (!userId) return res.status(409).json({ error: 'This legacy account has not been registered in the new login system.' });
+
+    const token = crypto.randomBytes(32).toString('base64url');
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+    await pool.query('DELETE FROM app_password_reset_tokens WHERE user_id = $1', [userId]);
+    await pool.query(
+      `INSERT INTO app_password_reset_tokens (token_hash, user_id, expires_at, created_by)
+       VALUES ($1, $2, $3, $4)`,
+      [tokenHash, userId, expiresAt, (req as AuthRequest).authUser!.id],
+    );
+    res.json({ resetPath: `/reset-password?token=${encodeURIComponent(token)}`, expiresAt });
+  } catch {
+    res.status(500).json({ error: 'Unable to create a reset link.' });
   }
 });
 
@@ -331,6 +311,14 @@ app.get('/api/admin/referrals/:id/bank-details', requireAdmin, async (req, res) 
 });
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'API route not found.' }));
+
+app.use((req, res, next) => {
+  if (req.path === '/reset-password') {
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Cache-Control', 'no-store');
+  }
+  next();
+});
 
 if (process.env.NODE_ENV === 'production') {
   app.use(express.static(path.join(root, 'dist')));

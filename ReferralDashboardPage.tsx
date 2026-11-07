@@ -1,10 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useUser } from '@clerk/react';
-import { useClerk } from '@clerk/react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { BankDetails, ReferralCommission, ReferralProfile, dateLabel, referralApi, zar } from './referralApi';
 import ReferralPortalHeader from './components/ReferralPortalHeader';
+import { useAuth } from './AuthContext';
 
 interface DashboardData {
   role: 'admin' | 'referral';
@@ -19,8 +17,9 @@ const fieldClass = 'mt-2 w-full rounded-xl border border-gray-200 px-4 py-3 text
 const labelClass = 'text-sm font-semibold text-gray-700';
 
 const ReferralDashboardPage: React.FC = () => {
-  const { isLoaded, isSignedIn, user } = useUser();
-  const { signOut } = useClerk();
+  const { isLoaded, user, logout } = useAuth();
+  const isSignedIn = Boolean(user);
+  const navigate = useNavigate();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -100,6 +99,11 @@ const ReferralDashboardPage: React.FC = () => {
     }
   };
 
+  const signOut = async () => {
+    await logout();
+    navigate('/', { replace: true });
+  };
+
   if (!isLoaded || loading) {
     return (
       <section className="min-h-screen bg-slate-50 px-4 py-8">
@@ -165,13 +169,13 @@ const ReferralDashboardPage: React.FC = () => {
           </div>
           <div className="flex gap-3">
             <button onClick={() => void refresh()} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">Refresh dashboard</button>
-            <button onClick={() => void signOut({ redirectUrl: '/' })} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">Sign out</button>
+            <button onClick={() => void signOut()} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">Sign out</button>
           </div>
         </div>
 
         {error && <p role="alert" className="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         {notice && <p role="status" className="mt-6 break-all rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
-        {!data.profile.is_active && <p className="mt-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">Your referral account is paused. New clicks will not be credited; contact IPT One for help.</p>}
+        {!data.profile.is_active && <p className="mt-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{user?.emailVerified ? 'Your referral account is paused. New clicks will not be credited; contact IPT One for help.' : 'Your profile is awaiting IPT One approval. Referral activity will be enabled after approval.'}</p>}
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[

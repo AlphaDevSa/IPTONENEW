@@ -1,27 +1,68 @@
-import React from 'react';
-import { SignIn } from '@clerk/react';
+import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import ReferralPortalHeader from './components/ReferralPortalHeader';
+import { useAuth } from './AuthContext';
 
-const ReferralSignInPage: React.FC = () => (
-  <div className="mx-auto w-full max-w-md">
-    <ReferralPortalHeader />
-    <SignIn
-      routing="path"
-      path="/sign-in"
-      signUpUrl="/sign-up"
-      fallbackRedirectUrl="/referral/dashboard"
-      appearance={{
-        elements: {
-          logoBox: '!hidden',
-          socialButtonsBlockButton: '!hidden',
-          dividerRow: '!hidden',
-          formFieldLabel: 'cursor-text',
-          formFieldInput: '!h-11 cursor-text pointer-events-auto',
-          formFieldRow: 'pointer-events-auto',
-        },
-      }}
-    />
-  </div>
-);
+const inputClass =
+  'mt-2 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:ring-4 focus:ring-blue-100';
+const labelClass = 'block text-sm font-semibold text-slate-700';
+
+const ReferralSignInPage: React.FC = () => {
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const user = await login(email, password);
+      navigate(user.role === 'admin' ? '/admin/affiliate-dashboard' : '/referral/dashboard', { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to sign in. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="mx-auto w-full max-w-md">
+      <ReferralPortalHeader />
+      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-900/5 sm:p-8">
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">IPT One Affiliate Portal</p>
+        <h1 className="mt-2 text-2xl font-black text-slate-950">Sign in</h1>
+        <p className="mt-2 text-sm leading-6 text-slate-600">Sign in to manage your referral account.</p>
+        {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+        <form onSubmit={submit} className="mt-6 space-y-4">
+          <label className={labelClass}>
+            Email address
+            <input className={inputClass} required type="email" autoComplete="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} />
+          </label>
+          <label className={labelClass}>
+            Password
+            <input className={inputClass} required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+          </label>
+          <div className="text-right text-sm">
+            <Link to="/forgot-password" className="font-semibold text-blue-700 hover:underline">Forgot password?</Link>
+          </div>
+          <button
+            type="submit"
+            disabled={busy}
+            className="min-h-12 w-full rounded-xl bg-blue-700 px-5 py-3 font-bold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {busy ? 'Signing in…' : 'Sign in'}
+          </button>
+          <p className="pt-2 text-center text-sm text-slate-600">
+            Need an account? <Link to="/sign-up" className="font-bold text-blue-700 hover:underline">Create one</Link>
+          </p>
+        </form>
+      </section>
+    </main>
+  );
+};
 
 export default ReferralSignInPage;
