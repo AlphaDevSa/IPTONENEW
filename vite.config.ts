@@ -9,6 +9,9 @@ export default defineConfig(({ mode }) => {
         port: 5000,
         host: '0.0.0.0',
         allowedHosts: true,
+        watch: {
+          ignored: ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/.local/**', '**/.agents/**'],
+        },
       },
       plugins: [react()],
       define: {
