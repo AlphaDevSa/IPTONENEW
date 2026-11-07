@@ -1,60 +1,14 @@
 
-import React, { useEffect, useCallback, useMemo } from "react";
+import React, { Suspense, lazy, useEffect, useCallback, useMemo } from "react";
 import Header from './Header';
 import Footer from './Footer';
-import HomePage from './HomePage';
-import ServicesPage from './ServicesPage';
-import HostedPBXPage from './HostedPBXPage';
-import SIPTrunksPage from './SIPTrunksPage';
-import VoIPSolutionsPage from './VoIPSolutionsPage';
-import LandlineNumbersPage from './LandlineNumbersPage';
-import MobileCLIPage from './MobileCLIPage';
-import NumberRotationPage from './NumberRotationPage';
-import CallCenterSolutionsPage from './CallCenterSolutionsPage';
-import BpoContactCentresPage from './BpoContactCentresPage';
-import CallCenterPage from './CallCenterPage';
-import NumberPortingPage from './NumberPortingPage';
-import AboutPage from './AboutPage';
-import ContactPage from './ContactPage';
-import PrivacyPolicyPage from './PrivacyPolicyPage';
-import TermsAndConditionsPage from "./TermsAndConditionsPage";
-import VitalPBXPage from "./VitalPBXPage";
-import VodiaPage from "./VodiaPage";
-import UCXPage from "./UCXPage";
-import YeastarPBXPage from "./YeastarPBXPage";
-import BicomPBXPage from "./BicomPBXPage";
 import FloatingWhatsAppButton from "./FloatingWhatsAppButton";
 import FloatingSocialShare from "./FloatingSocialShare";
-import NotFoundPage from "./NotFoundPage";
-import FAQPage, { faqData } from "./FAQPage";
 import CookieConsentBanner from "./CookieConsentBanner";
-import VoIPBillingPlatformPage from "./VoIPBillingPlatformPage";
 import { NavigationProvider } from './NavigationContext';
 import { navStructure, NavItem } from "./servicesData";
 import Breadcrumbs from "./Breadcrumbs";
-import PartnersPage from "./PartnersPage";
-import AgentsPage from "./AgentsPage";
-import ResellersPage from "./ResellersPage";
-import WholesalePage from "./WholesalePage";
-import ConnectivityPage from "./ConnectivityPage";
-import FiberInternetPage from "./FiberInternetPage";
-import LTE5GPage from "./LTE5GPage";
-import DataSimPage from "./DataSimPage";
-import FTTHPage from "./FTTHPage";
-import FTTBPage from "./FTTBPage";
-import CorporateFiberPage from "./CorporateFiberPage";
-import MTNFixedLTEPage from "./MTNFixedLTEPage";
-import MTNMobileLTEPage from "./MTNMobileLTEPage";
-import MTNDataSimPage from "./MTNDataSimPage";
-import TelkomDataSimPage from "./TelkomDataSimPage";
-import TelkomOnePage from "./TelkomOnePage";
-import VodacomLTEPage from "./VodacomLTEPage";
-import VodiaMultiTenantPage from "./VodiaMultiTenantPage";
-import VitalPBXMultiTenantPage from "./VitalPBXMultiTenantPage";
-import BicomMultiTenantPage from "./BicomMultiTenantPage";
-import WholesaleVoiceRatesPage from "./WholesaleVoiceRatesPage";
-import IPTHostedExtensionsPage from "./IPTHostedExtensionsPage";
-import LandlineLandingPage from "./LandlineLandingPage";
+import { faqData } from "./faqData";
 import * as analytics from './analytics';
 import { initializeAffiliateTracking, saveAffiliateLead } from './affiliateTracking';
 import { useLocation, useNavigate } from "react-router-dom";
@@ -62,6 +16,55 @@ import ReferralAdminDashboardPage from './ReferralAdminDashboardPage';
 import ReferralDashboardPage from './ReferralDashboardPage';
 import { SignIn, SignUp } from '@clerk/react';
 import { Navigate } from 'react-router-dom';
+
+const HomePage = lazy(() => import('./HomePage'));
+const ServicesPage = lazy(() => import('./ServicesPage'));
+const HostedPBXPage = lazy(() => import('./HostedPBXPage'));
+const SIPTrunksPage = lazy(() => import('./SIPTrunksPage'));
+const VoIPSolutionsPage = lazy(() => import('./VoIPSolutionsPage'));
+const LandlineNumbersPage = lazy(() => import('./LandlineNumbersPage'));
+const MobileCLIPage = lazy(() => import('./MobileCLIPage'));
+const NumberRotationPage = lazy(() => import('./NumberRotationPage'));
+const CallCenterSolutionsPage = lazy(() => import('./CallCenterSolutionsPage'));
+const BpoContactCentresPage = lazy(() => import('./BpoContactCentresPage'));
+const CallCenterPage = lazy(() => import('./CallCenterPage'));
+const NumberPortingPage = lazy(() => import('./NumberPortingPage'));
+const AboutPage = lazy(() => import('./AboutPage'));
+const ContactPage = lazy(() => import('./ContactPage'));
+const PrivacyPolicyPage = lazy(() => import('./PrivacyPolicyPage'));
+const TermsAndConditionsPage = lazy(() => import('./TermsAndConditionsPage'));
+const VitalPBXPage = lazy(() => import('./VitalPBXPage'));
+const VodiaPage = lazy(() => import('./VodiaPage'));
+const UCXPage = lazy(() => import('./UCXPage'));
+const YeastarPBXPage = lazy(() => import('./YeastarPBXPage'));
+const BicomPBXPage = lazy(() => import('./BicomPBXPage'));
+const NotFoundPage = lazy(() => import('./NotFoundPage'));
+const FAQPage = lazy(() => import('./FAQPage'));
+const VoIPBillingPlatformPage = lazy(() => import('./VoIPBillingPlatformPage'));
+const PartnersPage = lazy(() => import('./PartnersPage'));
+const AgentsPage = lazy(() => import('./AgentsPage'));
+const ResellersPage = lazy(() => import('./ResellersPage'));
+const WholesalePage = lazy(() => import('./WholesalePage'));
+const ConnectivityPage = lazy(() => import('./ConnectivityPage'));
+const FiberInternetPage = lazy(() => import('./FiberInternetPage'));
+const LTE5GPage = lazy(() => import('./LTE5GPage'));
+const DataSimPage = lazy(() => import('./DataSimPage'));
+const FTTHPage = lazy(() => import('./FTTHPage'));
+const FTTBPage = lazy(() => import('./FTTBPage'));
+const CorporateFiberPage = lazy(() => import('./CorporateFiberPage'));
+const MTNFixedLTEPage = lazy(() => import('./MTNFixedLTEPage'));
+const MTNMobileLTEPage = lazy(() => import('./MTNMobileLTEPage'));
+const MTNDataSimPage = lazy(() => import('./MTNDataSimPage'));
+const TelkomDataSimPage = lazy(() => import('./TelkomDataSimPage'));
+const TelkomOnePage = lazy(() => import('./TelkomOnePage'));
+const VodacomLTEPage = lazy(() => import('./VodacomLTEPage'));
+const VodiaMultiTenantPage = lazy(() => import('./VodiaMultiTenantPage'));
+const VitalPBXMultiTenantPage = lazy(() => import('./VitalPBXMultiTenantPage'));
+const BicomMultiTenantPage = lazy(() => import('./BicomMultiTenantPage'));
+const WholesaleVoiceRatesPage = lazy(() => import('./WholesaleVoiceRatesPage'));
+const IPTHostedExtensionsPage = lazy(() => import('./IPTHostedExtensionsPage'));
+const LandlineLandingPage = lazy(() => import('./LandlineLandingPage'));
+const AffiliateDashboardPage = lazy(() => import('./AffiliateDashboardPage'));
 
 const pageMetadata: { [key: string]: { title: string; description: string; keywords: string; } } = {
   '/': {
@@ -316,7 +319,7 @@ const pageMetadata: { [key: string]: { title: string; description: string; keywo
   },
 };
 
-const routeComponents: { [key: string]: React.FC } = {
+const routeComponents: { [key: string]: React.LazyExoticComponent<React.ComponentType<any>> } = {
   '/': HomePage,
   '/services': ServicesPage,
   '/connectivity': ConnectivityPage,
@@ -676,7 +679,9 @@ export default function App() {
                     </div>
                 </div>
               )}
-              <PageComponent key={currentPath} />
+              <Suspense fallback={<div className="min-h-[50vh]" role="status" aria-label="Loading page" />}>
+                <PageComponent key={currentPath} />
+              </Suspense>
           </main>
           {!isLandingPage && <Footer />}
           <FloatingWhatsAppButton />
