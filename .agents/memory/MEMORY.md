@@ -1,1 +1,2 @@
 - [Affiliate and reseller portals](affiliate-and-reseller-portals.md) — the affiliate referral dashboard is internal; partner/reseller access uses the separate reseller platform.
+- [Dropdowns in embedded previews](dropdown-preview-selects.md) — if a native select appears not to open, verify the exact field; a portaled listbox can avoid native popup visibility issues.
