@@ -210,6 +210,19 @@ const WirelessConnectivityProductPage: React.FC = () => {
                         <p className="mt-1 text-2xl font-extrabold text-gray-900">{plan.uploadSpeed}</p>
                       </div>
                     </div>
+                    <ul className="mt-6 grid gap-3 text-sm text-gray-700 sm:grid-cols-2">
+                      {[
+                        'No Fair Usage Policy',
+                        'No Acceptable Usage Policy',
+                        'Truly Uncapped',
+                        'Guaranteed speeds',
+                      ].map((feature) => (
+                        <li key={feature} className="flex items-center gap-2">
+                          <CheckCircle className="h-4 w-4 flex-shrink-0 text-brand-green" />
+                          <span>{feature}</span>
+                        </li>
+                      ))}
+                    </ul>
                     <Button type="button" onClick={requestQuote} className="mt-6 w-full font-bold">
                       Get Quote
                     </Button>
@@ -217,6 +230,9 @@ const WirelessConnectivityProductPage: React.FC = () => {
                 </article>
               ))}
             </div>
+            <p className="mt-8 text-center text-sm font-medium text-gray-600">
+              Compatible with all 5G Routers. Routers &amp; Hardware Optional.
+            </p>
           </div>
         </section>
       )}
