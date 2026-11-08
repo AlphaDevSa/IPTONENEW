@@ -1,8 +1,9 @@
 
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { Button } from './components/Button';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
+import DropdownSelect from './components/DropdownSelect';
 import { FORMSPREE_ENDPOINT } from './config';
 import { WhatsAppSolid } from './components/icons';
 import * as analytics from './analytics';
@@ -48,6 +49,7 @@ const premisesTypes = [
 ];
 
 const CoverageCheckForm: React.FC<CoverageCheckFormProps> = ({ serviceName }) => {
+    const formId = useId().replace(/:/g, '');
     const [formData, setFormData] = useState<FormData>({
         name: '', company: '', email: '', telephone: '', 
         streetAddress: '', suburb: '', city: '', postalCode: '', province: '',
@@ -147,6 +149,13 @@ const CoverageCheckForm: React.FC<CoverageCheckFormProps> = ({ serviceName }) =>
         }
     };
 
+    const handleDropdownChange = (field: 'province' | 'premisesType', value: string) => {
+        setFormData(prev => ({ ...prev, [field]: value }));
+        if (errors[field]) {
+            setErrors(prev => ({ ...prev, [field]: undefined }));
+        }
+    };
+
     if (status === 'success') {
         return (
             <div className="text-center p-8 bg-blue-50 text-brand-blue rounded-xl h-full flex flex-col items-center justify-center animate-fade-in">
@@ -228,12 +237,17 @@ const CoverageCheckForm: React.FC<CoverageCheckFormProps> = ({ serviceName }) =>
                             {errors.postalCode && <p className="text-red-600 text-xs mt-1">{errors.postalCode}</p>}
                         </div>
                         <div>
-                            <Label htmlFor="province">Province</Label>
-                            <select id="province" value={formData.province} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.province ? 'border-red-500' : 'border-gray-300'}`}>
-                                <option value="">Select...</option>
-                                {southAfricanProvinces.map(prov => <option key={prov} value={prov}>{prov}</option>)}
-                            </select>
-                            {errors.province && <p className="text-red-600 text-xs mt-1">{errors.province}</p>}
+                            <Label htmlFor={`${formId}-province`}>Province</Label>
+                            <DropdownSelect
+                                id={`${formId}-province`}
+                                value={formData.province}
+                                options={southAfricanProvinces}
+                                placeholder="Select..."
+                                onChange={(value) => handleDropdownChange('province', value)}
+                                invalid={!!errors.province}
+                                describedBy={errors.province ? `${formId}-province-error` : undefined}
+                            />
+                            {errors.province && <p id={`${formId}-province-error`} className="text-red-600 text-xs mt-1">{errors.province}</p>}
                         </div>
                     </div>
                 </div>
@@ -246,12 +260,17 @@ const CoverageCheckForm: React.FC<CoverageCheckFormProps> = ({ serviceName }) =>
                     Premises Details
                 </h4>
                 <div>
-                    <Label htmlFor="premisesType">Premises Type</Label>
-                    <select id="premisesType" value={formData.premisesType} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.premisesType ? 'border-red-500' : 'border-gray-300'}`}>
-                        <option value="">Select Premises Type...</option>
-                        {premisesTypes.map(type => <option key={type} value={type}>{type}</option>)}
-                    </select>
-                    {errors.premisesType && <p className="text-red-600 text-xs mt-1">{errors.premisesType}</p>}
+                    <Label htmlFor={`${formId}-premisesType`}>Premises Type</Label>
+                    <DropdownSelect
+                        id={`${formId}-premisesType`}
+                        value={formData.premisesType}
+                        options={premisesTypes}
+                        placeholder="Select Premises Type..."
+                        onChange={(value) => handleDropdownChange('premisesType', value)}
+                        invalid={!!errors.premisesType}
+                        describedBy={errors.premisesType ? `${formId}-premisesType-error` : undefined}
+                    />
+                    {errors.premisesType && <p id={`${formId}-premisesType-error`} className="text-red-600 text-xs mt-1">{errors.premisesType}</p>}
                 </div>
             </div>
 
