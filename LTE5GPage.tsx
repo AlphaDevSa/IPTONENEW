@@ -21,7 +21,9 @@ const LTE5GPage: React.FC = () => {
         { label: "MTN Fixed LTE/5G", path: "/connectivity/lte-5g/mtn-fixed" },
         { label: "Home Internet (Vodacom & MTN)", path: "/connectivity/lte-5g/mtn-fixed" },
         { label: "Telkom LTE/5G", path: "/connectivity/lte-5g/telkom-data-sim" },
-        { label: "Vodacom Fixed LTE/5G", path: "/connectivity/lte-5g/vodacom" }
+        { label: "Vodacom Fixed LTE/5G", path: "/connectivity/lte-5g/vodacom" },
+        { label: "Tarana Wireless", path: "/connectivity/tarana-wireless" },
+        { label: "Dedicated 5G", path: "/connectivity/dedicated-5g" }
       ]
     },
     {

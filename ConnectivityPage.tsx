@@ -39,6 +39,22 @@ const connectionServices = [
         iconBackground: 'bg-purple-50',
     },
     {
+        name: 'Tarana Wireless',
+        path: '/connectivity/tarana-wireless',
+        description: 'Explore fixed wireless connectivity for business sites that need an alternative to fibre.',
+        features: ['Site-specific availability review', 'Wireless connectivity planning', 'Options tailored to your location'],
+        icon: <Signal className="w-10 h-10 text-brand-blue" />,
+        iconBackground: 'bg-blue-50',
+    },
+    {
+        name: 'Dedicated 5G',
+        path: '/connectivity/dedicated-5g',
+        description: 'Discuss a business 5G connection based on your site, coverage, and connectivity needs.',
+        features: ['Location-based availability check', 'Business site planning', 'Primary or backup use cases'],
+        icon: <Tower className="w-10 h-10 text-indigo-600" />,
+        iconBackground: 'bg-indigo-50',
+    },
+    {
         name: 'Mobile Data SIMs',
         path: '/connectivity/data-sim',
         description: 'Flexible LTE and 5G data for smartphones, tablets, routers, and mobile teams.',

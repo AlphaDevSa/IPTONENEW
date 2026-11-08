@@ -42,6 +42,18 @@ export const connectivityCategory: NavItem = {
                 { name: 'Mobile Data', path: '/connectivity/lte-5g/mobile' },
             ],
         },
+        {
+            name: 'Tarana Wireless',
+            path: '/connectivity/tarana-wireless',
+            icon: React.createElement(Signal, { className: "w-6 h-6 text-brand-blue" }),
+            description: 'Fixed wireless connectivity options for business locations.',
+        },
+        {
+            name: 'Dedicated 5G',
+            path: '/connectivity/dedicated-5g',
+            icon: React.createElement(Tower, { className: "w-6 h-6 text-brand-blue" }),
+            description: 'Business-focused 5G connectivity planned around your site.',
+        },
     ]
 };
 

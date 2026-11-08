@@ -53,6 +53,7 @@ const WholesalePage = lazy(() => import('./WholesalePage'));
 const ConnectivityPage = lazy(() => import('./ConnectivityPage'));
 const FiberInternetPage = lazy(() => import('./FiberInternetPage'));
 const LTE5GPage = lazy(() => import('./LTE5GPage'));
+const WirelessConnectivityProductPage = lazy(() => import('./WirelessConnectivityProductPage'));
 const DataSimPage = lazy(() => import('./DataSimPage'));
 const FTTHPage = lazy(() => import('./FTTHPage'));
 const FTTBPage = lazy(() => import('./FTTBPage'));
@@ -101,6 +102,16 @@ const pageMetadata: { [key: string]: { title: string; description: string; keywo
     title: 'LTE & 5G Internet | Flexible Mobile Connectivity | IPT One',
     description: 'Fast LTE and 5G connectivity for homes, offices, and mobile users. Ideal as a fibre alternative or backup solution.',
     keywords: 'LTE, 5G, Mobile Connectivity, Fibre Alternative, Wireless Internet, Business LTE, 5G provider SA',
+  },
+  '/connectivity/tarana-wireless': {
+    title: 'Tarana Wireless Connectivity for Business | IPT One',
+    description: 'Explore fixed wireless connectivity options for business sites. IPT One can review your location and requirements for a Tarana Wireless solution.',
+    keywords: 'Tarana Wireless, fixed wireless connectivity, business internet South Africa, wireless broadband, fibre alternative',
+  },
+  '/connectivity/dedicated-5g': {
+    title: 'Dedicated 5G Connectivity for Business | IPT One',
+    description: 'Discuss business 5G connectivity planned around your location, coverage, and service requirements with IPT One Telecoms.',
+    keywords: 'Dedicated 5G, business 5G South Africa, 5G connectivity, fixed wireless business internet, 5G backup',
   },
   '/connectivity/data-sim': {
     title: 'Mobile Data SIMs | LTE & 5G Connectivity | IPT One',
@@ -333,6 +344,8 @@ const routeComponents: { [key: string]: React.LazyExoticComponent<React.Componen
   '/connectivity/fiber-internet/business': FTTBPage,
   '/connectivity/fiber-internet/corporate': CorporateFiberPage,
   '/connectivity/lte-5g': LTE5GPage,
+  '/connectivity/tarana-wireless': WirelessConnectivityProductPage,
+  '/connectivity/dedicated-5g': WirelessConnectivityProductPage,
   '/connectivity/lte-5g/fixed': MTNFixedLTEPage,
   '/connectivity/lte-5g/mobile': MTNMobileLTEPage,
   '/connectivity/data-sim': DataSimPage,
