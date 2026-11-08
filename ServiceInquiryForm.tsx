@@ -4,6 +4,7 @@ import { Button } from './components/Button';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
 import { Textarea } from './components/Textarea';
+import DropdownSelect from './components/DropdownSelect';
 import { FORMSPREE_ENDPOINT } from './config';
 import { WhatsAppSolid } from './components/icons';
 import * as analytics from './analytics';
@@ -11,6 +12,7 @@ import * as analytics from './analytics';
 interface ServiceInquiryFormProps {
     serviceName: string;
     tierOptions?: { value: string; label: string }[];
+    includeAddressFields?: boolean;
 }
 
 interface FormErrors {
@@ -26,16 +28,42 @@ interface FormErrors {
   numberRotation?: string;
   numberRotationPackage?: string;
   tier?: string;
+  streetAddress?: string;
+  suburb?: string;
+  city?: string;
+  province?: string;
+  postalCode?: string;
   privacy?: string;
 }
 
-const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({ serviceName, tierOptions = [] }) => {
+const southAfricanProvinces = [
+  'Eastern Cape',
+  'Free State',
+  'Gauteng',
+  'KwaZulu-Natal',
+  'Limpopo',
+  'Mpumalanga',
+  'North West',
+  'Northern Cape',
+  'Western Cape',
+];
+
+const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
+  serviceName,
+  tierOptions = [],
+  includeAddressFields = false,
+}) => {
   const [formData, setFormData] = useState({ 
       name: "", 
       company: "", 
       email: "", 
       phone: "", 
       message: "",
+      streetAddress: "",
+      suburb: "",
+      city: "",
+      province: "",
+      postalCode: "",
       extensions: "",
       minutes: "",
       agents: "",
@@ -82,6 +110,13 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({ serviceName, ti
     if (serviceName === 'Wholesale Rate Sheet Request' && !formData.tier) {
         newErrors.tier = "Please select a volume tier.";
     }
+    if (includeAddressFields) {
+        if (!formData.streetAddress.trim()) newErrors.streetAddress = "Street address is required.";
+        if (!formData.suburb.trim()) newErrors.suburb = "Suburb is required.";
+        if (!formData.city.trim()) newErrors.city = "City is required.";
+        if (!formData.province) newErrors.province = "Please select a province.";
+        if (!formData.postalCode.trim()) newErrors.postalCode = "Postal code is required.";
+    }
     if (!acceptedPrivacy) newErrors.privacy = "You must accept the privacy policy.";
     return newErrors;
   };
@@ -97,7 +132,15 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({ serviceName, ti
     setStatus('submitting');
     
     try {
-        const { tier, ...commonFormData } = formData;
+        const {
+            tier,
+            streetAddress,
+            suburb,
+            city,
+            province,
+            postalCode,
+            ...commonFormData
+        } = formData;
         const response = await fetch(FORMSPREE_ENDPOINT, {
             method: 'POST',
             headers: { 
@@ -106,6 +149,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({ serviceName, ti
             },
             body: JSON.stringify({
                 ...commonFormData,
+                ...(includeAddressFields ? { streetAddress, suburb, city, province, postalCode } : {}),
                 ...(serviceName === 'Wholesale Rate Sheet Request' ? { tier } : {}),
                 _subject: `New Service Inquiry: ${serviceName}`
             }),
@@ -141,6 +185,15 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({ serviceName, ti
         `*Email:* ${formData.email}\n` +
         `*Phone:* ${formData.phone}\n`;
 
+    if (includeAddressFields) {
+        text += `*Coverage Address:* ${[
+            formData.streetAddress,
+            formData.suburb,
+            formData.city,
+            formData.province,
+            formData.postalCode,
+        ].join(', ')}\n`;
+    }
     if (formData.extensions) text += `*Extensions:* ${formData.extensions}\n`;
     if (formData.agents) text += `*Agents / Seats:* ${formData.agents}\n`;
     if (formData.minutes) text += `*Minutes:* ${formData.minutes}\n`;
@@ -165,6 +218,13 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({ serviceName, ti
       setFormData(prev => ({ ...prev, [id]: value }));
       if(errors[id as keyof FormErrors]) {
         setErrors(prev => ({...prev, [id]: undefined}));
+      }
+  };
+
+  const handleProvinceChange = (province: string) => {
+      setFormData(prev => ({ ...prev, province }));
+      if (errors.province) {
+          setErrors(prev => ({ ...prev, province: undefined }));
       }
   };
 
@@ -209,6 +269,78 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({ serviceName, ti
                     {errors.phone && <p id="si-phone-error" className="text-red-600 text-sm mt-1">{errors.phone}</p>}
                 </div>
             </div>
+
+            {includeAddressFields && (
+                <div className="space-y-5 rounded-2xl border border-gray-200 bg-white p-5">
+                    <div>
+                        <h3 className="text-lg font-bold text-gray-900">Coverage address</h3>
+                        <p className="mt-1 text-sm text-gray-600">Enter the full service address so we can check coverage.</p>
+                    </div>
+                    <div>
+                        <Label htmlFor="streetAddress">Street Address</Label>
+                        <Input
+                            id="streetAddress"
+                            value={formData.streetAddress}
+                            onChange={handleChange}
+                            className={errors.streetAddress ? 'border-red-500' : ''}
+                            aria-invalid={!!errors.streetAddress}
+                            aria-describedby={errors.streetAddress ? 'si-street-address-error' : undefined}
+                        />
+                        {errors.streetAddress && <p id="si-street-address-error" className="mt-1 text-sm text-red-600">{errors.streetAddress}</p>}
+                    </div>
+                    <div className="grid gap-6 sm:grid-cols-2">
+                        <div>
+                            <Label htmlFor="suburb">Suburb</Label>
+                            <Input
+                                id="suburb"
+                                value={formData.suburb}
+                                onChange={handleChange}
+                                className={errors.suburb ? 'border-red-500' : ''}
+                                aria-invalid={!!errors.suburb}
+                                aria-describedby={errors.suburb ? 'si-suburb-error' : undefined}
+                            />
+                            {errors.suburb && <p id="si-suburb-error" className="mt-1 text-sm text-red-600">{errors.suburb}</p>}
+                        </div>
+                        <div>
+                            <Label htmlFor="city">City</Label>
+                            <Input
+                                id="city"
+                                value={formData.city}
+                                onChange={handleChange}
+                                className={errors.city ? 'border-red-500' : ''}
+                                aria-invalid={!!errors.city}
+                                aria-describedby={errors.city ? 'si-city-error' : undefined}
+                            />
+                            {errors.city && <p id="si-city-error" className="mt-1 text-sm text-red-600">{errors.city}</p>}
+                        </div>
+                        <div>
+                            <Label htmlFor="province">Province</Label>
+                            <DropdownSelect
+                                id="province"
+                                value={formData.province}
+                                options={southAfricanProvinces}
+                                placeholder="Select province..."
+                                onChange={handleProvinceChange}
+                                invalid={!!errors.province}
+                                describedBy={errors.province ? 'si-province-error' : undefined}
+                            />
+                            {errors.province && <p id="si-province-error" className="mt-1 text-sm text-red-600">{errors.province}</p>}
+                        </div>
+                        <div>
+                            <Label htmlFor="postalCode">Postal Code</Label>
+                            <Input
+                                id="postalCode"
+                                value={formData.postalCode}
+                                onChange={handleChange}
+                                className={errors.postalCode ? 'border-red-500' : ''}
+                                aria-invalid={!!errors.postalCode}
+                                aria-describedby={errors.postalCode ? 'si-postal-code-error' : undefined}
+                            />
+                            {errors.postalCode && <p id="si-postal-code-error" className="mt-1 text-sm text-red-600">{errors.postalCode}</p>}
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {serviceName === 'Call Center Solutions' && (
                 <>

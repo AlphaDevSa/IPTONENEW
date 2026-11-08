@@ -13,6 +13,7 @@ interface WirelessProductContent {
   title: string;
   description: string;
   serviceName: string;
+  includeAddressFields?: boolean;
   icon: React.ReactNode;
   benefits: { title: string; description: string }[];
   packages?: { name: string; description: string; downloadSpeed: string; uploadSpeed: string }[];
@@ -48,7 +49,8 @@ const productContent: Record<WirelessProductPath, WirelessProductContent> = {
     badge: 'Business 5G Connectivity',
     title: 'Dedicated 5G connectivity for business',
     description: 'Discuss a 5G connection planned around your business site, coverage, and service requirements. Our team can help assess whether it fits as a primary connection or part of a backup plan.',
-    serviceName: 'Dedicated 5G Inquiry',
+    serviceName: 'Dedicated 5G',
+    includeAddressFields: true,
     icon: <Tower className="w-10 h-10 text-brand-green" />,
     packages: [
       {
@@ -58,7 +60,7 @@ const productContent: Record<WirelessProductPath, WirelessProductContent> = {
         uploadSpeed: '10 Mbps',
       },
       {
-        name: 'Dedicated 5G Professions',
+        name: 'Dedicated 5G Professional',
         description: 'Asymmetrical 5G — 50 Mbps down / 10 Mbps up.',
         downloadSpeed: '50 Mbps',
         uploadSpeed: '10 Mbps',
@@ -89,7 +91,7 @@ const WirelessConnectivityProductPage: React.FC = () => {
   const product = productContent[path] ?? productContent['/connectivity/tarana-wireless'];
 
   const requestQuote = () => {
-    document.getElementById('wireless-inquiry')?.scrollIntoView({ behavior: 'smooth' });
+    document.getElementById('wireless-inquiry-form')?.scrollIntoView({ behavior: 'smooth' });
   };
 
   return (
@@ -208,9 +210,33 @@ const WirelessConnectivityProductPage: React.FC = () => {
                         <p className="mt-1 text-2xl font-extrabold text-gray-900">{plan.uploadSpeed}</p>
                       </div>
                     </div>
+                    <Button type="button" onClick={requestQuote} className="mt-6 w-full font-bold">
+                      Get Quote
+                    </Button>
                   </div>
                 </article>
               ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {product.packages && (
+        <section className="bg-white py-16 sm:py-20">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="mx-auto mb-8 max-w-3xl text-center">
+              <p className="mb-3 text-sm font-bold uppercase tracking-widest text-brand-blue">Coverage check</p>
+              <h2 className="text-3xl font-extrabold text-gray-900 sm:text-4xl">Check coverage for your location</h2>
+            </div>
+            <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+              <iframe
+                title="5G coverage map"
+                src="https://coverage.onetel.co.za/"
+                loading="lazy"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allow="geolocation"
+                className="block h-[760px] w-full border-0 sm:h-[820px]"
+              />
             </div>
           </div>
         </section>
@@ -255,8 +281,12 @@ const WirelessConnectivityProductPage: React.FC = () => {
               {product.availabilityNote}
             </p>
           </div>
-          <div className="rounded-3xl border border-gray-200 bg-gray-50 p-6 shadow-sm sm:p-8">
-            <ServiceInquiryForm serviceName={product.serviceName} />
+          <div id="wireless-inquiry-form" className="scroll-mt-24 rounded-3xl border border-gray-200 bg-gray-50 p-6 shadow-sm sm:p-8">
+            <ServiceInquiryForm
+              key={product.serviceName}
+              serviceName={product.serviceName}
+              includeAddressFields={product.includeAddressFields}
+            />
           </div>
         </div>
       </section>
