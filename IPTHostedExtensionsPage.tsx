@@ -47,6 +47,57 @@ const minuteBundles = [
     { name: "10 000 minutes", price: "R2950" },
 ];
 
+const cloudPbxFeatures = [
+    "Hosted PBX service",
+    "Auto-Receptionist",
+    "Multi-level IVR",
+    "Role-based access control",
+    "User templates",
+    "Call reports",
+    "Audit Trail",
+    "Music on hold",
+    "Extensions",
+    "Dial-by-name directory",
+    "Call monitoring",
+    "Single Sign-on",
+    "Hot desking",
+    "Conferencing",
+    "Fax to Email",
+    "Email to Fax",
+    "Voicemail to Email",
+    "Find me Follow me",
+    "Cell failover",
+    "Custom caller id",
+    "Shared line appearance",
+    "BLF and Presence",
+    "Queues and Ring groups",
+    "Intercom",
+    "Parking and Group Pickup",
+];
+
+const unifiedCommunicationsFeatures = [
+    "Web calling and transfers",
+    "Web User Control Panel",
+    "Web chat and file sharing",
+    "Slack like collaboration",
+    "Unified activity history",
+    "Extension customization",
+    "Extension configuration",
+    "Visual fax",
+    "Click to dial directory",
+    "Visual voicemail",
+];
+
+const mobileCommunicationsFeatures = [
+    "iOS and Android",
+    "Voice and Video",
+    "Chat and file share",
+    "Integrated directory",
+    "HD codecs",
+    "Wifi, 3G, LTE",
+    "Intuitive QR provisioning",
+];
+
 const IPTHostedExtensionsPage: React.FC = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [selectedPackage, setSelectedPackage] = useState<Package | null>(null);
@@ -194,6 +245,55 @@ const IPTHostedExtensionsPage: React.FC = () => {
                                 </div>
                             ))}
                         </div>
+                    </div>
+                </div>
+            </section>
+
+            {/* Cloud PBX Features */}
+            <section className="py-20 bg-white border-t border-gray-100">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div className="text-center mb-12">
+                        <h2 className="text-3xl font-bold text-gray-900 mb-4">Cloud PBX Key Features</h2>
+                        <p className="text-lg text-gray-600 max-w-3xl mx-auto">
+                            A complete communications platform with powerful tools for your team, wherever they work.
+                        </p>
+                    </div>
+
+                    <div className="bg-gray-50 border border-gray-200 rounded-2xl p-6 sm:p-8 mb-6">
+                        <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4">
+                            {cloudPbxFeatures.map((feature) => (
+                                <li key={feature} className="flex items-start gap-3 text-gray-700">
+                                    <CheckCircle className="w-5 h-5 shrink-0 text-brand-green mt-0.5" />
+                                    <span>{feature}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+
+                    <div className="grid md:grid-cols-2 gap-6">
+                        <article className="bg-blue-50/70 border border-blue-100 rounded-2xl p-6 sm:p-8">
+                            <h3 className="text-xl font-bold text-gray-900 mb-6">Unified Communications</h3>
+                            <ul className="grid sm:grid-cols-2 gap-x-6 gap-y-4">
+                                {unifiedCommunicationsFeatures.map((feature) => (
+                                    <li key={feature} className="flex items-start gap-3 text-gray-700">
+                                        <CheckCircle className="w-5 h-5 shrink-0 text-brand-blue mt-0.5" />
+                                        <span>{feature}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </article>
+
+                        <article className="bg-green-50/70 border border-green-100 rounded-2xl p-6 sm:p-8">
+                            <h3 className="text-xl font-bold text-gray-900 mb-6">Mobile Communications</h3>
+                            <ul className="grid sm:grid-cols-2 gap-x-6 gap-y-4">
+                                {mobileCommunicationsFeatures.map((feature) => (
+                                    <li key={feature} className="flex items-start gap-3 text-gray-700">
+                                        <CheckCircle className="w-5 h-5 shrink-0 text-brand-green mt-0.5" />
+                                        <span>{feature}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </article>
                     </div>
                 </div>
             </section>
