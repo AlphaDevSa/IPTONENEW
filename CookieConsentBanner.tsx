@@ -33,10 +33,10 @@ const CookieConsentBanner: React.FC = () => {
   }
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-50 bg-gray-800 text-white p-4 shadow-lg animate-fade-in-up">
+    <div className="fixed bottom-0 left-0 right-0 z-50 bg-gray-800 text-white p-3 sm:p-4 shadow-lg animate-fade-in-up">
       <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-        <p className="text-sm text-gray-300">
-          We use cookies to enhance your browsing experience and analyze our traffic. By clicking "Accept", you consent to our use of cookies. Read our{' '}
+        <p className="text-xs sm:text-sm text-gray-300">
+          We use cookies to improve your browsing experience and analyze site traffic. Accept to consent to cookie use. Read our{' '}
           <a href="/privacy-policy" onClick={handlePrivacyPolicyClick} className="font-semibold underline hover:text-brand-green">
             Privacy Policy
           </a>.

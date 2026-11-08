@@ -415,9 +415,10 @@ const ReferralAdminDashboardPage: React.FC = () => {
         {notice && <p role="status" className="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
         {loading && <p role="status" className="mt-4 text-sm text-slate-500">Loading referral records in the background. Email settings can be edited now.</p>}
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {[
-            ['Referral partners', data.referrals.length],
+            ['Affiliate profiles', data.referrals.length],
+            ['Awaiting approval', data.referrals.filter((profile) => !profile.is_active).length],
             ['Tracked link clicks', totalClicks],
             ['Outstanding commissions', zar(totalOutstanding)],
             ['Paid commissions', zar(totalPaid)],
@@ -491,7 +492,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
               <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
                 <thead className="bg-slate-50 text-slate-600"><tr><th className="px-4 py-3">Partner</th><th className="px-4 py-3">Link activity</th><th className="px-4 py-3">Unpaid</th><th className="px-4 py-3">Rate</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Action</th></tr></thead>
                 <tbody className="divide-y divide-slate-100">
-                  {!data.referrals.length && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">No referral accounts yet. Partners appear after their first sign-in.</td></tr>}
+                  {!data.referrals.length && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">No affiliate sign-ups yet.</td></tr>}
                   {data.referrals.map((profile) => <tr key={profile.id} className="align-top">
                     <td className="px-4 py-4"><p className="font-bold text-slate-900">{profile.display_name}</p><p className="text-xs text-slate-500">{profile.email}</p><p className="mt-1 text-xs text-blue-700">{profile.referral_code}</p></td>
                     <td className="px-4 py-4 text-slate-700">{profile.clicks} clicks · {profile.leads} enquiries</td>

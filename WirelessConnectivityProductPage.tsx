@@ -221,6 +221,20 @@ const WirelessConnectivityProductPage: React.FC = () => {
                     <h3 className="mt-3 text-3xl font-extrabold">{speed}</h3>
                   </div>
                   <div className="p-6">
+                    <ul className="mb-6 grid gap-3 text-sm text-gray-700">
+                      {[
+                        'True Symmetrical Speed',
+                        'Uncapped Access',
+                        'No Fair Usage Policy',
+                        'No Acceptable Usage Policy',
+                        'No LOS / High Site Interference',
+                      ].map((feature) => (
+                        <li key={feature} className="flex items-center gap-2">
+                          <CheckCircle className="h-4 w-4 flex-shrink-0 text-brand-green" />
+                          <span>{feature}</span>
+                        </li>
+                      ))}
+                    </ul>
                     <Button type="button" onClick={requestQuote} className="w-full font-bold">
                       Get a Quote
                     </Button>
@@ -282,6 +296,9 @@ const WirelessConnectivityProductPage: React.FC = () => {
             <p className="mt-8 text-center text-sm font-medium text-gray-600">
               Compatible with all 5G Routers. Routers &amp; Hardware Optional.
             </p>
+            <p className="mt-2 text-center text-sm font-medium text-gray-600">
+              Router &amp; Hardware installation required.
+            </p>
           </div>
         </section>
       )}
@@ -293,14 +310,14 @@ const WirelessConnectivityProductPage: React.FC = () => {
               <p className="mb-3 text-sm font-bold uppercase tracking-widest text-brand-blue">Coverage check</p>
               <h2 className="text-3xl font-extrabold text-gray-900 sm:text-4xl">Check coverage for your location</h2>
             </div>
-            <div className="h-[760px] overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm sm:h-[820px]">
+            <div className="mx-auto h-[570px] w-3/4 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm sm:h-[615px]">
               <iframe
                 title="5G coverage map"
                 src="https://coverage.onetel.co.za/"
                 loading="lazy"
                 referrerPolicy="strict-origin-when-cross-origin"
                 allow="geolocation"
-                className="-translate-y-16 block h-[824px] w-full border-0 sm:h-[884px]"
+                className="-translate-y-12 block h-[618px] w-full border-0 sm:h-[663px]"
               />
             </div>
           </div>

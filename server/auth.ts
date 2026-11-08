@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 
 const SESSION_COOKIE = 'iptone_affiliate_session';
 const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -233,6 +233,7 @@ export function requireAdmin(request: Request, response: Response, next: NextFun
 export function createAuthRouter(
   pool: Pool,
   adminEmail: string,
+  ensureAffiliateProfile: (user: AuthUser, client: PoolClient) => Promise<unknown>,
   sendWelcomeEmail?: (user: AuthUser) => Promise<'sent' | 'not_configured' | 'no_template' | 'failed'>,
 ) {
   const router = Router();
@@ -269,22 +270,38 @@ export function createAuthRouter(
     try {
       const id = crypto.randomUUID();
       const passwordHash = await hashPassword(password);
-      const created = await pool.query<AuthUser>(
-        `INSERT INTO app_users (id, email, first_name, last_name, whatsapp_number, password_hash, role)
-         VALUES ($1, $2, $3, $4, $5, $6, 'affiliate')
-         RETURNING id, email, first_name, last_name, whatsapp_number, role, is_active, email_verified_at`,
-        [id, email, firstName, lastName, whatsappNumber, passwordHash],
-      );
+      const client = await pool.connect();
+      let createdUser: AuthUser;
+      try {
+        await client.query('BEGIN');
+        const created = await client.query<AuthUser>(
+          `INSERT INTO app_users (id, email, first_name, last_name, whatsapp_number, password_hash, role)
+           VALUES ($1, $2, $3, $4, $5, $6, 'affiliate')
+           RETURNING id, email, first_name, last_name, whatsapp_number, role, is_active, email_verified_at`,
+          [id, email, firstName, lastName, whatsappNumber, passwordHash],
+        );
+        createdUser = created.rows[0];
+        await ensureAffiliateProfile(createdUser, client);
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        if ((error as { code?: string }).code === '23505') {
+          return response.status(409).json({ error: 'An account with that email already exists.' });
+        }
+        return response.status(500).json({ error: 'Unable to create your affiliate profile.' });
+      } finally {
+        client.release();
+      }
       await createSession(id, response);
       let welcomeEmailStatus: 'sent' | 'not_configured' | 'no_template' | 'failed' = 'not_configured';
       if (sendWelcomeEmail) {
         try {
-          welcomeEmailStatus = await sendWelcomeEmail(created.rows[0]);
+          welcomeEmailStatus = await sendWelcomeEmail(createdUser);
         } catch {
           welcomeEmailStatus = 'failed';
         }
       }
-      response.status(201).json({ user: safeUser(created.rows[0]), welcomeEmailStatus });
+      response.status(201).json({ user: safeUser(createdUser), welcomeEmailStatus });
     } catch (error) {
       if ((error as { code?: string }).code === '23505') {
         return response.status(409).json({ error: 'An account with that email already exists.' });

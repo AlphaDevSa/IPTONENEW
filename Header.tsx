@@ -127,7 +127,7 @@ const Header: React.FC<HeaderProps> = ({ currentPath }) => {
                     <button onClick={() => handleNavLinkClick('/')} className="cursor-pointer flex-shrink-0" aria-label="IPT One Home">
                         <Logo className="h-14 lg:h-16 w-auto" />
                     </button>
-                    <div className="hidden lg:flex items-center space-x-1 xl:space-x-4">
+                    <div className="hidden xl:flex items-center space-x-1 xl:space-x-4">
                         {navStructure.map(item => {
                             const isCategoryActive = item.isCategory && currentPath.startsWith(item.path);
                             const isLinkActive = currentPath === item.path;
@@ -183,16 +183,30 @@ const Header: React.FC<HeaderProps> = ({ currentPath }) => {
                         >
                             Affiliate Portal
                         </button>
+                        <a
+                            href="https://login.iptonereseller.co.za/login"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="rounded-lg border border-brand-blue px-3 py-2 text-xs font-semibold text-brand-blue transition-colors hover:bg-blue-50 xl:text-sm whitespace-nowrap"
+                        >
+                            Reseller Portal
+                        </a>
                     </div>
-                    <div className="lg:hidden flex items-center">
-                        <button onClick={() => setIsMenuOpen(!isMenuOpen)} aria-label="Open menu" className="p-2 rounded-md hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-brand-blue">
+                    <div className="xl:hidden flex items-center">
+                        <button
+                            onClick={() => setIsMenuOpen(!isMenuOpen)}
+                            aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                            aria-expanded={isMenuOpen}
+                            aria-controls="mobile-navigation"
+                            className="p-2 rounded-md hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-brand-blue"
+                        >
                             {isMenuOpen ? <X className="w-6 h-6 text-gray-700" /> : <Menu className="w-6 h-6 text-gray-700" />}
                         </button>
                     </div>
                 </div>
             </nav>
             {isMenuOpen && (
-                <div className="lg:hidden bg-white border-t border-gray-200 shadow-lg max-h-[calc(100vh-5rem)] overflow-y-auto">
+                <nav id="mobile-navigation" aria-label="Mobile navigation" className="xl:hidden bg-white border-t border-gray-200 shadow-lg max-h-[calc(100vh-5rem)] overflow-y-auto">
                     <div className="px-2 pt-2 pb-3 space-y-1 sm:px-3">
                         {navStructure.map(item => {
                             const isCategoryActive = item.isCategory && currentPath.startsWith(item.path);
@@ -228,8 +242,16 @@ const Header: React.FC<HeaderProps> = ({ currentPath }) => {
                         >
                             Affiliate Portal
                         </button>
+                        <a
+                            href="https://login.iptonereseller.co.za/login"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-2 block w-full rounded-md border border-brand-blue px-3 py-2 text-left text-base font-semibold text-brand-blue hover:bg-blue-50"
+                        >
+                            Reseller Portal
+                        </a>
                     </div>
-                </div>
+                </nav>
             )}
         </header>
     )

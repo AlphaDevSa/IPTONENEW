@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import { createServer as createViteServer } from 'vite';
 import { createAuthRouter, hashPassword, loadAuthUser, requireAdmin, requireUser, seedInitialAccounts, type AuthRequest, type AuthUser } from './auth';
 import { createAdminEmailRouter, createAdminSmtpSettingsRouter, seedDefaultAffiliateWelcomeTemplate, sendAffiliateWelcomeEmail } from './email';
@@ -24,8 +24,8 @@ await seedDefaultAffiliateWelcomeTemplate(pool);
 app.use(express.json({ limit: '32kb' }));
 app.use('/api', loadAuthUser(pool));
 
-const profileFor = async (user: AuthUser) => {
-  const existing = await pool.query(
+const profileFor = async (user: AuthUser, client: Pool | PoolClient = pool) => {
+  const existing = await client.query(
     'SELECT id, user_id, referral_code, landing_path, display_name, email, company_name, phone, is_active, created_at FROM referral_profiles WHERE user_id = $1',
     [user.id],
   );
@@ -35,7 +35,7 @@ const profileFor = async (user: AuthUser) => {
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const code = `IPT-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
     try {
-      const created = await pool.query(
+      const created = await client.query(
         `INSERT INTO referral_profiles (user_id, referral_code, display_name, email, company_name, phone, is_active)
          VALUES ($1, $2, $3, $4, '', $5, FALSE)
          ON CONFLICT (user_id) WHERE user_id IS NOT NULL DO UPDATE SET user_id = EXCLUDED.user_id
@@ -50,10 +50,17 @@ const profileFor = async (user: AuthUser) => {
   throw new Error('Unable to generate a unique referral code.');
 };
 
-app.use('/api/auth', createAuthRouter(pool, adminEmail, async (user) => {
-  const profile = await profileFor(user);
-  return sendAffiliateWelcomeEmail(pool, user, profile);
-}));
+app.use('/api/auth', createAuthRouter(
+  pool,
+  adminEmail,
+  async (user, client) => {
+    await profileFor(user, client);
+  },
+  async (user) => {
+    const profile = await profileFor(user);
+    return sendAffiliateWelcomeEmail(pool, user, profile);
+  },
+));
 app.use('/api/admin/email-templates', createAdminEmailRouter(pool));
 app.use('/api/admin/smtp-settings', createAdminSmtpSettingsRouter(pool));
 
