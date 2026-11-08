@@ -172,7 +172,7 @@ const LTE5GPage: React.FC = () => {
                                         key={i} 
                                         onClick={() => navigate(link.path)} 
                                         variant="outline" 
-                                        className="w-full justify-between group bg-white hover:bg-brand-blue hover:text-white hover:border-brand-blue"
+                                        className="w-full justify-between group bg-white hover:!bg-brand-blue hover:!text-white hover:!border-brand-blue"
                                     >
                                         {link.label} 
                                         <ArrowRight className="w-4 h-4 text-gray-400 group-hover:text-white transition-colors" />
