@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Button } from './components/Button';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
+import DropdownSelect from './components/DropdownSelect';
 import { FORMSPREE_ENDPOINT } from './config';
 import { WhatsAppSolid } from './components/icons';
 
@@ -177,6 +178,13 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
         }
     };
 
+    const handleDropdownChange = (id: 'areaCode' | 'numberRental' | 'minuteBundle', value: string) => {
+        setFormData(prev => ({ ...prev, [id]: value }));
+        if (errors[id]) {
+            setErrors(prev => ({ ...prev, [id]: undefined }));
+        }
+    };
+
     // Calculation Logic
     const planPrice = parsePlanPrice(plan.price);
     const rentalPrice = getPriceFromOption(formData.numberRental);
@@ -247,29 +255,44 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
                     <div className="grid sm:grid-cols-2 gap-6">
                         <div>
                             <Label htmlFor="areaCode">Area Dialing Code Required</Label>
-                            <select id="areaCode" value={formData.areaCode} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.areaCode ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.areaCode}>
-                                <option value="">Select an Area Code...</option>
-                                {areaCodeOptions.map(code => <option key={code} value={code}>{code}</option>)}
-                            </select>
-                            {errors.areaCode && <p className="text-red-600 text-sm mt-1">{errors.areaCode}</p>}
+                            <DropdownSelect
+                                id="areaCode"
+                                value={formData.areaCode}
+                                options={areaCodeOptions}
+                                placeholder="Select an Area Code..."
+                                onChange={(value) => handleDropdownChange('areaCode', value)}
+                                invalid={!!errors.areaCode}
+                                describedBy={errors.areaCode ? 'areaCode-error' : undefined}
+                            />
+                            {errors.areaCode && <p id="areaCode-error" className="text-red-600 text-sm mt-1">{errors.areaCode}</p>}
                         </div>
                         <div>
                             <Label htmlFor="numberRental">Landline Number Rental</Label>
-                            <select id="numberRental" value={formData.numberRental} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.numberRental ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.numberRental}>
-                                <option value="">Please select...</option>
-                                {rentalOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
-                            </select>
-                            {errors.numberRental && <p className="text-red-600 text-sm mt-1">{errors.numberRental}</p>}
+                            <DropdownSelect
+                                id="numberRental"
+                                value={formData.numberRental}
+                                options={rentalOptions}
+                                placeholder="Please select..."
+                                onChange={(value) => handleDropdownChange('numberRental', value)}
+                                invalid={!!errors.numberRental}
+                                describedBy={errors.numberRental ? 'numberRental-error' : undefined}
+                            />
+                            {errors.numberRental && <p id="numberRental-error" className="text-red-600 text-sm mt-1">{errors.numberRental}</p>}
                         </div>
                     </div>
 
                     <div>
                         <Label htmlFor="minuteBundle">Minute Bundle</Label>
-                        <select id="minuteBundle" value={formData.minuteBundle} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.minuteBundle ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.minuteBundle}>
-                            <option value="">Please select a bundle...</option>
-                            {minuteBundleOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
-                        </select>
-                        {errors.minuteBundle && <p className="text-red-600 text-sm mt-1">{errors.minuteBundle}</p>}
+                        <DropdownSelect
+                            id="minuteBundle"
+                            value={formData.minuteBundle}
+                            options={minuteBundleOptions}
+                            placeholder="Please select a bundle..."
+                            onChange={(value) => handleDropdownChange('minuteBundle', value)}
+                            invalid={!!errors.minuteBundle}
+                            describedBy={errors.minuteBundle ? 'minuteBundle-error' : undefined}
+                        />
+                        {errors.minuteBundle && <p id="minuteBundle-error" className="text-red-600 text-sm mt-1">{errors.minuteBundle}</p>}
                     </div>
 
                     <div className="flex items-start space-x-2">
