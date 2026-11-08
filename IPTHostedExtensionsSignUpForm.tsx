@@ -51,15 +51,35 @@ const rentalOptions = [
     "Yearly Line Rental - R199 Per Year"
 ];
 
-const getPriceFromOption = (option: string | undefined): number => {
-    if (!option) return 0;
-    const match = option.match(/R\s?(\d+)/);
-    return match ? parseInt(match[1], 10) : 0;
+const parseRandAmount = (value: string): number => {
+    const normalized = value.replace(/[^\d,.-]/g, '');
+    const commaIndex = normalized.lastIndexOf(',');
+    const dotIndex = normalized.lastIndexOf('.');
+
+    let decimalValue = normalized;
+    if (commaIndex > dotIndex) {
+        decimalValue = normalized.replace(/\./g, '').replace(',', '.');
+    } else if (dotIndex > commaIndex) {
+        decimalValue = normalized.replace(/,/g, '');
+    }
+
+    const amount = Number(decimalValue);
+    return Number.isFinite(amount) ? amount : 0;
 };
 
-const parsePlanPrice = (priceStr: string): number => {
-    return parseInt(priceStr.replace(/\D/g, ''), 10) || 0;
+const getPriceFromOption = (option: string | undefined): number => {
+    if (!option) return 0;
+    const match = option.match(/R\s*([\d\s.,]+)/i);
+    return match ? parseRandAmount(match[1]) : 0;
 };
+
+const parsePlanPrice = (priceStr: string): number => parseRandAmount(priceStr);
+
+const formatRand = (amount: number): string =>
+    `R${new Intl.NumberFormat('en-ZA', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    }).format(amount)}`;
 
 const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps> = ({ plan }) => {
     const [formData, setFormData] = useState<FormData>({ 
@@ -109,6 +129,8 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
                     plan_selection: `${plan.name} (${plan.extensions} Extensions) - ${plan.price}/month`,
                     number_rental: formData.numberRental,
                     minute_bundle: formData.minuteBundle,
+                    total_due_now: formatRand(totalDueNow),
+                    monthly_recurring: formatRand(monthlyRecurring),
                     _subject: `New IPT Hosted Extension Order: ${plan.name}`
                 }),
             });
@@ -140,7 +162,9 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
             `*City:* ${formData.city}\n` +
             `*Area Code:* ${formData.areaCode}\n` +
             `*Rental:* ${formData.numberRental}\n` +
-            `*Minute Bundle:* ${formData.minuteBundle}`;
+            `*Minute Bundle:* ${formData.minuteBundle}\n` +
+            `*Total Due Now:* ${formatRand(totalDueNow)}\n` +
+            `*Monthly Recurring:* ${formatRand(monthlyRecurring)}`;
 
         window.open(`https://wa.me/27836000152?text=${encodeURIComponent(text)}`, '_blank');
     };
@@ -295,18 +319,20 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
                     </div>
                     <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
                         <span>Number Rental</span>
-                        <span className="font-bold text-xl">{rentalPrice > 0 ? `R${rentalPrice}.00` : '-'}</span>
+                        <span className="font-bold text-xl">
+                            {rentalPrice > 0 ? `${formatRand(rentalPrice)} / ${isRentalYearly ? 'year' : 'month'}` : '-'}
+                        </span>
                     </div>
                     <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
                         <span>Minute Bundle</span>
-                        <span className="font-bold text-xl">{bundlePrice > 0 ? `R${bundlePrice}.00` : '-'}</span>
+                        <span className="font-bold text-xl">{bundlePrice > 0 ? `${formatRand(bundlePrice)} / month` : '-'}</span>
                     </div>
                     
                     <div className="pt-4">
                         <div className="flex justify-between items-baseline pt-4">
                             <span className="text-lg font-semibold">Total Due Now</span>
                             <span className="font-bold text-2xl text-brand-green">
-                                R{totalDueNow}.00
+                                {formatRand(totalDueNow)}
                             </span>
                         </div>
                     </div>
@@ -314,9 +340,9 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
                 
                 <div className="mt-6 text-center">
                     <p className="font-semibold">
-                        Monthly Recurring: R{monthlyRecurring}.00
+                        Monthly Recurring: {formatRand(monthlyRecurring)}
                     </p>
-                    <p className="mt-4 text-sm text-blue-200">Call charges excluded.</p>
+                    <p className="mt-4 text-sm text-blue-200">Includes the first month plus any yearly rental selected. Call charges excluded.</p>
                 </div>
             </div>
         </div>
