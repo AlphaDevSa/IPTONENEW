@@ -108,8 +108,8 @@ export const navStructure: NavItem[] = [
         description: "Powerful, flexible, and scalable cloud-based phone systems.",
         content: "Choose the platform that best fits your business needs.",
         subServices: [
-            { name: "VitalPBX", path: "/services/hosted-pbx/vitalpbx", image: "/images/vitalpbx.png" },
-            { name: "Vodia", path: "/services/hosted-pbx/vodia", image: "/images/vodia.png" },
+            { name: "VitalPBX", path: "/services/hosted-pbx/vitalpbx", image: "/images/VitalPBX.png" },
+            { name: "Vodia", path: "/services/hosted-pbx/vodia", image: "/images/Vodia.png" },
             { name: "UCX Hosted PBX", path: "/services/hosted-pbx/ucx" },
             { name: "Yeastar Hosted PBX", path: "/services/hosted-pbx/yeastar", image: "/images/yeastar.png" },
             { name: "Bicom PBX", path: "/services/hosted-pbx/bicom-pbx", image: "/images/bicom.png" },
