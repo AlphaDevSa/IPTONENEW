@@ -18,3 +18,10 @@ select option {
 select:disabled {
   cursor: not-allowed;
 }
+
+.hero-grid-pattern {
+  background-image:
+    linear-gradient(30deg, transparent 24%, rgb(255 255 255 / 14%) 25%, rgb(255 255 255 / 14%) 26%, transparent 27%, transparent 74%, rgb(255 255 255 / 14%) 75%, rgb(255 255 255 / 14%) 76%, transparent 77%),
+    linear-gradient(150deg, transparent 24%, rgb(255 255 255 / 14%) 25%, rgb(255 255 255 / 14%) 26%, transparent 27%, transparent 74%, rgb(255 255 255 / 14%) 75%, rgb(255 255 255 / 14%) 76%, transparent 77%);
+  background-size: 48px 84px;
+}

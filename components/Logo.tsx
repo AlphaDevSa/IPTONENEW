@@ -2,16 +2,21 @@ import React from 'react';
 
 export const Logo = (props: React.ImgHTMLAttributes<HTMLImageElement>) => (
     <img
-        src="/images/Logo2.png"
+        src="/images/ipt-one-logo.webp"
         alt="IPT One Logo"
+        width={480}
+        height={174}
+        loading="eager"
+        decoding="async"
+        fetchPriority="high"
         onError={(e) => {
             const target = e.currentTarget as HTMLImageElement & { dataset: { fallback?: string } };
             if (!target.dataset.fallback) {
                 target.dataset.fallback = '1';
-                target.src = '/images/logo.svg';
+                target.src = '/images/Logo2.png';
                 return;
             }
-            target.src = 'https://placehold.co/180x60/ffffff/00539B?text=IPT%20ONE';
+            target.onerror = null;
         }}
         {...props}
     />

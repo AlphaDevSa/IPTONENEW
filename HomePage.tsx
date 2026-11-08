@@ -738,8 +738,9 @@ const HomePage: React.FC = () => {
                         <img 
                             className="h-10 sm:h-12 w-auto max-w-[160px] object-contain transition-all duration-300" 
                             src={logo.candidates[0]} 
-                                            alt={`${logo.name} Authorized Provider South Africa`} 
                             loading="lazy"
+                            decoding="async"
+                            alt={`${logo.name} Authorized Provider South Africa`}
                             onError={(e) => {
                                 const target = e.currentTarget as HTMLImageElement;
                                 const cur = parseInt(target.dataset.idx || '0', 10);

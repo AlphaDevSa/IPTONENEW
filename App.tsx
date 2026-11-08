@@ -12,14 +12,15 @@ import { faqData } from "./faqData";
 import * as analytics from './analytics';
 import { initializeAffiliateTracking, saveAffiliateLead } from './affiliateTracking';
 import { useLocation, useNavigate } from "react-router-dom";
-import ReferralAdminDashboardPage from './ReferralAdminDashboardPage';
-import ReferralDashboardPage from './ReferralDashboardPage';
-import ReferralSignInPage from './ReferralSignInPage';
-import ReferralSignUpPage from './ReferralSignUpPage';
-import ReferralForgotPasswordPage from './ReferralForgotPasswordPage';
-import ReferralResetPasswordPage from './ReferralResetPasswordPage';
 import { useAuth } from './AuthContext';
 import { Navigate } from 'react-router-dom';
+
+const ReferralAdminDashboardPage = lazy(() => import('./ReferralAdminDashboardPage'));
+const ReferralDashboardPage = lazy(() => import('./ReferralDashboardPage'));
+const ReferralSignInPage = lazy(() => import('./ReferralSignInPage'));
+const ReferralSignUpPage = lazy(() => import('./ReferralSignUpPage'));
+const ReferralForgotPasswordPage = lazy(() => import('./ReferralForgotPasswordPage'));
+const ReferralResetPasswordPage = lazy(() => import('./ReferralResetPasswordPage'));
 
 const HomePage = lazy(() => import('./HomePage'));
 const ServicesPage = lazy(() => import('./ServicesPage'));

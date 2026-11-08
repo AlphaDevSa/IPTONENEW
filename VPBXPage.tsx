@@ -254,6 +254,7 @@ const VPBXPage: React.FC = () => {
                             src="/images/vpbx.png"
                             alt="vPBX Cloud PBX Logo – IPT One"
                             loading="lazy"
+                            decoding="async"
                             className="mx-auto h-12 md:h-16 w-auto object-contain mb-6"
                         />
                         <div className="inline-flex items-center rounded-full px-3 py-1 text-sm font-medium text-brand-blue bg-blue-50 mb-6">

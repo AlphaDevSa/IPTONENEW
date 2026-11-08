@@ -18,7 +18,7 @@ const Hero: React.FC<HeroProps> = ({ title, subtitle, children, imageUrl, badge,
             <div className="absolute top-[-10%] right-[-5%] w-[600px] h-[600px] bg-brand-blue/20 rounded-full blur-[120px]"></div>
             <div className="absolute bottom-[-10%] left-[-10%] w-[500px] h-[500px] bg-brand-green/10 rounded-full blur-[100px]"></div>
             {/* Grid Pattern */}
-            <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10"></div>
+            <div className="hero-grid-pattern absolute inset-0 opacity-10"></div>
             
             {/* Optional Image Overlay for context but keeping dark theme dominant */}
             {imageUrl && !visual && (

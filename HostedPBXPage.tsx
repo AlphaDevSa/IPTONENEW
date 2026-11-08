@@ -224,6 +224,8 @@ const HostedPBXPage: React.FC = () => {
                                     <img 
                                       src={platform.image} 
                                       alt={`${platform.name} Authorized Provider South Africa`} 
+                                      loading="lazy"
+                                      decoding="async"
                                       className="max-h-full max-w-[150px] object-contain"
                                       data-name={platform.name}
                                       onError={(e) => {

@@ -144,8 +144,9 @@ const VodiaPage: React.FC = () => {
                 <img
                     src="/images/Vodia.png"
                     alt="Vodia PBX Logo – IPT One"
-                    title="Vodia PBX – Cloud IP-PBX"
                     loading="lazy"
+                    decoding="async"
+                    title="Vodia PBX – Cloud IP-PBX"
                     className="mx-auto h-20 md:h-28 lg:h-32 w-auto object-contain mb-6"
                 />
                 <p className="text-lg text-gray-600 leading-relaxed">
@@ -248,8 +249,9 @@ const VodiaPage: React.FC = () => {
             <img
                 src="/images/vodia/multidevice.png"
                 alt="Vodia Cloud PBX multi-device support in South Africa – desk phones, web, mobile | IPT One"
-                title="Vodia Cloud PBX on desk phones, web, and mobile – IPT One"
                 loading="lazy"
+                decoding="async"
+                title="Vodia Cloud PBX on desk phones, web, and mobile – IPT One"
                 className="w-full max-w-5xl mx-auto h-auto object-contain"
             />
         </div>

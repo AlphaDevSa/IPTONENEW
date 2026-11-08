@@ -352,9 +352,10 @@ const SIPTrunksPage: React.FC = () => {
                           <img
                               key={name + '-' + idx}
                               src={src}
+                              loading="lazy"
+                              decoding="async"
                               alt={`${name} compatibility – IPT One SIP Trunks`}
                               title={`${name} PBX compatibility`}
-                              loading="lazy"
                               className="h-10 sm:h-12 w-auto object-contain"
                           />
                       ))}

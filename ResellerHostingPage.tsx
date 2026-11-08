@@ -426,6 +426,8 @@ const ResellerHostingPage: React.FC = () => {
                        <img 
                           src="https://images.unsplash.com/photo-1551288049-bebda4e38f71?q=80&w=2070&auto=format&fit=crop" 
                           alt="WHMCS Billing Dashboard Interface" 
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-auto object-cover transform group-hover:scale-105 transition-transform duration-700"
                        />
                   </div>

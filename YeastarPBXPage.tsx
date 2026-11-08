@@ -233,6 +233,7 @@ const YeastarPBXPage: React.FC = () => {
                         src="/images/yeastar.png"
                         alt="Yeastar Hosted PBX P-Series Cloud Edition Logo - Authorized Provider South Africa"
                         loading="lazy"
+                        decoding="async"
                         className="mx-auto h-12 md:h-16 w-auto object-contain"
                     />
                 </div>
@@ -263,8 +264,9 @@ const YeastarPBXPage: React.FC = () => {
                             <img 
                                 src="/images/p-series-features-img-2.png" 
                                 alt="Yeastar P-Series Features – IPT One"
-                                title="Yeastar P-Series Phone System Features"
                                 loading="lazy"
+                                decoding="async"
+                                title="Yeastar P-Series Phone System Features"
                                 className="w-full h-auto object-contain lg:scale-110 xl:scale-125"
                             />
                         </div>
@@ -353,8 +355,9 @@ const YeastarPBXPage: React.FC = () => {
                             <img
                                 src="/images/linkus-uc-clients-gif-1.gif"
                                 alt="Yeastar Linkus UC Clients"
-                                title="Yeastar Linkus UC Clients"
                                 loading="lazy"
+                                decoding="async"
+                                title="Yeastar Linkus UC Clients"
                                 className="w-full h-auto rounded-2xl shadow-lg border border-gray-200 object-cover"
                             />
                         </div>

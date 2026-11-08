@@ -170,6 +170,8 @@ const AboutPage: React.FC = () => {
                     <img 
                         src="https://images.unsplash.com/photo-1556761175-5973dc0f32e7?q=80&w=1632&auto=format&fit=crop" 
                         alt="IPT One Telecoms Team in South Africa – Business Communications Experts" 
+                        loading="lazy"
+                        decoding="async"
                         className="relative rounded-3xl shadow-xl w-full h-auto object-cover"
                     />
                 </div>

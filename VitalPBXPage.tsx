@@ -228,8 +228,9 @@ const VitalPBXPage: React.FC = () => {
             <img
               src="/images/VitalPBX.png"
               alt="VitalPBX logo – Cloud PBX South Africa | IPT One"
-              title="VitalPBX PBX Platform"
               loading="lazy"
+              decoding="async"
+              title="VitalPBX PBX Platform"
               className="h-12 w-auto object-contain mb-4 mx-auto"
             />
             <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-6 leading-tight text-center">
@@ -282,8 +283,9 @@ const VitalPBXPage: React.FC = () => {
                 <img
                     src="/images/VitalPBX.png"
                     alt="VitalPBX Platform Logo – IPT One"
-                    title="VitalPBX PBX Platform"
                     loading="lazy"
+                    decoding="async"
+                    title="VitalPBX PBX Platform"
                     className="mx-auto h-12 md:h-16 w-auto object-contain mb-4"
                 />
                 <h2 className="text-3xl font-bold text-gray-900 mb-4">VitalPBX Features</h2>
@@ -323,8 +325,9 @@ const VitalPBXPage: React.FC = () => {
             <img
                 src="/images/vitalpbx/vitalpbx-4-desktop-gui-final.png"
                 alt="VitalPBX desktop GUI – unified communications platform | IPT One"
-                title="VitalPBX desktop application interface"
                 loading="lazy"
+                decoding="async"
+                title="VitalPBX desktop application interface"
                 className="w-full max-w-5xl mx-auto h-auto object-contain"
             />
         </div>
@@ -336,8 +339,9 @@ const VitalPBXPage: React.FC = () => {
                 <img
                     src="/images/VitalPBX.png"
                     alt="VitalPBX logo – Cloud PBX South Africa | IPT One"
-                    title="VitalPBX Cloud PBX"
                     loading="lazy"
+                    decoding="async"
+                    title="VitalPBX Cloud PBX"
                     className="mx-auto h-12 md:h-16 w-auto object-contain mb-4"
                 />
                 <h2 className="text-3xl font-bold text-gray-900 mb-3">Get VitalPBX Communicator</h2>
