@@ -15,6 +15,7 @@ interface WirelessProductContent {
   serviceName: string;
   icon: React.ReactNode;
   benefits: { title: string; description: string }[];
+  packages?: { name: string; description: string; downloadSpeed: string; uploadSpeed: string }[];
   availabilityNote: string;
 }
 
@@ -49,6 +50,20 @@ const productContent: Record<WirelessProductPath, WirelessProductContent> = {
     description: 'Discuss a 5G connection planned around your business site, coverage, and service requirements. Our team can help assess whether it fits as a primary connection or part of a backup plan.',
     serviceName: 'Dedicated 5G Inquiry',
     icon: <Tower className="w-10 h-10 text-brand-green" />,
+    packages: [
+      {
+        name: 'Dedicated 5G Smart',
+        description: 'Asymmetrical 5G — 20 Mbps down / 10 Mbps up.',
+        downloadSpeed: '20 Mbps',
+        uploadSpeed: '10 Mbps',
+      },
+      {
+        name: 'Dedicated 5G Professions',
+        description: 'Asymmetrical 5G — 50 Mbps down / 10 Mbps up.',
+        downloadSpeed: '50 Mbps',
+        uploadSpeed: '10 Mbps',
+      },
+    ],
     benefits: [
       {
         title: 'Review your site',
@@ -165,6 +180,41 @@ const WirelessConnectivityProductPage: React.FC = () => {
           </div>
         </div>
       </section>
+
+      {product.packages && (
+        <section className="bg-gray-50 py-20">
+          <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
+            <div className="mx-auto mb-12 max-w-3xl text-center">
+              <p className="mb-3 text-sm font-bold uppercase tracking-widest text-brand-blue">Dedicated 5G packages</p>
+              <h2 className="text-3xl font-extrabold text-gray-900 sm:text-4xl">Choose your package</h2>
+              <p className="mt-4 text-lg text-gray-600">Compare the available download and upload speeds.</p>
+            </div>
+            <div className="grid gap-6 md:grid-cols-2">
+              {product.packages.map((plan) => (
+                <article key={plan.name} className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-lg">
+                  <div className="bg-gradient-to-r from-gray-900 to-brand-blue px-7 py-6 text-white">
+                    <p className="text-sm font-semibold uppercase tracking-wider text-blue-100">Asymmetrical 5G</p>
+                    <h3 className="mt-2 text-2xl font-extrabold">{plan.name}</h3>
+                  </div>
+                  <div className="p-7">
+                    <p className="mb-6 text-gray-700">{plan.description}</p>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="rounded-2xl bg-blue-50 p-5">
+                        <p className="text-sm font-medium text-gray-600">Download</p>
+                        <p className="mt-1 text-2xl font-extrabold text-brand-blue">{plan.downloadSpeed}</p>
+                      </div>
+                      <div className="rounded-2xl bg-green-50 p-5">
+                        <p className="text-sm font-medium text-gray-600">Upload</p>
+                        <p className="mt-1 text-2xl font-extrabold text-gray-900">{plan.uploadSpeed}</p>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       <section className="bg-gray-50 py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
