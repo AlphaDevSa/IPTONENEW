@@ -12,10 +12,13 @@ interface WirelessProductContent {
   badge: string;
   title: string;
   description: string;
+  overviewTitle?: string;
+  overviewParagraphs?: string[];
   serviceName: string;
   includeAddressFields?: boolean;
   icon: React.ReactNode;
   benefits: { title: string; description: string }[];
+  serviceCards?: string[];
   packages?: { name: string; description: string; downloadSpeed: string; uploadSpeed: string }[];
   availabilityNote: string;
 }
@@ -24,9 +27,15 @@ const productContent: Record<WirelessProductPath, WirelessProductContent> = {
   '/connectivity/tarana-wireless': {
     name: 'Tarana Wireless',
     badge: 'Fixed Wireless Connectivity',
-    title: 'Tarana Wireless for business locations',
-    description: 'Explore fixed wireless connectivity for sites where fibre access is limited or not practical. Share your location and requirements, and our team can review the available options.',
+    title: 'Tarana Wireless: Next-level connectivity, no wires attached.',
+    description: 'Urban, rural, or metro. Explore fast, unlimited wireless internet that works wherever fibre doesn’t exist.',
+    overviewTitle: 'What is Tarana Wireless?',
+    overviewParagraphs: [
+      'Unlike traditional wireless internet, which depends on a true point-to-point connection, Tarana Wireless offers high-speed connectivity without requiring a traditional point-to-point link or a high site.',
+      'It is not limited to point-to-point or high-site line-of-sight deployments. Availability and service design are confirmed after a location assessment.',
+    ],
     serviceName: 'Tarana Wireless Inquiry',
+    includeAddressFields: true,
     icon: <Signal className="w-10 h-10 text-brand-green" />,
     benefits: [
       {
@@ -42,6 +51,7 @@ const productContent: Record<WirelessProductPath, WirelessProductContent> = {
         description: 'Tell us how your team works and what the connection needs to support.',
       },
     ],
+    serviceCards: ['50Mbs', '100Mbs', '200Mbs'],
     availabilityNote: 'Tarana Wireless availability and service design are confirmed after a location assessment.',
   },
   '/connectivity/dedicated-5g': {
@@ -49,6 +59,11 @@ const productContent: Record<WirelessProductPath, WirelessProductContent> = {
     badge: 'Business 5G Connectivity',
     title: 'Dedicated 5G connectivity for business',
     description: 'Discuss a 5G connection planned around your business site, coverage, and service requirements. Our team can help assess whether it fits as a primary connection or part of a backup plan.',
+    overviewTitle: 'Reliable 5G for homes and businesses',
+    overviewParagraphs: [
+      'Unlike traditional 5G and Fixed 5G services, Dedicated 5G offers a stable, reliable connection with guaranteed speeds. It is suitable for both residential and business use, with broad coverage across major cities and towns.',
+      'Dedicated 5G may be slightly more expensive than traditional 5G, but its consistent performance and guaranteed asymmetrical speeds help avoid the fluctuations common with traditional 5G connections. Coverage and service performance are confirmed for each address.',
+    ],
     serviceName: 'Dedicated 5G',
     includeAddressFields: true,
     icon: <Tower className="w-10 h-10 text-brand-green" />,
@@ -164,10 +179,18 @@ const WirelessConnectivityProductPage: React.FC = () => {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto mb-12 max-w-3xl text-center">
             <p className="mb-3 text-sm font-bold uppercase tracking-widest text-brand-blue">{product.name}</p>
-            <h2 className="text-3xl font-extrabold text-gray-900 sm:text-4xl">Connectivity planned around your site</h2>
-            <p className="mt-4 text-lg leading-relaxed text-gray-600">
-              Start with your address and business requirements. We’ll review the options and help you decide what to explore next.
-            </p>
+            <h2 className="text-3xl font-extrabold text-gray-900 sm:text-4xl">
+              {product.overviewTitle ?? 'Connectivity planned around your site'}
+            </h2>
+            {product.overviewParagraphs ? (
+              <div className="mt-4 space-y-4 text-lg leading-relaxed text-gray-600">
+                {product.overviewParagraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+              </div>
+            ) : (
+              <p className="mt-4 text-lg leading-relaxed text-gray-600">
+                Start with your address and business requirements. We’ll review the options and help you decide what to explore next.
+              </p>
+            )}
           </div>
           <div className="grid gap-6 md:grid-cols-3">
             {product.benefits.map((benefit, index) => (
@@ -182,6 +205,32 @@ const WirelessConnectivityProductPage: React.FC = () => {
           </div>
         </div>
       </section>
+
+      {product.serviceCards && (
+        <section className="bg-white py-20">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="mx-auto mb-12 max-w-3xl text-center">
+              <p className="mb-3 text-sm font-bold uppercase tracking-widest text-brand-blue">Tarana Wireless</p>
+              <h2 className="text-3xl font-extrabold text-gray-900 sm:text-4xl">Choose a service option</h2>
+            </div>
+            <div className="grid gap-6 md:grid-cols-3">
+              {product.serviceCards.map((speed) => (
+                <article key={speed} className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-lg">
+                  <div className="bg-gradient-to-r from-gray-900 to-brand-blue px-7 py-7 text-white">
+                    <p className="text-sm font-semibold uppercase tracking-wider text-blue-100">Business Wireless Tarana</p>
+                    <h3 className="mt-3 text-3xl font-extrabold">{speed}</h3>
+                  </div>
+                  <div className="p-6">
+                    <Button type="button" onClick={requestQuote} className="w-full font-bold">
+                      Get a Quote
+                    </Button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {product.packages && (
         <section className="bg-gray-50 py-20">
@@ -244,14 +293,14 @@ const WirelessConnectivityProductPage: React.FC = () => {
               <p className="mb-3 text-sm font-bold uppercase tracking-widest text-brand-blue">Coverage check</p>
               <h2 className="text-3xl font-extrabold text-gray-900 sm:text-4xl">Check coverage for your location</h2>
             </div>
-            <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+            <div className="h-[760px] overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm sm:h-[820px]">
               <iframe
                 title="5G coverage map"
                 src="https://coverage.onetel.co.za/"
                 loading="lazy"
                 referrerPolicy="strict-origin-when-cross-origin"
                 allow="geolocation"
-                className="block h-[760px] w-full border-0 sm:h-[820px]"
+                className="-translate-y-16 block h-[824px] w-full border-0 sm:h-[884px]"
               />
             </div>
           </div>
