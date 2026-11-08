@@ -13,37 +13,27 @@ interface Package {
     id: number;
     name: string;
     extensions: number;
-    basePrice: number;
-    finalPrice: string; // Calculated: Base * 1.15 (Markup) * 1.15 (VAT)
+    finalPrice: string;
     isPopular?: boolean;
 }
 
-// Helper to calculate price: Base * 1.15 (Markup) * 1.15 (VAT) = Base * 1.3225
-// Rounded up to the nearest 10
-const calculatePrice = (base: number) => {
-    const markup = 1.15;
-    const vat = 1.15;
-    const total = base * markup * vat;
-    return `R${Math.ceil(total / 10) * 10}`;
-};
-
 const packages: Package[] = [
-    { id: 1, name: "Hosted PBX 1", extensions: 1, basePrice: 80, finalPrice: calculatePrice(80) },
-    { id: 2, name: "Hosted PBX 2", extensions: 2, basePrice: 160, finalPrice: calculatePrice(160) },
-    { id: 3, name: "Hosted PBX 3", extensions: 3, basePrice: 240, finalPrice: calculatePrice(240) },
-    { id: 5, name: "Hosted PBX 5", extensions: 5, basePrice: 360, finalPrice: calculatePrice(360), isPopular: true },
-    { id: 10, name: "Hosted PBX 10", extensions: 10, basePrice: 480, finalPrice: calculatePrice(480), isPopular: true },
-    { id: 20, name: "Hosted PBX 20", extensions: 20, basePrice: 960, finalPrice: calculatePrice(960), isPopular: true },
-    { id: 30, name: "Hosted PBX 30", extensions: 30, basePrice: 1440, finalPrice: calculatePrice(1440) },
-    { id: 40, name: "Hosted PBX 40", extensions: 40, basePrice: 1920, finalPrice: calculatePrice(1920) },
-    { id: 50, name: "Hosted PBX 50", extensions: 50, basePrice: 2400, finalPrice: calculatePrice(2400) },
-    { id: 100, name: "Hosted PBX 100", extensions: 100, basePrice: 4000, finalPrice: calculatePrice(4000) },
-    { id: 125, name: "Hosted PBX 125", extensions: 125, basePrice: 4825, finalPrice: calculatePrice(4825) },
-    { id: 150, name: "Hosted PBX 150", extensions: 150, basePrice: 5700, finalPrice: calculatePrice(5700) },
-    { id: 175, name: "Hosted PBX 175", extensions: 175, basePrice: 6475, finalPrice: calculatePrice(6475) },
-    { id: 200, name: "Hosted PBX 200", extensions: 200, basePrice: 7200, finalPrice: calculatePrice(7200) },
-    { id: 300, name: "Hosted PBX 300", extensions: 300, basePrice: 9600, finalPrice: calculatePrice(9600) },
-    { id: 400, name: "Hosted PBX 400", extensions: 400, basePrice: 12000, finalPrice: calculatePrice(12000) },
+    { id: 1, name: "Hosted PBX 1", extensions: 1, finalPrice: "R79,00" },
+    { id: 2, name: "Hosted PBX 2", extensions: 2, finalPrice: "R158,00" },
+    { id: 3, name: "Hosted PBX 3", extensions: 6, finalPrice: "R474,00" },
+    { id: 5, name: "Hosted PBX 5", extensions: 5, finalPrice: "R395,00", isPopular: true },
+    { id: 10, name: "Hosted PBX 10", extensions: 10, finalPrice: "R750,00", isPopular: true },
+    { id: 20, name: "Hosted PBX 20", extensions: 20, finalPrice: "R1 500,00", isPopular: true },
+    { id: 30, name: "Hosted PBX 30", extensions: 30, finalPrice: "R2 250,00" },
+    { id: 40, name: "Hosted PBX 40", extensions: 40, finalPrice: "R3 000,00" },
+    { id: 50, name: "Hosted PBX 50", extensions: 50, finalPrice: "R3 450,00" },
+    { id: 100, name: "Hosted PBX 100", extensions: 100, finalPrice: "R6 500,00" },
+    { id: 125, name: "Hosted PBX 125", extensions: 125, finalPrice: "R8 125,00" },
+    { id: 150, name: "Hosted PBX 150", extensions: 150, finalPrice: "R9 750,00" },
+    { id: 175, name: "Hosted PBX 175", extensions: 175, finalPrice: "R11 375,00" },
+    { id: 200, name: "Hosted PBX 200", extensions: 200, finalPrice: "R12 000,00" },
+    { id: 300, name: "Hosted PBX 300", extensions: 300, finalPrice: "R18 000,00" },
+    { id: 400, name: "Hosted PBX 400", extensions: 400, finalPrice: "R24 000,00" },
 ];
 
 const minuteBundles = [
