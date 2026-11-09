@@ -28,8 +28,8 @@ const Footer: React.FC = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
                     {/* Column 1: Logo & About */}
                     <div className="space-y-6">
-                        <button onClick={() => navigate('/')} aria-label="IPT One Home">
-                            <Logo className="h-20" />
+                        <button onClick={() => navigate('/')} aria-label="IPT One Home" className="inline-flex max-w-full">
+                            <Logo className="h-20 w-auto max-w-full object-contain" />
                         </button>
                         <p className="text-sm text-gray-400">
                             Leading provider of Hosted PBX, SIP Trunks, VoIP solutions, Connectivity and ICT Solutions in South Africa.
