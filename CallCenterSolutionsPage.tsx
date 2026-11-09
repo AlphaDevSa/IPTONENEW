@@ -100,7 +100,7 @@ const CallCenterSolutionsPage: React.FC = () => {
                                         <span className="text-gray-400">{queue}</span>
                                         <span className="flex items-center text-white font-semibold">
                                             <span className="h-1.5 w-20 bg-gray-700 rounded-full mr-3 overflow-hidden inline-block">
-                                                <span className={`block h-full rounded-full bg-brand-green`} style={{ width: `${70 - idx * 20}%` }}></span>
+                                                <span className="block h-full rounded-full bg-brand-green" style={{ width: `${70 - idx * 20}%` }}></span>
                                             </span>
                                             {12 - idx * 3}s
                                         </span>

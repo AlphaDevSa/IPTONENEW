@@ -269,16 +269,6 @@ const CallCenterPage: React.FC = () => {
                     </div>
                 </div>
             </div>
-            <div className="mt-8">
-                <img
-                    src="/images/bicom-systems-screenshot-1.png"
-                    alt="Call center dashboard for omnichannel contact center"
-                    loading="lazy"
-                    decoding="async"
-                    title="Omnichannel Call Center Dashboard"
-                    className="w-full rounded-2xl border border-gray-200 shadow-md"
-                />
-            </div>
           </div>
 
           <div className="bg-white p-8 rounded-3xl shadow-xl border border-gray-100 relative overflow-hidden">
