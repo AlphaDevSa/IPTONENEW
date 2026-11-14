@@ -9,10 +9,6 @@ export default defineConfig(({ mode }) => {
         port: 5000,
         host: '0.0.0.0',
         allowedHosts: true,
-        hmr: {
-          port: 24678,
-          clientPort: 3000,
-        },
         watch: {
           ignored: ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/.local/**', '**/.agents/**'],
         },
