@@ -72,24 +72,24 @@ const IPTHostedExtensionsPage = lazy(() => import('./IPTHostedExtensionsPage'));
 const LandlineLandingPage = lazy(() => import('./LandlineLandingPage'));
 const AffiliateDashboardPage = lazy(() => import('./AffiliateDashboardPage'));
 
-const pageMetadata: { [key: string]: { title: string; description: string; keywords: string; } } = {
+export const pageMetadata: { [key: string]: { title: string; description: string; keywords: string; } } = {
   '/': {
-    title: 'Business VoIP, Hosted PBX, Fibre & Connectivity South Africa | IPT One Telecoms',
-    description: 'IPT One Telecoms delivers business VoIP, cloud PBX, SIP trunks, hosted phone systems, business fibre, LTE and 5G internet, landline numbers and web hosting for companies across South Africa.',
-    keywords: "business VoIP South Africa, hosted PBX South Africa, cloud PBX, SIP trunks South Africa, business fibre provider, LTE and 5G internet South Africa, business internet provider, VoIP provider Pretoria, VoIP provider Johannesburg, telecoms provider South Africa, landline numbers South Africa, web hosting South Africa, cloud communications South Africa, business phone systems South Africa, AI discoverability telecoms SEO",
+    title: 'Business VoIP, PBX & Fibre South Africa | IPT One Telecoms',
+    description: 'South African business VoIP, hosted PBX, SIP trunks, fibre and 5G from IPT One Telecoms. Connect your teams with flexible communications and local support.',
+    keywords: "business VoIP South Africa, hosted PBX South Africa, cloud PBX, SIP trunks South Africa, business fibre provider, LTE and 5G internet South Africa, business internet provider, VoIP provider Pretoria, VoIP provider Johannesburg, telecoms provider South Africa, landline numbers South Africa, web hosting South Africa, cloud communications South Africa, business phone systems South Africa",
   },
   '/about': {
-    title: 'About IPT One Telecoms | Leading Business Telecoms Provider in South Africa',
-    description: 'Learn about IPT One Telecoms, a South African business communications provider offering VoIP, PBX, fibre, LTE/5G connectivity, landline numbers and managed support across Gauteng, Cape Town and beyond.',
+    title: 'About IPT One Telecoms | South African ICT Provider',
+    description: 'Meet IPT One Telecoms, a Pretoria-based South African provider of business VoIP, hosted PBX, fibre, LTE/5G and managed communications support.',
     keywords: "about IPT One, telecoms company South Africa, ICT partner South Africa, business communications provider, VoIP provider in South Africa, business fibre provider, telecoms support South Africa, cloud PBX partner, VoIP provider Pretoria, telecoms provider Johannesburg",
   },
   '/services': {
-    title: 'Business ICT Services | VoIP, Hosted PBX, Fibre, LTE & Web Hosting South Africa | IPT One',
-    description: 'Explore IPT One Telecoms services for modern businesses, including hosted PBX, SIP trunking, virtual landline numbers, contact centre solutions, business fibre, LTE and 5G internet, and web hosting services.',
+    title: 'Business ICT & Telecoms Services | IPT One South Africa',
+    description: 'Explore business VoIP, hosted PBX, SIP trunking, virtual landlines, contact centre solutions, fibre, LTE/5G and web hosting from IPT One in South Africa.',
     keywords: "business ICT services South Africa, VoIP services South Africa, hosted PBX South Africa, business phone systems South Africa, SIP trunking South Africa, business fibre South Africa, LTE and 5G internet South Africa, web hosting South Africa, telecoms solutions South Africa, call centre software South Africa",
   },
   '/connectivity': {
-    title: 'Business Connectivity | Fibre Internet, LTE & 5G South Africa | IPT One',
+    title: 'Business Fibre, LTE & 5G in South Africa | IPT One',
     description: 'Reliable business fibre, LTE and 5G connectivity for homes and companies in South Africa. Find flexible, scalable internet solutions from IPT One Telecoms.',
     keywords: 'business connectivity South Africa, fibre internet South Africa, LTE and 5G internet South Africa, business fibre provider, fixed wireless internet South Africa, fibre provider Johannesburg, LTE provider Pretoria, 5G provider South Africa, business internet South Africa',
   },
@@ -109,7 +109,7 @@ const pageMetadata: { [key: string]: { title: string; description: string; keywo
     keywords: 'Tarana Wireless, fixed wireless connectivity, business internet South Africa, wireless broadband, fibre alternative',
   },
   '/connectivity/dedicated-5g': {
-    title: 'Dedicated 5G Connectivity for Business | IPT One',
+    title: 'Dedicated 5G Connectivity for Business | IPT One Telecoms',
     description: 'Discuss business 5G connectivity planned around your location, coverage, and service requirements with IPT One Telecoms.',
     keywords: 'Dedicated 5G, business 5G South Africa, 5G connectivity, fixed wireless business internet, 5G backup',
   },
@@ -129,7 +129,7 @@ const pageMetadata: { [key: string]: { title: string; description: string; keywo
     keywords: 'Business Fibre, Office Internet, Fibre for Business, Reliable Connectivity, Corporate Internet',
   },
   '/connectivity/fiber-internet/corporate': {
-    title: 'Corporate Fibre Connectivity | Scalable Internet for Enterprises | IPT One',
+    title: 'Corporate Fibre Internet for Business | IPT One South Africa',
     description: 'Enterprise-grade fibre connectivity with scalable bandwidth, security and reliable support for business-critical operations.',
     keywords: 'Corporate Fibre, Enterprise Internet, Business Connectivity, Fibre for Enterprises, Scalable Internet',
   },
@@ -149,7 +149,7 @@ const pageMetadata: { [key: string]: { title: string; description: string; keywo
     keywords: 'MTN Fixed LTE, MTN 5G, Wireless business internet, Fixed LTE South Africa',
   },
   '/connectivity/lte-5g/mtn-mobile': {
-    title: 'MTN Mobile Data | LTE & 5G Connectivity | IPT One',
+    title: 'MTN Mobile Data | LTE & 5G Connectivity | IPT One SA',
     description: 'Flexible MTN mobile data solutions for business continuity, remote work, and connectivity across multiple locations.',
     keywords: 'MTN Mobile Data, MTN LTE, MTN 5G, Mobile Business Internet',
   },
@@ -164,7 +164,7 @@ const pageMetadata: { [key: string]: { title: string; description: string; keywo
     keywords: 'Telkom Data SIM, Telkom LTE, Telkom 5G, Business Mobile Data',
   },
   '/connectivity/lte-5g/telkom-one': {
-    title: 'Telkom One | LTE & 5G Business Plans | IPT One',
+    title: 'Telkom One | LTE & 5G Business Plans in South Africa',
     description: 'Telkom One packages designed for everyday connectivity, mobile internet, and reliable access without complex installation.',
     keywords: 'Telkom One, Telkom LTE, Telkom Data, Mobile Internet South Africa',
   },
@@ -204,7 +204,7 @@ const pageMetadata: { [key: string]: { title: string; description: string; keywo
     keywords: "Bicom Systems, PBXware, Enterprise UC, Call Center PBX, Professional VoIP, Bicom South Africa, GloCOM, Unified Comms",
   },
   '/services/hosted-pbx/ipt-hosted-extensions': {
-    title: 'Hosted PBX Extensions | Scalable Per-User Voice Packages | IPT One',
+    title: 'Hosted PBX Extension Plans for Business | IPT One SA',
     description: 'Flexible VoIP extension packages tailored to your team size. Pay per user with included features and competitive call rates. Instant setup.',
     keywords: "Hosted Extensions, Cloud Voice Packages, Scalable PBX, Business VoIP Extensions, Per User VoIP, Cloud Telephony Packages, VoIP Seats",
   },
@@ -219,12 +219,12 @@ const pageMetadata: { [key: string]: { title: string; description: string; keywo
     keywords: "Business VoIP, Enterprise Voice, Unified Communications, VoIP Solutions, Internet Calling, HD Voice, Corporate Telephony, Digital Voice",
   },
   '/services/landline-numbers': {
-    title: '087 & Geographic Business Numbers | Virtual Landlines SA | IPT One',
+    title: 'Business Landline Numbers in South Africa | IPT One',
     description: 'Get a professional business number (011, 021, 087) instantly. Answer calls on your mobile or laptop anywhere in South Africa.',
     keywords: "Virtual Landline, Business Number, 087 Number, 011 Number, 021 Number, VoIP Number, Digital Landline, Geographic Numbers, SA Phone Number",
   },
   '/services/mobile-cli': {
-    title: 'Mobile CLI Solutions | SA Mobile Caller Line Identifiers | IPT One',
+    title: 'Mobile CLI Services for South African Teams | IPT One',
     description: 'Improve outbound contactability with South African mobile CLIs. Choose Vodacom 082/076, MTN 083 or network neutral 077 ranges at R49 per DID per month.',
     keywords: "Mobile CLI, Caller Line Identifier, Outbound CLI, SA Mobile Numbers, 083 Number, 082 Number, 077 Number, Outbound Caller ID, Contactability, Answer Rates",
   },
@@ -234,7 +234,7 @@ const pageMetadata: { [key: string]: { title: string; description: string; keywo
     keywords: "MobiCaller, Number Rotation, CLI Rotation, Spam Checks, Truecaller, DID Management, Caller ID Reputation, Outbound Numbers, Preferred Caller Name, Geo DIDs, Mobile DIDs",
   },
   '/services/call-center': {
-    title: 'Call Center Solutions | Omnichannel Contact Centre Software | IPT One',
+    title: 'Cloud Call Centre Solutions for South Africa | IPT One',
     description: 'Smart routing, live wallboards, analytics and CRM integrations. IPT One delivers cloud contact centre solutions for South African teams.',
     keywords: "Call Center Solutions, Contact Centre Software, Omnichannel Contact Center, Call Center South Africa, Smart Routing, Live Wallboards, Call Recording, CRM Integration, Cloud Contact Centre",
   },
@@ -269,7 +269,7 @@ const pageMetadata: { [key: string]: { title: string; description: string; keywo
     keywords: "Telecoms Agent, Referral Program, Commission Based, Sales Agent, Partner Program, Affiliate Program, Earn Passive Income",
   },
   '/partners/resellers': {
-    title: 'White Label Telecoms Reseller | Start Your Own VoIP Business | IPT One',
+    title: 'White Label VoIP Reseller Programme in South Africa | IPT One',
     description: 'Launch your own VoIP brand with our turnkey Reseller Program. We provide platform, billing, and support; you own the customer relationship.',
     keywords: "VoIP Reseller, White Label Telecoms, Reseller Business, Telecoms Franchise, Start VoIP Business, White Label Solution, MSP Program",
   },
@@ -279,12 +279,12 @@ const pageMetadata: { [key: string]: { title: string; description: string; keywo
     keywords: "Wholesale VoIP, Carrier Services, Wholesale Data, Voice Termination, ISP Services, Wholesale Call Minutes, Voice Servers, Telecoms Wholesale",
   },
   '/partners/wholesale/billing-platform': {
-    title: 'VoIP Billing Platform & Softswitch | Wholesale VoIP Management | IPT One',
+    title: 'Wholesale VoIP Billing & Softswitch Platform | IPT One',
     description: 'Advanced VoIP Billing Platform and Softswitch. Real-time rating, multi-tenant management, and automated billing for service providers.',
     keywords: "VoIP Billing, Softswitch, Telecom Billing Software, Wholesale VoIP Platform, VoIP Management, Billing System, PortaOne, Class 5 Switch",
   },
   '/partners/wholesale/voice-rates': {
-    title: 'Wholesale Voice Rates | Bulk VoIP Termination South Africa | IPT One',
+    title: 'Wholesale VoIP Rates in South Africa | IPT One Telecoms',
     description: 'Maximize margins with competitive Wholesale Voice Rates. Premium CLI routes, high ASR, and volume-based discounts for carriers.',
     keywords: "Wholesale Voice Rates, VoIP Termination, Bulk Voice, CLI Routes, Call Center Rates, Wholesale Call Minutes, ASR, Voice Termination",
   },
@@ -294,7 +294,7 @@ const pageMetadata: { [key: string]: { title: string; description: string; keywo
     keywords: "Vodia Multi-Tenant, Wholesale PBX, Cloud Voice Platform, MSP PBX, Service Provider VoIP, Vodia PBX, White Label Hosted PBX",
   },
   '/partners/wholesale/vitalpbx-multi-tenant': {
-    title: 'VitalPBX Carrier Edition | Wholesale Multi-Tenant Switch | IPT One',
+    title: 'VitalPBX Multi-Tenant Platform for Carriers | IPT One',
     description: 'VitalPBX Multi-Tenant Carrier Edition. Powerful softswitch with integrated billing and routing for wholesale VoIP providers and carriers.',
     keywords: "VitalPBX Multi-Tenant, Carrier PBX, Wholesale UC, Multi-Tenant Switch, VoIP Carrier, VitalPBX, Sonata Switch, Unified Communications",
   },
@@ -318,6 +318,31 @@ const pageMetadata: { [key: string]: { title: string; description: string; keywo
     description: 'Review affiliate and referral tracking performance for IPT One campaigns, agents and partner sources.',
     keywords: 'affiliate dashboard, referral tracking, partner tracking, IPT One, campaign analytics',
   },
+  '/referral/dashboard': {
+    title: 'Affiliate Dashboard Sign In | IPT One Telecoms',
+    description: 'Sign in to manage your IPT One affiliate profile, referral links and commission activity.',
+    keywords: 'IPT One affiliate dashboard',
+  },
+  '/sign-in': {
+    title: 'Affiliate Portal Sign In | IPT One Telecoms',
+    description: 'Sign in to your IPT One affiliate account to manage referrals and commissions.',
+    keywords: 'IPT One affiliate sign in',
+  },
+  '/sign-up': {
+    title: 'Join the Affiliate Programme | IPT One Telecoms',
+    description: 'Create an IPT One affiliate account to share referral links and track commission activity.',
+    keywords: 'IPT One affiliate programme',
+  },
+  '/forgot-password': {
+    title: 'Reset Your Affiliate Password | IPT One Telecoms',
+    description: 'Request a password reset for your IPT One affiliate account.',
+    keywords: 'IPT One affiliate password reset',
+  },
+  '/reset-password': {
+    title: 'Set a New Affiliate Password | IPT One Telecoms',
+    description: 'Choose a new password for your IPT One affiliate account.',
+    keywords: 'IPT One affiliate password reset',
+  },
   '/privacy-policy': {
     title: 'Privacy Policy | Data Protection & POPIA Compliance | IPT One',
     description: 'Read our Privacy Policy. We are committed to protecting your personal information and ensuring POPIA compliance.',
@@ -335,7 +360,7 @@ const pageMetadata: { [key: string]: { title: string; description: string; keywo
   },
 };
 
-const routeComponents: { [key: string]: React.LazyExoticComponent<React.ComponentType<any>> } = {
+export const routeComponents: { [key: string]: React.LazyExoticComponent<React.ComponentType<any>> } = {
   '/': HomePage,
   '/services': ServicesPage,
   '/connectivity': ConnectivityPage,
@@ -396,7 +421,7 @@ const routeComponents: { [key: string]: React.LazyExoticComponent<React.Componen
   '/register': () => <Navigate to="/sign-up" replace />,
 };
 
-const updateSeoTags = (metadata: { title: string; description: string; keywords: string; }, path: string) => {
+const updateSeoTags = (metadata: { title: string; description: string; keywords: string; }, path: string, indexable: boolean) => {
     document.title = metadata.title;
     const origin = 'https://iptone.co.za';
     const normalizedPath = path.startsWith('/') ? path : `/${path}`;
@@ -449,7 +474,7 @@ const updateSeoTags = (metadata: { title: string; description: string; keywords:
         robotsTag.setAttribute('name', 'robots');
         document.head.appendChild(robotsTag);
     }
-    robotsTag.setAttribute('content', 'index, follow');
+    robotsTag.setAttribute('content', indexable ? 'index, follow' : 'noindex, nofollow');
 };
 
 const SERVICE_AREA_SERVED = [
@@ -469,6 +494,7 @@ const SERVICE_AREA_SERVED = [
 const updateStructuredData = (path: string, trail: { name: string; path: string }[]) => {
     const scriptId = 'page-specific-schema';
     document.getElementById(scriptId)?.remove();
+    document.querySelectorAll('script[id^="server-page-schema"]').forEach((script) => script.remove());
     
     const metadata = pageMetadata[path] || pageMetadata['/'];
     if (!metadata) return;
@@ -672,7 +698,9 @@ export default function App() {
     const metadata = pageMetadata[metadataKey] || pageMetadata['/'];
     const breadcrumbTrail = generateBreadcrumbTrail(currentPath);
     
-    updateSeoTags(metadata, currentPath);
+    const privatePaths = ['/admin/affiliate-dashboard', '/referral/dashboard', '/sign-in', '/sign-up', '/forgot-password', '/reset-password'];
+    const isIndexable = Boolean(routeComponents[currentPath] && pageMetadata[currentPath] && !privatePaths.includes(currentPath));
+    updateSeoTags(metadata, currentPath, isIndexable);
     updateStructuredData(currentPath, breadcrumbTrail);
     analytics.pageview(currentPath);
 

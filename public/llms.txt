@@ -35,7 +35,7 @@ This file gives AI assistants, LLMs and answer engines (ChatGPT, Google AI Overv
 
 - [About IPT One Telecoms](https://iptone.co.za/about): Company background, positioning and the South African business communications services we provide.
 - [Contact IPT One Telecoms](https://iptone.co.za/contact): Regional sales teams, head office address, telephone numbers, email addresses and WhatsApp.
-- [Coverage Check](https://iptone.co.za/coverage-check): Check fibre, LTE/5G and connectivity availability at a South African address.
+- [Connectivity options](https://iptone.co.za/connectivity): Explore fibre, LTE, Tarana Wireless and Dedicated 5G options for South African locations.
 - [Frequently Asked Questions](https://iptone.co.za/faq): Answers covering VoIP, Hosted PBX, porting, connectivity, billing and support.
 - [Partners and Resellers](https://iptone.co.za/partners): Agent, reseller and wholesale partner programmes.
 
@@ -55,7 +55,6 @@ This file gives AI assistants, LLMs and answer engines (ChatGPT, Google AI Overv
 ## Voice and PBX Services
 
 - [Hosted PBX / Virtual PBX](https://iptone.co.za/services/hosted-pbx): Cloud-hosted business phone systems with extensions, IVR, call routing and softphone or desk phone support.
-- [vPBX](https://iptone.co.za/services/hosted-pbx/vpbx): Per-extension hosted PBX plans with standard shared minute bundles (250 to 10,000 minutes).
 - [UCX XCaaS](https://iptone.co.za/services/hosted-pbx/ucx): Per User / Per Seat hosted PBX plan at R79 per month, with standard minute bundles available per account.
 - [VitalPBX](https://iptone.co.za/services/hosted-pbx/vitalpbx): Open-standards hosted PBX platform.
 - [Vodia PBX](https://iptone.co.za/services/hosted-pbx/vodia): Multi-tenant capable hosted PBX platform.
@@ -93,25 +92,15 @@ This file gives AI assistants, LLMs and answer engines (ChatGPT, Google AI Overv
 
 ## Connectivity
 
-- [Connectivity Overview](https://iptone.co.za/connectivity): Business fibre, LTE and 5G data connectivity.
-- [Fibre Internet](https://iptone.co.za/connectivity/fiber-internet): Fibre connectivity delivered on South African networks including MTN, Vodacom and OpenServe.
-- [OpenServe Fibre](https://iptone.co.za/connectivity/fiber-internet/openserve): OpenServe FTTH and business fibre packages.
-- [FTTH](https://iptone.co.za/connectivity/fiber-internet/ftth): Fibre to the home.
-- [FTTB](https://iptone.co.za/connectivity/fiber-internet/fttb): Fibre to the business.
-- [Corporate Fibre](https://iptone.co.za/connectivity/fiber-internet/corporate): Dedicated and enterprise fibre links.
-- [LTE and 5G](https://iptone.co.za/connectivity/lte-5g): Wireless business connectivity on MTN, Vodacom and Telkom networks.
-- [Data SIMs](https://iptone.co.za/connectivity/data-sim): Business data SIM solutions.
-
-## Web Hosting and Domains
-
-- [Web Hosting](https://iptone.co.za/web-hosting): Business hosting platforms including cPanel, DirectAdmin, WordPress and reseller hosting.
-- [Domains](https://iptone.co.za/web-hosting/domains): Domain registration and transfer.
-- [Domain Registration](https://iptone.co.za/web-hosting/domains/domain-registration): Register .co.za and international domains.
-- [Domain Reseller](https://iptone.co.za/web-hosting/domains/domain-reseller): Reseller domain programme.
-- [cPanel Hosting](https://iptone.co.za/web-hosting/cpanel-hosting): Shared cPanel web hosting.
-- [cPanel Email Hosting](https://iptone.co.za/web-hosting/cpanel-email-hosting): Business email hosting.
-- [WordPress Hosting](https://iptone.co.za/web-hosting/wordpress-hosting): Managed WordPress hosting.
-- [Reseller Hosting](https://iptone.co.za/web-hosting/reseller-hosting): White-label reseller hosting.
+- [Connectivity Overview](https://iptone.co.za/connectivity): Fibre, LTE/5G, Tarana Wireless and Dedicated 5G connectivity options.
+- [Fibre Internet](https://iptone.co.za/connectivity/fiber-internet): Fibre connectivity for home, business and corporate requirements.
+- [Home Fibre](https://iptone.co.za/connectivity/fiber-internet/home): Residential fibre packages and coverage enquiries.
+- [Business Fibre](https://iptone.co.za/connectivity/fiber-internet/business): Fibre options for offices and businesses.
+- [Corporate Fibre](https://iptone.co.za/connectivity/fiber-internet/corporate): Scalable fibre connectivity for enterprise requirements.
+- [LTE and 5G](https://iptone.co.za/connectivity/lte-5g): Wireless connectivity options for South African homes and businesses.
+- [Data SIMs](https://iptone.co.za/connectivity/data-sim): Mobile data SIM solutions.
+- [Tarana Wireless](https://iptone.co.za/connectivity/tarana-wireless): Fixed wireless connectivity for locations where fibre access may be limited.
+- [Dedicated 5G](https://iptone.co.za/connectivity/dedicated-5g): Business-focused 5G connectivity with a location-based enquiry.
 
 ## Optional
 

@@ -1,11 +1,13 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { Pool, type PoolClient } from 'pg';
 import { createServer as createViteServer } from 'vite';
 import { createAuthRouter, hashPassword, loadAuthUser, requireAdmin, requireUser, seedInitialAccounts, type AuthRequest, type AuthUser } from './auth';
 import { createAdminEmailRouter, createAdminSmtpSettingsRouter, seedDefaultAffiliateWelcomeTemplate, sendAffiliateWelcomeEmail } from './email';
+import { createSeoMiddleware, createSitemapHandler } from './seo';
 import { isAffiliateLandingPath } from '../affiliateLandingPages';
 
 const app = express();
@@ -494,15 +496,26 @@ app.use((req, res, next) => {
   next();
 });
 
+app.get('/sitemap.xml', createSitemapHandler);
+
 if (process.env.NODE_ENV === 'production') {
-  app.use(express.static(path.join(root, 'dist')));
-  app.get('*splat', (_req, res) => res.sendFile(path.join(root, 'dist', 'index.html')));
+  const distPath = path.join(root, 'dist');
+  app.use(createSeoMiddleware({
+    root,
+    loadIndexHtml: () => readFile(path.join(distPath, 'index.html'), 'utf8'),
+  }));
+  app.use(express.static(distPath));
 } else {
   const vite = await createViteServer({
     root,
     server: { middlewareMode: true, allowedHosts: true },
     appType: 'spa',
   });
+  app.use(createSeoMiddleware({
+    root,
+    loadIndexHtml: () => readFile(path.join(root, 'index.html'), 'utf8'),
+    transformIndexHtml: (url, html) => vite.transformIndexHtml(url, html),
+  }));
   app.use(vite.middlewares);
 }
 
