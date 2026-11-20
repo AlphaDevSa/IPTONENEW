@@ -1,0 +1,216 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { before, test } from 'node:test';
+
+const baseUrl = (process.env.SSR_TEST_BASE_URL || 'http://127.0.0.1:5000').replace(/\/+$/, '');
+const browserPath = process.env.CHROMIUM_PATH || 'chromium';
+
+const pages = [
+  {
+    path: '/',
+    heading: 'Business VoIP, Hosted PBX & Fibre Solutions in South Africa',
+    copy: 'Empower your organization with enterprise-grade Cloud PBX, Hosted PBX, Uncapped Fibre',
+    internalLink: '/services/hosted-pbx',
+    formCount: 1,
+  },
+  {
+    path: '/services/hosted-pbx',
+    heading: 'Enterprise-Grade Hosted PBX',
+    copy: 'Eliminate expensive on-premise hardware. Upgrade to a flexible, cloud-based phone system',
+    internalLink: '/services/sip-trunks',
+    formCount: 1,
+  },
+  {
+    path: '/connectivity/fiber-internet',
+    heading: 'Speed of Light.',
+    copy: 'Uncapped, unshaped, and symmetrical fibre internet',
+    internalLink: '/connectivity/fiber-internet/home',
+    formCount: 0,
+  },
+  {
+    path: '/connectivity/tarana-wireless',
+    heading: 'Tarana Wireless: Next-level connectivity, no wires attached.',
+    copy: 'Urban, rural, or metro. Explore fast, unlimited wireless internet',
+    internalLink: '/connectivity/dedicated-5g',
+    formCount: 1,
+  },
+  {
+    path: '/connectivity/dedicated-5g',
+    heading: 'Dedicated 5G connectivity for business',
+    copy: 'Discuss a 5G connection planned around your business site, coverage, and service requirements',
+    internalLink: '/connectivity/tarana-wireless',
+    formCount: 1,
+  },
+] as const;
+
+const fetchPage = async (pathname: string) => {
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}${pathname}`);
+  } catch (error) {
+    throw new Error(
+      `Could not reach ${baseUrl}. Start the application or set SSR_TEST_BASE_URL before running test:ssr.`,
+      { cause: error },
+    );
+  }
+  assert.equal(response.status, 200, `${pathname} should return HTTP 200`);
+  assert.match(response.headers.get('content-type') || '', /text\/html/i);
+  return response.text();
+};
+
+const extractRootMarkup = (html: string) => {
+  const rootOpen = /<div\b(?=[^>]*\bid=["']root["'])[^>]*>/i.exec(html);
+  assert.ok(rootOpen, 'HTML response should contain the React root');
+
+  const rootContentStart = rootOpen.index + rootOpen[0].length;
+  const divTags = /<\/?div\b[^>]*>/gi;
+  divTags.lastIndex = rootContentStart;
+  let depth = 1;
+  let match: RegExpExecArray | null;
+
+  while ((match = divTags.exec(html))) {
+    if (/^<\/div/i.test(match[0])) depth -= 1;
+    else if (!/\/>$/.test(match[0])) depth += 1;
+
+    if (depth === 0) return html.slice(rootContentStart, match.index);
+  }
+
+  assert.fail('React root should have a closing div');
+};
+
+const plainText = (markup: string) => markup
+  .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
+  .replace(/<style\b[\s\S]*?<\/style>/gi, ' ')
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/&amp;/g, '&')
+  .replace(/&quot;/g, '"')
+  .replace(/&#(?:39|x27);/gi, "'")
+  .replace(/&lt;/g, '<')
+  .replace(/&gt;/g, '>')
+  .replace(/\s+/g, ' ')
+  .trim();
+
+const assertPageMarkup = (markup: string, page: (typeof pages)[number]) => {
+  const text = plainText(markup);
+  assert.ok(text.includes(page.heading), `${page.path} should render its expected heading`);
+  assert.ok(text.includes(page.copy), `${page.path} should render its expected page copy`);
+  assert.ok(
+    markup.includes(`href="${page.internalLink}"`),
+    `${page.path} should render the internal link ${page.internalLink}`,
+  );
+
+  const forms = markup.match(/<form\b/gi) || [];
+  assert.equal(forms.length, page.formCount, `${page.path} should render its expected enquiry form markup`);
+  if (page.formCount) {
+    assert.match(markup, /<input\b[^>]*\bid="name"/i, `${page.path} form should include a name field`);
+  }
+};
+
+const runChromiumDump = async (url: string) => {
+  const profileDir = await mkdtemp(path.join(os.tmpdir(), 'iptone-ssr-chromium-'));
+  const args = [
+    '--headless',
+    '--no-sandbox',
+    '--disable-gpu',
+    '--disable-dev-shm-usage',
+    '--disable-background-networking',
+    '--disable-extensions',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--enable-logging=stderr',
+    '--virtual-time-budget=5000',
+    `--user-data-dir=${profileDir}`,
+    '--dump-dom',
+    url,
+  ];
+
+  try {
+    return await new Promise<{ html: string; stderr: string }>((resolve, reject) => {
+      const child = spawn(browserPath, args, { detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      let html = '';
+      let stderr = '';
+      let settled = false;
+
+      const stopProcessGroup = (signal: NodeJS.Signals) => {
+        if (!child.pid) return;
+        try {
+          process.kill(-child.pid, signal);
+        } catch {
+          // The browser may already have exited after printing the document.
+        }
+      };
+
+      const timeout = setTimeout(() => {
+        stopProcessGroup('SIGKILL');
+        if (!settled) {
+          settled = true;
+          reject(new Error(`Chromium did not finish loading ${url} within 25 seconds.`));
+        }
+      }, 25_000);
+
+      child.stdout.setEncoding('utf8');
+      child.stderr.setEncoding('utf8');
+      child.stdout.on('data', (chunk: string) => {
+        html += chunk;
+        if (html.includes('</html>')) stopProcessGroup('SIGTERM');
+      });
+      child.stderr.on('data', (chunk: string) => {
+        stderr += chunk;
+      });
+      child.once('error', (error) => {
+        clearTimeout(timeout);
+        if (!settled) {
+          settled = true;
+          reject(new Error(`Could not start Chromium (${browserPath}). Set CHROMIUM_PATH to its executable.`, { cause: error }));
+        }
+      });
+      child.once('close', () => {
+        clearTimeout(timeout);
+        if (settled) return;
+        settled = true;
+        if (!html.includes('</html>')) {
+          reject(new Error(`Chromium did not return a complete HTML document for ${url}.\n${stderr}`));
+          return;
+        }
+        resolve({ html, stderr });
+      });
+    });
+  } finally {
+    await rm(profileDir, { recursive: true, force: true });
+  }
+};
+
+before(async () => {
+  await fetchPage('/');
+});
+
+for (const page of pages) {
+  test(`server response for ${page.path} includes content, links, and forms`, async () => {
+    const html = await fetchPage(page.path);
+    const rootMarkup = extractRootMarkup(html);
+    assert.ok(rootMarkup.length > 500, `${page.path} should contain server-rendered page content`);
+    assertPageMarkup(rootMarkup, page);
+  });
+}
+
+test('browser hydration preserves the homepage server-rendered content', { timeout: 30_000 }, async () => {
+  const serverHtml = await fetchPage('/');
+  const serverMarkup = extractRootMarkup(serverHtml);
+  assertPageMarkup(serverMarkup, pages[0]);
+
+  const browser = await runChromiumDump(`${baseUrl}/`);
+  const hydratedMarkup = extractRootMarkup(browser.html);
+  assertPageMarkup(hydratedMarkup, pages[0]);
+  assert.ok(
+    plainText(hydratedMarkup).includes(pages[0].copy),
+    'homepage copy should remain after browser JavaScript and hydration run',
+  );
+  assert.doesNotMatch(
+    browser.stderr,
+    /hydration failed|text content does not match|error while hydrating/i,
+    'browser should not report React hydration errors',
+  );
+});
