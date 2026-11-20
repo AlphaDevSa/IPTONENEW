@@ -14,7 +14,7 @@
 - Existing Google Analytics and externally hosted content are preserved.
 
 ## Referral partner portal
-- Sign-in and account creation use app-managed email/password accounts in PostgreSQL. Do not add Clerk. Affiliates register at `/sign-up`; the referral dashboard is at `/referral/dashboard`.
+- Sign-in and account creation must remain app-managed email/password accounts in PostgreSQL; do not introduce an external authentication provider. Affiliates register at `/sign-up`; the referral dashboard is at `/referral/dashboard`.
 - `ADMIN_EMAIL` identifies the only administrator. The first admin account is bootstrapped from `INITIAL_ADMIN_PASSWORD`; public sign-up cannot claim the administrator address.
 - Affiliate welcome and reusable HTML email templates are managed in the admin dashboard. SMTP can be configured by an administrator there; credentials are encrypted in PostgreSQL using a key derived from `SESSION_SECRET`. Keep that secret stable. The `SMTP_URL` Replit Secret remains available as a fallback. Without SMTP configuration, account creation still works and the dashboard reports that the email was not sent.
 - New affiliate profiles remain paused until approved. Administrators can set an affiliate password in profile management or generate a one-time reset link to share out of band; links expire after 30 minutes.
