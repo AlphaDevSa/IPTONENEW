@@ -370,6 +370,11 @@ const HomePage: React.FC = () => {
                             </div>
                         ) : (
                             <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+                                {status === 'error' && (
+                                    <p role="alert" className="rounded-lg bg-red-50 p-3 text-center text-sm text-red-700">
+                                        We couldn&apos;t send your request. Please try again or contact us directly.
+                                    </p>
+                                )}
                                 <h3 className="text-xl font-bold text-gray-900 border-b border-gray-100 pb-4 mb-6">Application Details</h3>
                                 <div className="grid sm:grid-cols-2 gap-6">
                                     <div>

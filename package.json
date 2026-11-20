@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "start": "NODE_ENV=production tsx server/index.ts",
-    "test:ssr": "node --import tsx --test tests/server-rendering.smoke.test.ts"
+    "test:ssr": "node --import tsx --test tests/server-rendering.smoke.test.ts",
+    "test:forms": "node --import tsx --test tests/enquiry-form.browser.test.ts"
   },
   "dependencies": {
     "@types/cors": "^2.8.19",
@@ -30,6 +31,7 @@
   "devDependencies": {
     "@types/node": "^22.14.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "playwright-core": "^1.65.1",
     "typescript": "~5.8.2",
     "vite": "^8.3.8"
   }
