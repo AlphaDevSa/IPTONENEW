@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardFooter } from './componen
 import Modal from './Modal';
 import SIPTrunksSignUpForm from './SIPTrunksSignUpForm';
 import CtaSection from './components/CtaSection';
+import ServiceFaqSection from './ServiceFaqSection';
 import { useNavigation } from './NavigationContext';
 
 const SIPTrunksPage: React.FC = () => {
@@ -364,6 +365,7 @@ const SIPTrunksPage: React.FC = () => {
           </div>
       </section>
       
+      <ServiceFaqSection path="/services/sip-trunks" />
       <CtaSection />
 
       {isModalOpen && selectedPlan && (

@@ -6,6 +6,7 @@ import CoverageCheckForm from './CoverageCheckForm';
 import CtaSection from './components/CtaSection';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from './components/Card';
 import { Button } from './components/Button';
+import ServiceFaqSection from './ServiceFaqSection';
 
 const FTTHPage: React.FC = () => {
 
@@ -218,6 +219,7 @@ const FTTHPage: React.FC = () => {
           </div>
       </section>
 
+       <ServiceFaqSection path="/connectivity/fiber-internet/home" />
        <CtaSection />
     </>
   );

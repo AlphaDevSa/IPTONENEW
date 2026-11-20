@@ -2,7 +2,7 @@ import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import type { RequestHandler } from 'express';
 import { pageMetadata, routeComponents } from '../App';
-import { faqData } from '../faqData';
+import { faqData, serviceFaqData } from '../faqData';
 
 const SITE_ORIGIN = 'https://iptone.co.za';
 const SERVICE_AREAS = [
@@ -168,6 +168,20 @@ const getPageSchemas = (pathname: string, metadata: { title: string; description
       inLanguage: 'en-ZA',
       isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
       publisher: { '@id': `${SITE_ORIGIN}/#organization` },
+    });
+  }
+
+  const serviceFaq = serviceFaqData[pathname];
+  if (serviceFaq) {
+    schemas.push({
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      '@id': `${url}#faq`,
+      mainEntity: serviceFaq.questions.map((item) => ({
+        '@type': 'Question',
+        name: item.q,
+        acceptedAnswer: { '@type': 'Answer', text: item.a },
+      })),
     });
   }
   return schemas;

@@ -47,3 +47,98 @@ export const faqData = [
         ]
     }
 ];
+
+export const serviceFaqData: Record<string, {
+    title: string;
+    questions: { q: string; a: string }[];
+}> = {
+    '/services/hosted-pbx': {
+        title: 'Hosted PBX',
+        questions: [
+            {
+                q: 'What is a Hosted PBX?',
+                a: 'A Hosted PBX is a business phone system hosted in the cloud rather than on a PBX server at your office. Staff can use supported IP desk phones, computer softphones or mobile apps over an internet connection.',
+            },
+            {
+                q: 'Can I keep my existing business number?',
+                a: 'Existing numbers may be ported to IPT One, subject to number eligibility and porting checks. Ask the team to confirm the process for your number before switching.',
+            },
+            {
+                q: 'Which Hosted PBX platforms can I choose?',
+                a: 'IPT One lists VitalPBX, Vodia, UCX, Yeastar, Bicom PBX and hosted extensions. The right platform depends on your users, features and setup; contact the team to compare options.',
+            },
+        ],
+    },
+    '/services/sip-trunks': {
+        title: 'SIP Trunking',
+        questions: [
+            {
+                q: 'What does a SIP trunk connect?',
+                a: 'A SIP trunk connects a compatible business PBX to the public telephone network over an IP connection, as an alternative to traditional analogue or ISDN lines.',
+            },
+            {
+                q: 'Can I use my existing PBX with SIP trunks?',
+                a: 'Often, if your PBX supports SIP trunking. IPT One lists compatibility with major IP-PBX platforms; share your PBX make and model so the team can confirm configuration requirements.',
+            },
+            {
+                q: 'How many calls can I make at the same time?',
+                a: 'The number of simultaneous calls depends on the channel capacity selected for your SIP trunk. Include your expected call volume in the enquiry so the team can recommend a suitable option.',
+            },
+            {
+                q: 'What SIP Trunk prices are listed?',
+                a: 'The page currently lists Monthly Flex at R99 per month and Yearly Saver at R990 per year. Minute bundles are listed separately, and the final service details should be confirmed with IPT One.',
+            },
+        ],
+    },
+    '/connectivity/fiber-internet/home': {
+        title: 'Home Fibre',
+        questions: [
+            {
+                q: 'Is home fibre available at my address?',
+                a: 'Availability depends on the fibre network serving your address. Submit the full address in the availability form and IPT One can check which network and packages are offered there.',
+            },
+            {
+                q: 'What home fibre speeds are available?',
+                a: 'The page describes options from 25 Mbps up to 1 Gbps. The speeds and packages you can order depend on the network coverage at your address.',
+            },
+            {
+                q: 'Are a router and installation included?',
+                a: 'Some packages include a Wi-Fi router and installation on selected networks; terms apply. Confirm the included equipment and installation terms for the specific package before ordering.',
+            },
+        ],
+    },
+    '/connectivity/tarana-wireless': {
+        title: 'Tarana Wireless',
+        questions: [
+            {
+                q: 'What Tarana Wireless speeds are listed?',
+                a: 'The page lists Business Wireless Tarana options of 50 Mbps, 100 Mbps and 200 Mbps, described as symmetrical speeds. Final availability and service design are confirmed after a location assessment.',
+            },
+            {
+                q: 'Does Tarana Wireless require a traditional point-to-point link?',
+                a: 'The service page describes Tarana as an option that does not rely on a traditional point-to-point link or high-site line of sight. A site assessment is still needed to confirm a suitable design.',
+            },
+            {
+                q: 'How do I check Tarana availability?',
+                a: 'Submit the service enquiry with the installation address. IPT One reviews the location and requirements before confirming availability, service design and a quote.',
+            },
+        ],
+    },
+    '/connectivity/dedicated-5g': {
+        title: 'Dedicated 5G',
+        questions: [
+            {
+                q: 'What Dedicated 5G packages are listed?',
+                a: 'Dedicated 5G Smart is listed at 20 Mbps download and 10 Mbps upload. Dedicated 5G Professional is listed at 50 Mbps download and 10 Mbps upload.',
+            },
+            {
+                q: 'Are Dedicated 5G speeds symmetrical?',
+                a: 'No. The listed packages are asymmetrical: Smart is 20/10 Mbps and Professional is 50/10 Mbps (download/upload).',
+            },
+            {
+                q: 'Is Dedicated 5G available at my address?',
+                a: 'Availability and performance depend on coverage at your specific location. Use the coverage map and submit the full address for an assessment; the service page says coverage and performance are not promised until the site is assessed.',
+            },
+        ],
+    },
+};

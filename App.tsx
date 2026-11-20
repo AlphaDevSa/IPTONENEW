@@ -8,7 +8,7 @@ import CookieConsentBanner from "./CookieConsentBanner";
 import { NavigationProvider } from './NavigationContext';
 import { navStructure, NavItem } from "./servicesData";
 import Breadcrumbs from "./Breadcrumbs";
-import { faqData } from "./faqData";
+import { faqData, serviceFaqData } from "./faqData";
 import * as analytics from './analytics';
 import { initializeAffiliateTracking, saveAffiliateLead } from './affiliateTracking';
 import { useLocation, useNavigate } from "react-router-dom";
@@ -573,6 +573,23 @@ const updateStructuredData = (path: string, trail: { name: string; path: string 
             "inLanguage": "en-ZA",
             "isPartOf": { "@id": "https://iptone.co.za/#website" },
             "publisher": { "@id": "https://iptone.co.za/#organization" }
+        });
+    }
+
+    const serviceFaq = serviceFaqData[path];
+    if (serviceFaq) {
+        schemas.push({
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            "@id": `${fullUrl}#faq`,
+            "mainEntity": serviceFaq.questions.map(item => ({
+                "@type": "Question",
+                "name": item.q,
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": item.a
+                }
+            }))
         });
     }
     

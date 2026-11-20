@@ -4,6 +4,7 @@ import { useNavigation } from './NavigationContext';
 import { ArrowRight, CheckCircle, MapPin, Signal, Tower, Zap } from './components/icons';
 import { Button } from './components/Button';
 import ServiceInquiryForm from './ServiceInquiryForm';
+import ServiceFaqSection from './ServiceFaqSection';
 
 type WirelessProductPath = '/connectivity/tarana-wireless' | '/connectivity/dedicated-5g';
 
@@ -372,6 +373,7 @@ const WirelessConnectivityProductPage: React.FC = () => {
           </div>
         </div>
       </section>
+      <ServiceFaqSection path={path} />
     </>
   );
 };

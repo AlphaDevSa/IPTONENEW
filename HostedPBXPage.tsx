@@ -24,6 +24,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardFooter, CardDescription }
 import ServiceInquiryForm from './ServiceInquiryForm';
 import { Button } from './components/Button';
 import CtaSection from './components/CtaSection';
+import ServiceFaqSection from './ServiceFaqSection';
 
 const HostedPBXPage: React.FC = () => {
   const navigate = useNavigation();
@@ -281,6 +282,7 @@ const HostedPBXPage: React.FC = () => {
         </div>
       </section>
 
+       <ServiceFaqSection path="/services/hosted-pbx" />
        <CtaSection />
     </>
   );
