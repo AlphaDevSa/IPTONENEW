@@ -1,5 +1,5 @@
 
-import React, { Suspense, lazy, useEffect, useCallback, useMemo } from "react";
+import React, { Suspense, lazy, useEffect, useCallback, useMemo, useContext } from "react";
 import Header from './Header';
 import Footer from './Footer';
 import FloatingWhatsAppButton from "./FloatingWhatsAppButton";
@@ -14,6 +14,7 @@ import { initializeAffiliateTracking, saveAffiliateLead } from './affiliateTrack
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from './AuthContext';
 import { Navigate } from 'react-router-dom';
+import CrawlablePageContext from './CrawlablePageContext';
 
 const ReferralAdminDashboardPage = lazy(() => import('./ReferralAdminDashboardPage'));
 const ReferralDashboardPage = lazy(() => import('./ReferralDashboardPage'));
@@ -728,11 +729,46 @@ export default function App() {
 
   const isAuthRoute = ['/sign-in', '/sign-up', '/forgot-password', '/reset-password'].includes(currentPath);
   const isPortalRoute = isAuthRoute || currentPath === '/referral/dashboard';
+  const crawlablePage = useContext(CrawlablePageContext);
   const PageComponent = isAuthRoute
     ? routeComponents[currentPath]
-    : routeComponents[currentPath] || NotFoundPage;
+    : crawlablePage || routeComponents[currentPath] || NotFoundPage;
   const breadcrumbTrail = generateBreadcrumbTrail(currentPath);
   const isLandingPage = currentPath === '/landline-deal';
+  const relatedServiceLinks: Record<string, { label: string; path: string }[]> = {
+    '/': [
+      { label: 'Hosted PBX', path: '/services/hosted-pbx' },
+      { label: 'Fibre Internet', path: '/connectivity/fiber-internet' },
+      { label: 'Tarana Wireless', path: '/connectivity/tarana-wireless' },
+      { label: 'Dedicated 5G', path: '/connectivity/dedicated-5g' },
+      { label: 'Contact IPT One', path: '/contact' },
+    ],
+    '/services/hosted-pbx': [
+      { label: 'SIP Trunks', path: '/services/sip-trunks' },
+      { label: 'VoIP Solutions', path: '/services/voip-solutions' },
+      { label: 'Fibre Internet', path: '/connectivity/fiber-internet' },
+      { label: 'Contact IPT One', path: '/contact' },
+    ],
+    '/connectivity/fiber-internet': [
+      { label: 'Home Fibre', path: '/connectivity/fiber-internet/home' },
+      { label: 'Business Fibre', path: '/connectivity/fiber-internet/business' },
+      { label: 'Corporate Fibre', path: '/connectivity/fiber-internet/corporate' },
+      { label: 'LTE & 5G Internet', path: '/connectivity/lte-5g' },
+      { label: 'Contact IPT One', path: '/contact' },
+    ],
+    '/connectivity/tarana-wireless': [
+      { label: 'Dedicated 5G', path: '/connectivity/dedicated-5g' },
+      { label: 'Fibre Internet', path: '/connectivity/fiber-internet' },
+      { label: 'LTE & 5G Internet', path: '/connectivity/lte-5g' },
+      { label: 'Contact IPT One', path: '/contact' },
+    ],
+    '/connectivity/dedicated-5g': [
+      { label: 'Tarana Wireless', path: '/connectivity/tarana-wireless' },
+      { label: 'Fibre Internet', path: '/connectivity/fiber-internet' },
+      { label: 'LTE & 5G Internet', path: '/connectivity/lte-5g' },
+      { label: 'Contact IPT One', path: '/contact' },
+    ],
+  };
 
   return (
     <NavigationProvider value={navigate}>
@@ -754,6 +790,29 @@ export default function App() {
               <Suspense fallback={<div className="min-h-[50vh]" role="status" aria-label="Loading page" />}>
                 <PageComponent key={currentPath} />
               </Suspense>
+              {relatedServiceLinks[currentPath] && (
+                <nav aria-label="Related services" className="border-t border-gray-200 bg-white py-10">
+                  <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+                    <h2 className="mb-4 text-lg font-bold text-gray-900">Explore related services</h2>
+                    <ul className="flex flex-wrap gap-x-6 gap-y-3">
+                      {relatedServiceLinks[currentPath].map((link) => (
+                        <li key={link.path}>
+                          <a
+                            href={link.path}
+                            onClick={(event) => {
+                              event.preventDefault();
+                              navigate(link.path);
+                            }}
+                            className="font-medium text-brand-blue underline-offset-4 hover:underline"
+                          >
+                            {link.label}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </nav>
+              )}
           </main>
           {!isLandingPage && <Footer />}
           <FloatingWhatsAppButton />

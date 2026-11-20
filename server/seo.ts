@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import type { RequestHandler } from 'express';
 import { pageMetadata, routeComponents } from '../App';
 import { faqData, serviceFaqData } from '../faqData';
+import { isCrawlablePage, renderCrawlablePage } from './ssr';
 
 const SITE_ORIGIN = 'https://iptone.co.za';
 const SERVICE_AREAS = [
@@ -187,7 +188,13 @@ const getPageSchemas = (pathname: string, metadata: { title: string; description
   return schemas;
 };
 
-const renderSeoHtml = (html: string, pathname: string, metadata: { title: string; description: string; keywords?: string }, indexable: boolean) => {
+const renderSeoHtml = (
+  html: string,
+  pathname: string,
+  metadata: { title: string; description: string; keywords?: string },
+  indexable: boolean,
+  renderedPageContent?: string,
+) => {
   const canonicalUrl = `${SITE_ORIGIN}${pathname}`;
   const pageMetadata = {
     title: metadata.title,
@@ -223,6 +230,14 @@ const renderSeoHtml = (html: string, pathname: string, metadata: { title: string
     .join('\n  ');
   result = result.replace('</head>', `  ${schemaScripts}\n</head>`);
 
+  if (renderedPageContent !== undefined) {
+    const rootElement = /<div\s+id=(["'])root\1\s*>\s*<\/div>/i;
+    if (!rootElement.test(result)) {
+      throw new Error(`Could not find the React root element for ${pathname}.`);
+    }
+    result = result.replace(rootElement, `<div id="root">${renderedPageContent}</div>`);
+  }
+
   if (indexable) {
     const heading = pageMetadata.title.split('|')[0].trim();
     const regionalContext = pathname === '/' || pathname === '/about'
@@ -236,7 +251,9 @@ const renderSeoHtml = (html: string, pathname: string, metadata: { title: string
       )).join('')}</section>`
       : '';
     const noScriptContent = `<noscript><main><h1>${escapeHtml(heading)}</h1><p>${escapeHtml(pageMetadata.description)}</p>${regionalContext}${faqContent}<nav aria-label="Main pages"><a href="/">Home</a> · <a href="/services">Services</a> · <a href="/connectivity">Connectivity</a> · <a href="/contact">Contact IPT One</a></nav></main></noscript>`;
-    result = result.replace('</body>', `${noScriptContent}\n</body>`);
+    if (renderedPageContent === undefined) {
+      result = result.replace('</body>', `${noScriptContent}\n</body>`);
+    }
   }
   return result;
 };
@@ -307,7 +324,10 @@ export const createSeoMiddleware = ({
   try {
     let html = await loadIndexHtml();
     if (transformIndexHtml) html = await transformIndexHtml(req.originalUrl, html);
-    const output = renderSeoHtml(html, pathname, fallbackMetadata, isIndexable);
+    const renderedPageContent = isIndexable && isCrawlablePage(pathname)
+      ? renderCrawlablePage(pathname)
+      : undefined;
+    const output = renderSeoHtml(html, pathname, fallbackMetadata, isIndexable, renderedPageContent);
     res
       .status(statusCode)
       .type('html')
