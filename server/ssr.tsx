@@ -6,12 +6,30 @@ import { AuthProvider } from '../AuthContext';
 import CrawlablePageContext from '../CrawlablePageContext';
 import HomePage from '../HomePage';
 import HostedPBXPage from '../HostedPBXPage';
+import SIPTrunksPage from '../SIPTrunksPage';
+import VoIPSolutionsPage from '../VoIPSolutionsPage';
+import LandlineNumbersPage from '../LandlineNumbersPage';
+import MobileCLIPage from '../MobileCLIPage';
+import NumberRotationPage from '../NumberRotationPage';
+import NumberPortingPage from '../NumberPortingPage';
+import CallCenterSolutionsPage from '../CallCenterSolutionsPage';
+import CallCenterPage from '../CallCenterPage';
+import BpoContactCentresPage from '../BpoContactCentresPage';
 import FiberInternetPage from '../FiberInternetPage';
 import WirelessConnectivityProductPage from '../WirelessConnectivityProductPage';
 
 const crawlablePages: Record<string, React.ComponentType<any>> = {
   '/': HomePage,
   '/services/hosted-pbx': HostedPBXPage,
+  '/services/sip-trunks': SIPTrunksPage,
+  '/services/voip-solutions': VoIPSolutionsPage,
+  '/services/landline-numbers': LandlineNumbersPage,
+  '/services/mobile-cli': MobileCLIPage,
+  '/services/number-rotation': NumberRotationPage,
+  '/services/number-porting': NumberPortingPage,
+  '/services/call-center': CallCenterSolutionsPage,
+  '/services/call-center/bpo': BpoContactCentresPage,
+  '/services/call-center-solutions': CallCenterPage,
   '/connectivity/fiber-internet': FiberInternetPage,
   '/connectivity/tarana-wireless': WirelessConnectivityProductPage,
   '/connectivity/dedicated-5g': WirelessConnectivityProductPage,

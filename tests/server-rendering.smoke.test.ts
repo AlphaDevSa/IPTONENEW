@@ -24,6 +24,69 @@ const pages = [
     formCount: 1,
   },
   {
+    path: '/services/sip-trunks',
+    heading: 'Business SIP Trunking.',
+    copy: 'Connect your on-premise PBX to the world. Replace expensive ISDN and analogue lines',
+    internalLink: '/services',
+    formCount: 0,
+  },
+  {
+    path: '/services/voip-solutions',
+    heading: 'Enterprise VoIP Solutions.',
+    copy: 'Future-proof your communication infrastructure. Switch to a reliable, cloud-based voice platform',
+    internalLink: '/services',
+    formCount: 1,
+  },
+  {
+    path: '/services/landline-numbers',
+    heading: 'Virtual Landline Numbers.',
+    copy: 'Turn your smartphone into a powerful business phone system. Get a local 011, 021 or national 087 number instantly.',
+    internalLink: '/services',
+    formCount: 1,
+  },
+  {
+    path: '/services/mobile-cli',
+    heading: 'Mobile CLI Solutions.',
+    copy: 'Improve outbound contactability and answer rates. Present South African mobile Caller Line Identifiers',
+    internalLink: '/services',
+    formCount: 0,
+  },
+  {
+    path: '/services/number-rotation',
+    heading: 'MobiCaller and MobiCaller+',
+    copy: 'Keep your outbound numbers productive. Rotate outbound caller IDs at configurable intervals',
+    internalLink: '/services',
+    formCount: 1,
+  },
+  {
+    path: '/services/number-porting',
+    heading: 'Number Porting Services.',
+    copy: 'Migrate your existing business numbers to the cloud without interruption. We handle the admin',
+    internalLink: '/services',
+    formCount: 1,
+  },
+  {
+    path: '/services/call-center',
+    heading: 'Call Center Solutions.',
+    copy: 'Smart routing, live wallboards, analytics and CRM integrations in one cloud contact centre platform.',
+    internalLink: '/services',
+    formCount: 0,
+  },
+  {
+    path: '/services/call-center/bpo',
+    heading: 'BPO and Outsourced Contact Centres.',
+    copy: 'Connect your agents, present numbers customers answer, and keep your outbound operations productive.',
+    internalLink: '/services/call-center',
+    formCount: 1,
+  },
+  {
+    path: '/services/call-center-solutions',
+    heading: 'Cloud Call Center Solutions.',
+    copy: 'Empower your agents with a unified Omnichannel Cloud Contact Center.',
+    internalLink: '/services',
+    formCount: 1,
+  },
+  {
     path: '/connectivity/fiber-internet',
     heading: 'Speed of Light.',
     copy: 'Uncapped, unshaped, and symmetrical fibre internet',
@@ -195,6 +258,12 @@ for (const page of pages) {
     assertPageMarkup(rootMarkup, page);
   });
 }
+
+test('unselected hosted PBX platform routes keep their client-rendered response', async () => {
+  const html = await fetchPage('/services/hosted-pbx/vodia');
+  assert.equal(extractRootMarkup(html).trim(), '');
+  assert.match(html, /<script type="module" src="\/index\.tsx"><\/script>/);
+});
 
 test('browser hydration preserves the homepage server-rendered content', { timeout: 30_000 }, async () => {
   const serverHtml = await fetchPage('/');

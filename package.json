@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "start": "NODE_ENV=production tsx server/index.ts",
     "test:ssr": "node --import tsx --test tests/server-rendering.smoke.test.ts",
-    "test:forms": "node --import tsx --test tests/enquiry-form.browser.test.ts"
+    "test:forms": "node --import tsx --test tests/enquiry-form.browser.test.ts",
+    "test:service-pages": "node --import tsx --test tests/service-pages.browser.test.ts"
   },
   "dependencies": {
     "@types/cors": "^2.8.19",
