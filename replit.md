@@ -10,7 +10,7 @@
 ## External services
 - The site and referral API require `DATABASE_URL`, `SESSION_SECRET` and `ADMIN_EMAIL`; `INITIAL_ADMIN_PASSWORD` is used to create the first administrator account. The imported README's Gemini API key instructions are from the original template; current application code does not use Gemini.
 - Styling uses the existing Tailwind CDN script in `index.html`.
-- Forms use the existing Formspree endpoint in `config.ts`. Confirm delivery with the service owner before relying on live enquiries; setup verification does not submit customer forms.
+- Forms use the shared Formspree endpoint in `config.ts`; hosted PBX enquiries were owner-verified to arrive at `admin@iptone.co.za` with one clearly labeled test on 2026-11-22. Confirm Formspree routing with the service owner after any recipient or endpoint changes; use only approved controlled tests.
 - Existing Google Analytics and externally hosted content are preserved.
 
 ## Referral partner portal
