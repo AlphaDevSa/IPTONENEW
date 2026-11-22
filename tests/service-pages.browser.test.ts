@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright-core';
+import { FORMSPREE_ENDPOINT } from '../config';
 
 const baseUrl = (process.env.SSR_TEST_BASE_URL || 'http://127.0.0.1:5000').replace(/\/+$/, '');
 const appOrigin = new URL(baseUrl).origin;
@@ -255,6 +256,15 @@ for (const product of hostedPbxPages) {
 for (const product of hostedPbxPages) {
   test(`${product.path} exposes its signup form without JavaScript`, { timeout: 45_000 }, async () => {
     const page = await openPage(product.path, [], false);
+    let submissionBody = '';
+    await page.route(FORMSPREE_ENDPOINT, async (route) => {
+      submissionBody = route.request().postData() ?? '';
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><title>Test submission captured</title><p>Test submission captured</p>',
+      });
+    });
 
     try {
       await page.getByRole('heading', { level: 1, name: product.heading, exact: true })
@@ -265,13 +275,44 @@ for (const product of hostedPbxPages) {
 
       const modal = page.locator(`#${product.modalId}`);
       await modal.waitFor({ state: 'visible' });
-      const name = modal.locator('form').first().locator('#name');
-      await name.waitFor({ state: 'visible' });
-      await name.fill('No JavaScript Browser Check');
-      assert.equal(await name.inputValue(), 'No JavaScript Browser Check');
+      const form = modal.locator('form').first();
+      await form.waitFor({ state: 'visible' });
+      assert.equal(await form.getAttribute('action'), FORMSPREE_ENDPOINT);
+      assert.equal(await form.getAttribute('method'), 'POST');
 
-      await page.getByRole('link', { name: 'Return to page' }).click();
-      await modal.waitFor({ state: 'hidden' });
+      for (const input of await form.locator('input[required]').all()) {
+        const type = await input.getAttribute('type');
+        if (type === 'checkbox') {
+          await input.check();
+        } else if (type === 'number') {
+          await input.fill((await input.getAttribute('min')) || '1');
+        } else if (type === 'email') {
+          await input.fill('pbx-nojs@example.test');
+        } else {
+          await input.fill('No JavaScript Browser Check');
+        }
+      }
+      for (const select of await form.locator('select[required]').all()) {
+        await select.selectOption({ index: 1 });
+      }
+
+      const submission = page.waitForRequest(
+        (request) => request.url() === FORMSPREE_ENDPOINT && request.method() === 'POST',
+      );
+      await form.locator('button[type="submit"]').click();
+      const request = await submission;
+      assert.equal(request.method(), 'POST');
+
+      const submittedFields = new URLSearchParams(submissionBody || request.postData() || '');
+      assert.ok(submittedFields.get('plan_selection'), 'the selected plan should be submitted');
+      assert.ok(submittedFields.get('_subject'), 'the enquiry subject should be submitted');
+      assert.equal(submittedFields.get('name'), 'No JavaScript Browser Check');
+      assert.equal(submittedFields.get('email'), 'pbx-nojs@example.test');
+      assert.equal(submittedFields.get('phone'), 'No JavaScript Browser Check');
+      assert.equal(submittedFields.get('accepted_terms'), 'yes');
+      assert.ok(submittedFields.get('areaCode'), 'the selected area code should be submitted');
+      assert.ok(submittedFields.get('minuteBundle'), 'the selected minute bundle should be submitted');
+      assert.ok(submittedFields.get('numberRental'), 'the selected rental option should be submitted');
     } finally {
       await page.close();
     }

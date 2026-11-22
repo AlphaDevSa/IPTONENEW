@@ -207,7 +207,9 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
     return (
         <div className="grid md:grid-cols-2 gap-8 items-start">
             <div>
-                <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+                <form action={FORMSPREE_ENDPOINT} method="POST" onSubmit={handleSubmit} className="space-y-6">
+                    <input type="hidden" name="plan_selection" value={`${plan.name} (${plan.extensions} Extensions) - ${plan.price}/month`} />
+                    <input type="hidden" name="_subject" value={`New IPT Hosted Extension Order: ${plan.name}`} />
                     {status === 'error' && <p className="text-red-600 text-center bg-red-50 p-3 rounded-md">Something went wrong. Please try again.</p>}
                     
                     <div className="text-center mb-6 bg-gray-50 p-4 rounded-lg md:hidden">
@@ -217,12 +219,12 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
                     <div className="grid sm:grid-cols-2 gap-6">
                         <div>
                             <Label htmlFor="name">Full Name</Label>
-                            <Input id="name" value={formData.name} onChange={handleChange} className={errors.name ? 'border-red-500' : ''} />
+                            <Input id="name" name="name" required value={formData.name} onChange={handleChange} className={errors.name ? 'border-red-500' : ''} />
                             {errors.name && <p className="text-red-600 text-sm mt-1">{errors.name}</p>}
                         </div>
                         <div>
                             <Label htmlFor="company">Company</Label>
-                            <Input id="company" value={formData.company} onChange={handleChange} className={errors.company ? 'border-red-500' : ''} />
+                            <Input id="company" name="company" required value={formData.company} onChange={handleChange} className={errors.company ? 'border-red-500' : ''} />
                             {errors.company && <p className="text-red-600 text-sm mt-1">{errors.company}</p>}
                         </div>
                     </div>
@@ -230,12 +232,12 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
                     <div className="grid sm:grid-cols-2 gap-6">
                         <div>
                             <Label htmlFor="email">Email Address</Label>
-                            <Input id="email" type="email" value={formData.email} onChange={handleChange} className={errors.email ? 'border-red-500' : ''} />
+                            <Input id="email" name="email" type="email" required value={formData.email} onChange={handleChange} className={errors.email ? 'border-red-500' : ''} />
                             {errors.email && <p className="text-red-600 text-sm mt-1">{errors.email}</p>}
                         </div>
                         <div>
                             <Label htmlFor="phone">Phone Number</Label>
-                            <Input id="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} />
+                            <Input id="phone" name="phone" required value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} />
                             {errors.phone && <p className="text-red-600 text-sm mt-1">{errors.phone}</p>}
                         </div>
                     </div>
@@ -243,11 +245,11 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
                     <div className="grid sm:grid-cols-2 gap-6">
                         <div>
                             <Label htmlFor="streetAddress">Address (Optional)</Label>
-                            <Input id="streetAddress" value={formData.streetAddress} onChange={handleChange} />
+                            <Input id="streetAddress" name="streetAddress" value={formData.streetAddress} onChange={handleChange} />
                         </div>
                         <div>
                             <Label htmlFor="city">City</Label>
-                            <Input id="city" value={formData.city} onChange={handleChange} className={errors.city ? 'border-red-500' : ''} />
+                            <Input id="city" name="city" required value={formData.city} onChange={handleChange} className={errors.city ? 'border-red-500' : ''} />
                             {errors.city && <p className="text-red-600 text-sm mt-1">{errors.city}</p>}
                         </div>
                     </div>
@@ -299,6 +301,9 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
                         <input
                             type="checkbox"
                             id="terms"
+                            name="accepted_terms"
+                            value="yes"
+                            required
                             checked={acceptedTerms}
                             onChange={(e) => setAcceptedTerms(e.target.checked)}
                             className="mt-1 h-4 w-4 rounded border-gray-300 text-brand-blue focus:ring-brand-blue"

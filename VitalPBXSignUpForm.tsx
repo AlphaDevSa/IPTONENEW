@@ -165,7 +165,9 @@ const VitalPBXSignUpForm: React.FC<VitalPBXSignUpFormProps> = ({ plan }) => {
     return (
         <div className="grid md:grid-cols-2 gap-8 lg:gap-12 items-start">
             <div>
-                <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+                <form action={FORMSPREE_ENDPOINT} method="POST" onSubmit={handleSubmit} className="space-y-6">
+                    <input type="hidden" name="plan_selection" value={`${plan.name} (R${plan.price}/user)`} />
+                    <input type="hidden" name="_subject" value="New VitalPBX Sign-Up" />
                     {status === 'error' && <p className="text-red-600 text-center bg-red-50 p-3 rounded-md">Something went wrong. Please try again or contact us directly.</p>}
                     
                     <div className="text-center mb-6 bg-gray-50 p-4 rounded-lg md:hidden">
@@ -175,24 +177,24 @@ const VitalPBXSignUpForm: React.FC<VitalPBXSignUpFormProps> = ({ plan }) => {
                     <div className="grid sm:grid-cols-2 gap-6">
                         <div>
                             <Label htmlFor="name">Full Name</Label>
-                            <Input id="name" value={formData.name} onChange={handleChange} className={errors.name ? 'border-red-500' : ''} aria-invalid={!!errors.name} />
+                            <Input id="name" name="name" required value={formData.name} onChange={handleChange} className={errors.name ? 'border-red-500' : ''} aria-invalid={!!errors.name} />
                             {errors.name && <p className="text-red-600 text-sm mt-1">{errors.name}</p>}
                         </div>
                         <div>
                             <Label htmlFor="company">Company (Optional)</Label>
-                            <Input id="company" value={formData.company} onChange={handleChange} />
+                            <Input id="company" name="company" value={formData.company} onChange={handleChange} />
                         </div>
                     </div>
 
                     <div className="grid sm:grid-cols-2 gap-6">
                         <div>
                             <Label htmlFor="email">Email Address</Label>
-                            <Input id="email" type="email" value={formData.email} onChange={handleChange} className={errors.email ? 'border-red-500' : ''} aria-invalid={!!errors.email} />
+                            <Input id="email" name="email" type="email" required value={formData.email} onChange={handleChange} className={errors.email ? 'border-red-500' : ''} aria-invalid={!!errors.email} />
                             {errors.email && <p className="text-red-600 text-sm mt-1">{errors.email}</p>}
                         </div>
                         <div>
                             <Label htmlFor="phone">Phone Number</Label>
-                            <Input id="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} aria-invalid={!!errors.phone} />
+                            <Input id="phone" name="phone" required value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} aria-invalid={!!errors.phone} />
                             {errors.phone && <p className="text-red-600 text-sm mt-1">{errors.phone}</p>}
                         </div>
                     </div>
@@ -204,8 +206,10 @@ const VitalPBXSignUpForm: React.FC<VitalPBXSignUpFormProps> = ({ plan }) => {
                             <Label htmlFor="extensions">Number of Extensions</Label>
                             <Input 
                                 id="extensions" 
+                                name="extensions"
                                 type="number" 
                                 min="1" 
+                                required
                                 value={formData.extensions} 
                                 onChange={handleChange} 
                                 className={errors.extensions ? 'border-red-500' : ''} 
@@ -215,7 +219,7 @@ const VitalPBXSignUpForm: React.FC<VitalPBXSignUpFormProps> = ({ plan }) => {
                         </div>
                         <div>
                             <Label htmlFor="areaCode">Area Dialing Code Required</Label>
-                            <select id="areaCode" value={formData.areaCode} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.areaCode ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.areaCode}>
+                            <select id="areaCode" name="areaCode" required value={formData.areaCode} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.areaCode ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.areaCode}>
                                 <option value="">Select an Area Code...</option>
                                 {areaCodeOptions.map(code => <option key={code} value={code}>{code}</option>)}
                             </select>
@@ -226,7 +230,7 @@ const VitalPBXSignUpForm: React.FC<VitalPBXSignUpFormProps> = ({ plan }) => {
                     <div className="grid sm:grid-cols-2 gap-6">
                         <div>
                             <Label htmlFor="minuteBundle">Select Your Minute Bundle</Label>
-                            <select id="minuteBundle" value={formData.minuteBundle} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.minuteBundle ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.minuteBundle}>
+                            <select id="minuteBundle" name="minuteBundle" required value={formData.minuteBundle} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.minuteBundle ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.minuteBundle}>
                                 <option value="">Please select...</option>
                                 {minuteBundleOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
                             </select>
@@ -234,7 +238,7 @@ const VitalPBXSignUpForm: React.FC<VitalPBXSignUpFormProps> = ({ plan }) => {
                         </div>
                         <div>
                             <Label htmlFor="numberRental">Landline Number Rental</Label>
-                            <select id="numberRental" value={formData.numberRental} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.numberRental ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.numberRental}>
+                            <select id="numberRental" name="numberRental" required value={formData.numberRental} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.numberRental ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.numberRental}>
                                 <option value="">Please select...</option>
                                 {rentalOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
                             </select>
@@ -246,6 +250,9 @@ const VitalPBXSignUpForm: React.FC<VitalPBXSignUpFormProps> = ({ plan }) => {
                         <input
                             type="checkbox"
                             id="terms"
+                            name="accepted_terms"
+                            value="yes"
+                            required
                             checked={acceptedTerms}
                             onChange={(e) => setAcceptedTerms(e.target.checked)}
                             className="mt-1 h-4 w-4 rounded border-gray-300 text-brand-blue focus:ring-brand-blue"

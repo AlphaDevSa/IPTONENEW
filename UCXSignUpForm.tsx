@@ -179,7 +179,9 @@ const UCXSignUpForm: React.FC<UCXSignUpFormProps> = ({ plan }) => {
     return (
         <div className="grid md:grid-cols-2 gap-8 lg:gap-12 items-start">
             <div>
-                <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+                <form action={FORMSPREE_ENDPOINT} method="POST" onSubmit={handleSubmit} className="space-y-6">
+                    <input type="hidden" name="plan_selection" value={`${plan.name} (${plan.price} per user)`} />
+                    <input type="hidden" name="_subject" value={`New UCX PBX Sign-Up: ${plan.name}`} />
                     {status === 'error' && <p className="text-red-600 text-center bg-red-50 p-3 rounded-md">Something went wrong. Please try again or contact us directly.</p>}
                     <div className="text-center mb-6 bg-gray-50 p-4 rounded-lg md:hidden">
                         <p className="font-semibold text-gray-800">You've selected the <span className="text-brand-blue">{plan.name}</span> plan.</p>
@@ -188,24 +190,24 @@ const UCXSignUpForm: React.FC<UCXSignUpFormProps> = ({ plan }) => {
                     <div className="grid sm:grid-cols-2 gap-6">
                         <div>
                             <Label htmlFor="name">Full Name</Label>
-                            <Input id="name" value={formData.name} onChange={handleChange} className={errors.name ? 'border-red-500' : ''} aria-invalid={!!errors.name} aria-describedby={errors.name ? 'ucx-name-error' : undefined} />
+                            <Input id="name" name="name" required value={formData.name} onChange={handleChange} className={errors.name ? 'border-red-500' : ''} aria-invalid={!!errors.name} aria-describedby={errors.name ? 'ucx-name-error' : undefined} />
                             {errors.name && <p id="ucx-name-error" className="text-red-600 text-sm mt-1">{errors.name}</p>}
                         </div>
                         <div>
                             <Label htmlFor="company">Company (Optional)</Label>
-                            <Input id="company" value={formData.company} onChange={handleChange} />
+                            <Input id="company" name="company" value={formData.company} onChange={handleChange} />
                         </div>
                     </div>
 
                     <div className="grid sm:grid-cols-2 gap-6">
                         <div>
                             <Label htmlFor="email">Email Address</Label>
-                            <Input id="email" type="email" value={formData.email} onChange={handleChange} className={errors.email ? 'border-red-500' : ''} aria-invalid={!!errors.email} aria-describedby={errors.email ? 'ucx-email-error' : undefined} />
+                            <Input id="email" name="email" type="email" required value={formData.email} onChange={handleChange} className={errors.email ? 'border-red-500' : ''} aria-invalid={!!errors.email} aria-describedby={errors.email ? 'ucx-email-error' : undefined} />
                             {errors.email && <p id="ucx-email-error" className="text-red-600 text-sm mt-1">{errors.email}</p>}
                         </div>
                         <div>
                             <Label htmlFor="phone">Phone Number</Label>
-                            <Input id="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'ucx-phone-error' : undefined} />
+                            <Input id="phone" name="phone" required value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'ucx-phone-error' : undefined} />
                             {errors.phone && <p id="ucx-phone-error" className="text-red-600 text-sm mt-1">{errors.phone}</p>}
                         </div>
                     </div>
@@ -216,8 +218,10 @@ const UCXSignUpForm: React.FC<UCXSignUpFormProps> = ({ plan }) => {
                         <Label htmlFor="userQty">Number of Users/Seats</Label>
                         <Input 
                             id="userQty" 
+                            name="userQty"
                             type="number" 
                             min="1" 
+                            required
                             value={formData.userQty} 
                             onChange={handleChange} 
                             className={errors.userQty ? 'border-red-500' : ''}
@@ -230,7 +234,7 @@ const UCXSignUpForm: React.FC<UCXSignUpFormProps> = ({ plan }) => {
                     <div className="grid sm:grid-cols-2 gap-6">
                         <div>
                             <Label htmlFor="areaCode">Area Dialing Code Required</Label>
-                            <select id="areaCode" value={formData.areaCode} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.areaCode ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.areaCode} aria-describedby={errors.areaCode ? 'ucx-areacode-error' : undefined}>
+                            <select id="areaCode" name="areaCode" required value={formData.areaCode} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.areaCode ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.areaCode} aria-describedby={errors.areaCode ? 'ucx-areacode-error' : undefined}>
                                 <option value="">Select an Area Code...</option>
                                 {areaCodeOptions.map(code => <option key={code} value={code}>{code}</option>)}
                             </select>
@@ -239,7 +243,7 @@ const UCXSignUpForm: React.FC<UCXSignUpFormProps> = ({ plan }) => {
 
                         <div>
                             <Label htmlFor="numberRental">Landline Number Rental</Label>
-                            <select id="numberRental" value={formData.numberRental} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.numberRental ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.numberRental} aria-describedby={errors.numberRental ? 'ucx-rental-error' : undefined}>
+                            <select id="numberRental" name="numberRental" required value={formData.numberRental} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.numberRental ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.numberRental} aria-describedby={errors.numberRental ? 'ucx-rental-error' : undefined}>
                                 <option value="">Please select...</option>
                                 {rentalOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
                             </select>
@@ -250,7 +254,7 @@ const UCXSignUpForm: React.FC<UCXSignUpFormProps> = ({ plan }) => {
                     <div className="grid sm:grid-cols-2 gap-6">
                         <div>
                             <Label htmlFor="minuteBundle">Select Your Minute Bundle</Label>
-                            <select id="minuteBundle" value={formData.minuteBundle} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.minuteBundle ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.minuteBundle} aria-describedby={errors.minuteBundle ? 'ucx-bundle-error' : undefined}>
+                            <select id="minuteBundle" name="minuteBundle" required value={formData.minuteBundle} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.minuteBundle ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.minuteBundle} aria-describedby={errors.minuteBundle ? 'ucx-bundle-error' : undefined}>
                                 <option value="">Please select...</option>
                                 {minuteBundleOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
                             </select>
@@ -262,6 +266,9 @@ const UCXSignUpForm: React.FC<UCXSignUpFormProps> = ({ plan }) => {
                         <input
                             type="checkbox"
                             id="terms"
+                            name="accepted_terms"
+                            value="yes"
+                            required
                             checked={acceptedTerms}
                             onChange={(e) => setAcceptedTerms(e.target.checked)}
                             className="mt-1 h-4 w-4 rounded border-gray-300 text-brand-blue focus:ring-brand-blue"

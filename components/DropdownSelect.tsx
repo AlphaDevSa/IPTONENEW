@@ -146,6 +146,18 @@ const DropdownSelect: React.FC<DropdownSelectProps> = ({
         <span className={value ? 'text-gray-900' : 'text-gray-500'}>{value || placeholder}</span>
         <ChevronDown className={`ml-2 h-4 w-4 shrink-0 text-gray-500 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </button>
+      <noscript>
+        <select
+          name={id}
+          required
+          defaultValue={value}
+          aria-label={placeholder}
+          className="mt-2 flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900"
+        >
+          <option value="" disabled>{placeholder}</option>
+          {options.map((option) => <option key={option} value={option}>{option}</option>)}
+        </select>
+      </noscript>
 
       {isOpen && menuPosition && createPortal(
         <div
