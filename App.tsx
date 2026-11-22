@@ -24,6 +24,7 @@ const ReferralForgotPasswordPage = lazy(() => import('./ReferralForgotPasswordPa
 const ReferralResetPasswordPage = lazy(() => import('./ReferralResetPasswordPage'));
 
 const HomePage = lazy(() => import('./HomePage'));
+const PBXSignupConfirmationPage = lazy(() => import('./PBXSignupConfirmationPage'));
 const ServicesPage = lazy(() => import('./ServicesPage'));
 const HostedPBXPage = lazy(() => import('./HostedPBXPage'));
 const SIPTrunksPage = lazy(() => import('./SIPTrunksPage'));
@@ -304,6 +305,11 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     description: 'Bicom PBXware Multi-Tenant: The industry standard for hosted VoIP. Complete white-label UC solution for Telecoms Service Providers.',
     keywords: "Bicom Multi-Tenant, PBXware, White Label UC, ITSP Platform, Hosted VoIP Platform, Bicom Systems, Softswitch, GloCOM Branding",
   },
+  '/pbx-signup-confirmation': {
+    title: 'PBX Sign-up Request Received | IPT One',
+    description: 'Your IPT One Hosted PBX sign-up request has been received. Our team will review it and contact you shortly.',
+    keywords: '',
+  },
   '/contact': {
     title: 'Contact IPT One | Sales & Support for Business Telecoms',
     description: 'Contact IPT One for sales support, customer service and technical help on VoIP, hosted PBX, fibre, LTE/5G and business internet solutions across South Africa.',
@@ -363,6 +369,7 @@ export const pageMetadata: { [key: string]: { title: string; description: string
 
 export const routeComponents: { [key: string]: React.LazyExoticComponent<React.ComponentType<any>> } = {
   '/': HomePage,
+  '/pbx-signup-confirmation': PBXSignupConfirmationPage,
   '/services': ServicesPage,
   '/connectivity': ConnectivityPage,
   '/connectivity/fiber-internet': FiberInternetPage,
@@ -716,7 +723,7 @@ export default function App() {
     const metadata = pageMetadata[metadataKey] || pageMetadata['/'];
     const breadcrumbTrail = generateBreadcrumbTrail(currentPath);
     
-    const privatePaths = ['/admin/affiliate-dashboard', '/referral/dashboard', '/sign-in', '/sign-up', '/forgot-password', '/reset-password'];
+    const privatePaths = ['/admin/affiliate-dashboard', '/referral/dashboard', '/sign-in', '/sign-up', '/forgot-password', '/reset-password', '/pbx-signup-confirmation'];
     const isIndexable = Boolean(routeComponents[currentPath] && pageMetadata[currentPath] && !privatePaths.includes(currentPath));
     updateSeoTags(metadata, currentPath, isIndexable);
     updateStructuredData(currentPath, breadcrumbTrail);

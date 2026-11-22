@@ -4,7 +4,7 @@ import { Button } from './components/Button';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
 import DropdownSelect from './components/DropdownSelect';
-import { FORMSPREE_ENDPOINT } from './config';
+import { FORMSPREE_ENDPOINT, PBX_SIGNUP_CONFIRMATION_URL } from './config';
 import { WhatsAppSolid } from './components/icons';
 
 interface IPTHostedExtensionsSignUpFormProps {
@@ -210,6 +210,7 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
                 <form action={FORMSPREE_ENDPOINT} method="POST" onSubmit={handleSubmit} className="space-y-6">
                     <input type="hidden" name="plan_selection" value={`${plan.name} (${plan.extensions} Extensions) - ${plan.price}/month`} />
                     <input type="hidden" name="_subject" value={`New IPT Hosted Extension Order: ${plan.name}`} />
+                    <input type="hidden" name="_next" value={PBX_SIGNUP_CONFIRMATION_URL} />
                     {status === 'error' && <p className="text-red-600 text-center bg-red-50 p-3 rounded-md">Something went wrong. Please try again.</p>}
                     
                     <div className="text-center mb-6 bg-gray-50 p-4 rounded-lg md:hidden">

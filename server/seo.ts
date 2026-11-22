@@ -26,7 +26,9 @@ const PRIVATE_PATHS = new Set([
   '/sign-up',
   '/forgot-password',
   '/reset-password',
+  '/pbx-signup-confirmation',
 ]);
+const SERVER_RENDERED_NOINDEX_PATHS = new Set(['/pbx-signup-confirmation']);
 const REDIRECTS: Record<string, string> = {
   '/login': '/sign-in',
   '/register': '/sign-up',
@@ -324,7 +326,8 @@ export const createSeoMiddleware = ({
   try {
     let html = await loadIndexHtml();
     if (transformIndexHtml) html = await transformIndexHtml(req.originalUrl, html);
-    const renderedPageContent = isIndexable && isCrawlablePage(pathname)
+    const shouldServerRender = isIndexable || SERVER_RENDERED_NOINDEX_PATHS.has(pathname);
+    const renderedPageContent = shouldServerRender && isCrawlablePage(pathname)
       ? renderCrawlablePage(pathname)
       : undefined;
     const output = renderSeoHtml(html, pathname, fallbackMetadata, isIndexable, renderedPageContent);

@@ -400,6 +400,17 @@ test('unselected routes keep their client-rendered response', async () => {
   }
 });
 
+test('PBX signup confirmation is branded, server-rendered, and noindex', async () => {
+  const html = await fetchPage('/pbx-signup-confirmation');
+  const rootMarkup = extractRootMarkup(html);
+  const text = plainText(rootMarkup);
+  assert.ok(text.includes('Thank you — we received your request.'));
+  assert.ok(text.includes('Our team will review your request and contact you shortly.'));
+  assert.ok(rootMarkup.includes('href="/"'));
+  assert.match(html, /name="robots" content="noindex, nofollow"/);
+  assert.match(html, /rel="canonical" href="https:\/\/iptone\.co\.za\/pbx-signup-confirmation"/);
+});
+
 test('browser hydration preserves the homepage server-rendered content', { timeout: 30_000 }, async () => {
   const serverHtml = await fetchPage('/');
   const serverMarkup = extractRootMarkup(serverHtml);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright-core';
-import { FORMSPREE_ENDPOINT } from '../config';
+import { FORMSPREE_ENDPOINT, PBX_SIGNUP_CONFIRMATION_URL } from '../config';
 
 const baseUrl = (process.env.SSR_TEST_BASE_URL || 'http://127.0.0.1:5000').replace(/\/+$/, '');
 const appOrigin = new URL(baseUrl).origin;
@@ -259,10 +259,19 @@ for (const product of hostedPbxPages) {
     let submissionBody = '';
     await page.route(FORMSPREE_ENDPOINT, async (route) => {
       submissionBody = route.request().postData() ?? '';
+      const submittedFields = new URLSearchParams(submissionBody);
+      const redirectPath = new URL(PBX_SIGNUP_CONFIRMATION_URL).pathname;
+      if (submittedFields.get('_next') === PBX_SIGNUP_CONFIRMATION_URL) {
+        await route.fulfill({
+          status: 302,
+          headers: { Location: `${baseUrl}${redirectPath}` },
+        });
+        return;
+      }
       await route.fulfill({
-        status: 200,
+        status: 422,
         contentType: 'text/html',
-        body: '<!doctype html><title>Test submission captured</title><p>Test submission captured</p>',
+        body: '<!doctype html><title>Test failure</title><h1>Test failure</h1>',
       });
     });
 
@@ -279,6 +288,7 @@ for (const product of hostedPbxPages) {
       await form.waitFor({ state: 'visible' });
       assert.equal(await form.getAttribute('action'), FORMSPREE_ENDPOINT);
       assert.equal(await form.getAttribute('method'), 'POST');
+      assert.equal(await form.locator('input[name="_next"]').inputValue(), PBX_SIGNUP_CONFIRMATION_URL);
 
       for (const input of await form.locator('input[required]').all()) {
         const type = await input.getAttribute('type');
@@ -310,14 +320,62 @@ for (const product of hostedPbxPages) {
       assert.equal(submittedFields.get('email'), 'pbx-nojs@example.test');
       assert.equal(submittedFields.get('phone'), 'No JavaScript Browser Check');
       assert.equal(submittedFields.get('accepted_terms'), 'yes');
+      assert.equal(submittedFields.get('_next'), PBX_SIGNUP_CONFIRMATION_URL);
       assert.ok(submittedFields.get('areaCode'), 'the selected area code should be submitted');
       assert.ok(submittedFields.get('minuteBundle'), 'the selected minute bundle should be submitted');
       assert.ok(submittedFields.get('numberRental'), 'the selected rental option should be submitted');
+
+      const confirmationPath = new URL(PBX_SIGNUP_CONFIRMATION_URL).pathname;
+      await page.waitForURL(`${baseUrl}${confirmationPath}`);
+      await page.getByRole('heading', {
+        level: 1,
+        name: 'Thank you — we received your request.',
+        exact: true,
+      }).waitFor({ state: 'visible' });
+      await page.getByRole('link', { name: 'Return to the IPT One website' }).waitFor({ state: 'visible' });
     } finally {
       await page.close();
     }
   });
 }
+
+test('a failed no-JavaScript PBX submission does not show the confirmation page', { timeout: 45_000 }, async () => {
+  const page = await openPage('/services/hosted-pbx/vitalpbx', [], false);
+  await page.route(FORMSPREE_ENDPOINT, async (route) => {
+    await route.fulfill({
+      status: 422,
+      contentType: 'text/html',
+      body: '<!doctype html><title>Test failure</title><h1>Test failure</h1>',
+    });
+  });
+
+  try {
+    await page.getByRole('link', { name: 'Open the sign-up form' }).click();
+    const form = page.locator('#vitalpbx-signup-modal form').first();
+    for (const input of await form.locator('input[required]').all()) {
+      const type = await input.getAttribute('type');
+      if (type === 'checkbox') await input.check();
+      else if (type === 'number') await input.fill((await input.getAttribute('min')) || '1');
+      else if (type === 'email') await input.fill('pbx-failure@example.test');
+      else await input.fill('Failed Submission Check');
+    }
+    for (const select of await form.locator('select[required]').all()) {
+      await select.selectOption({ index: 1 });
+    }
+
+    const failedResponse = page.waitForNavigation({ waitUntil: 'domcontentloaded' });
+    await form.locator('button[type="submit"]').click();
+    await failedResponse;
+    assert.doesNotMatch(page.url(), /pbx-signup-confirmation/);
+    await page.getByRole('heading', { name: 'Test failure', exact: true }).waitFor({ state: 'visible' });
+    assert.equal(
+      await page.getByRole('heading', { name: 'Thank you — we received your request.', exact: true }).count(),
+      0,
+    );
+  } finally {
+    await page.close();
+  }
+});
 
 for (const product of wholesalePbxPages) {
   test(`${product.path} hydrates with a usable wholesale enquiry form`, { timeout: 45_000 }, async () => {

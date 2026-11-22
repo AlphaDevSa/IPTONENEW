@@ -34,9 +34,11 @@ import IPTHostedExtensionsPage from '../IPTHostedExtensionsPage';
 import VodiaMultiTenantPage from '../VodiaMultiTenantPage';
 import VitalPBXMultiTenantPage from '../VitalPBXMultiTenantPage';
 import BicomMultiTenantPage from '../BicomMultiTenantPage';
+import PBXSignupConfirmationPage from '../PBXSignupConfirmationPage';
 
 const crawlablePages: Record<string, React.ComponentType<any>> = {
   '/': HomePage,
+  '/pbx-signup-confirmation': PBXSignupConfirmationPage,
   '/services/hosted-pbx': HostedPBXPage,
   '/services/sip-trunks': SIPTrunksPage,
   '/services/voip-solutions': VoIPSolutionsPage,
