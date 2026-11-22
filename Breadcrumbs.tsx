@@ -20,9 +20,9 @@ const Breadcrumbs: React.FC<BreadcrumbsProps> = ({ trail }) => {
 
     return (
         <nav aria-label="Breadcrumb" className="py-3">
-            <ol className="flex items-center space-x-2 text-sm text-gray-500">
+            <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-500">
                 {trail.map((crumb, index) => (
-                    <li key={crumb.path} className="flex items-center">
+                    <li key={crumb.path} className="flex min-w-0 items-center">
                         {index < trail.length - 1 ? (
                             <a 
                                 href={crumb.path} 
@@ -32,7 +32,7 @@ const Breadcrumbs: React.FC<BreadcrumbsProps> = ({ trail }) => {
                                 {crumb.name}
                             </a>
                         ) : (
-                            <span className="font-medium text-gray-700" aria-current="page">{crumb.name}</span>
+                            <span className="break-words font-medium text-gray-700" aria-current="page">{crumb.name}</span>
                         )}
                         {index < trail.length - 1 && <ChevronRight className="w-4 h-4 ml-2 text-gray-400" />}
                     </li>

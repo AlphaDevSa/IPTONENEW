@@ -39,7 +39,7 @@ const Hero: React.FC<HeroProps> = ({ title, subtitle, children, imageUrl, badge,
                                 {typeof badge === 'string' ? <span>{badge}</span> : badge}
                             </div>
                         )}
-                        <h1 className="text-5xl lg:text-6xl font-extrabold leading-tight mb-6">
+                        <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold leading-tight mb-6">
                             {title}
                         </h1>
                         <p className="text-lg text-gray-300 mb-10 max-w-2xl leading-relaxed">
@@ -61,7 +61,7 @@ const Hero: React.FC<HeroProps> = ({ title, subtitle, children, imageUrl, badge,
                             {typeof badge === 'string' ? <span>{badge}</span> : badge}
                         </div>
                     )}
-                    <h1 className="text-5xl lg:text-6xl font-extrabold leading-tight mb-6">
+                    <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold leading-tight mb-6">
                         {title}
                     </h1>
                     <p className="text-lg text-gray-300 mb-10 max-w-2xl mx-auto leading-relaxed">

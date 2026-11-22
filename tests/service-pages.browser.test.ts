@@ -127,9 +127,14 @@ after(async () => {
   await browser?.close();
 });
 
-const openPage = async (pathname: string, pageErrors: string[] = [], javaScriptEnabled = true) => {
+const openPage = async (
+  pathname: string,
+  pageErrors: string[] = [],
+  javaScriptEnabled = true,
+  viewportWidth = 1280,
+) => {
   const page = await browser.newPage({
-    viewport: { width: 1280, height: 900 },
+    viewport: { width: viewportWidth, height: 900 },
     javaScriptEnabled,
   });
   page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -473,6 +478,51 @@ for (const product of wholesalePbxPages) {
       assert.deepEqual(hydrationErrors, [], 'the page should hydrate without browser errors');
     } finally {
       await page.close();
+    }
+  });
+}
+
+for (const product of wholesalePbxPages) {
+  test(`${product.path} keeps its quote form usable on phones and tablets`, { timeout: 45_000 }, async () => {
+    for (const width of [320, 375, 768]) {
+      const page = await openPage(product.path, [], true, width);
+      try {
+        const form = page.locator('form').first();
+        await form.waitFor({ state: 'visible' });
+
+        const pageWidth = await page.evaluate(() => ({
+          viewport: window.innerWidth,
+          document: document.documentElement.scrollWidth,
+        }));
+        assert.ok(
+          pageWidth.document <= pageWidth.viewport,
+          `the page should not scroll horizontally at ${width}px (document is ${pageWidth.document}px)`,
+        );
+
+        await form.scrollIntoViewIfNeeded();
+        const formBounds = await form.boundingBox();
+        assert.ok(formBounds, 'the quote form should remain visible');
+        assert.ok(
+          formBounds.width >= Math.min(width - 80, 500),
+          `the quote form should have enough usable width at ${width}px`,
+        );
+
+        const name = form.locator('#name');
+        await name.fill(`Mobile quote check ${width}`);
+        assert.equal(await name.inputValue(), `Mobile quote check ${width}`);
+        await form.locator('#privacy').check();
+        assert.equal(await form.locator('#privacy').isChecked(), true);
+
+        const quoteButton = form.getByRole('button', { name: 'Get a Quote' });
+        const buttonBounds = await quoteButton.boundingBox();
+        assert.ok(
+          buttonBounds && buttonBounds.width >= Math.min(width - 100, 240),
+          `the quote button should be easy to tap at ${width}px`,
+        );
+        assert.ok(buttonBounds.x >= 0 && buttonBounds.x + buttonBounds.width <= width);
+      } finally {
+        await page.close();
+      }
     }
   });
 }
