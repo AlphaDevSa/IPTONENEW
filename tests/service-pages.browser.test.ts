@@ -50,6 +50,21 @@ const hostedPbxPages = [
   },
 ] as const;
 
+const wholesalePbxPages = [
+  {
+    path: '/partners/wholesale/vodia-multi-tenant',
+    heading: "The MSP's Choice for Cloud Voice",
+  },
+  {
+    path: '/partners/wholesale/vitalpbx-multi-tenant',
+    heading: 'Build Your VoIP Empire with VitalPBX Carrier',
+  },
+  {
+    path: '/partners/wholesale/bicom-multi-tenant',
+    heading: 'The Gold Standard for Hosted VoIP',
+  },
+] as const;
+
 let browser: Browser;
 
 before(async () => {
@@ -136,6 +151,29 @@ for (const product of hostedPbxPages) {
       await name.waitFor({ state: 'visible' });
       await name.fill('Hosted PBX Browser Check');
       assert.equal(await name.inputValue(), 'Hosted PBX Browser Check');
+      assert.deepEqual(hydrationErrors, [], 'the page should hydrate without browser errors');
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+for (const product of wholesalePbxPages) {
+  test(`${product.path} hydrates with a usable wholesale enquiry form`, { timeout: 45_000 }, async () => {
+    const hydrationErrors: string[] = [];
+    const page = await openPage(product.path, hydrationErrors);
+
+    try {
+      await page.getByRole('heading', { level: 1, name: product.heading, exact: true })
+        .waitFor({ state: 'visible' });
+      await page.getByRole('banner').waitFor({ state: 'visible' });
+
+      const form = page.locator('form').first();
+      await form.waitFor({ state: 'attached' });
+      assert.equal(await page.locator('form').count(), 1);
+      const name = form.locator('#name');
+      await name.fill('Wholesale PBX Browser Check');
+      assert.equal(await name.inputValue(), 'Wholesale PBX Browser Check');
       assert.deepEqual(hydrationErrors, [], 'the page should hydrate without browser errors');
     } finally {
       await page.close();

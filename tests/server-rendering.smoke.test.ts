@@ -149,6 +149,27 @@ const pages = [
     internalLink: '/services/hosted-pbx',
     formCount: 1,
   },
+  {
+    path: '/partners/wholesale/vodia-multi-tenant',
+    heading: "The MSP's Choice for Cloud Voice",
+    copy: 'Built from the ground up for multi-tenancy. Vodia allows Service Providers to host, manage, and bill unlimited tenants',
+    internalLink: '/partners/wholesale',
+    formCount: 1,
+  },
+  {
+    path: '/partners/wholesale/vitalpbx-multi-tenant',
+    heading: 'Build Your VoIP Empire with VitalPBX Carrier',
+    copy: 'The all-in-one Multi-Tenant solution. Combine a powerful Softswitch, advanced Billing engine, and modern WebRTC clients',
+    internalLink: '/partners/wholesale',
+    formCount: 1,
+  },
+  {
+    path: '/partners/wholesale/bicom-multi-tenant',
+    heading: 'The Gold Standard for Hosted VoIP',
+    copy: 'Bicom Systems PBXware Multi-Tenant is the platform of choice for ITSPs and MSPs worldwide.',
+    internalLink: '/partners/wholesale',
+    formCount: 1,
+  },
 ] as const;
 
 const fetchPage = async (pathname: string) => {
@@ -302,9 +323,11 @@ for (const page of pages) {
 }
 
 test('unselected routes keep their client-rendered response', async () => {
-  const html = await fetchPage('/services');
-  assert.equal(extractRootMarkup(html).trim(), '');
-  assert.match(html, /<script type="module" src="\/index\.tsx"><\/script>/);
+  for (const pathname of ['/services', '/partners/wholesale/billing-platform']) {
+    const html = await fetchPage(pathname);
+    assert.equal(extractRootMarkup(html).trim(), '', `${pathname} should remain client-rendered`);
+    assert.match(html, /<script type="module" src="\/index\.tsx"><\/script>/);
+  }
 });
 
 test('browser hydration preserves the homepage server-rendered content', { timeout: 30_000 }, async () => {

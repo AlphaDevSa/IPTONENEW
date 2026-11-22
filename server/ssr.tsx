@@ -23,6 +23,9 @@ import UCXPage from '../UCXPage';
 import YeastarPBXPage from '../YeastarPBXPage';
 import BicomPBXPage from '../BicomPBXPage';
 import IPTHostedExtensionsPage from '../IPTHostedExtensionsPage';
+import VodiaMultiTenantPage from '../VodiaMultiTenantPage';
+import VitalPBXMultiTenantPage from '../VitalPBXMultiTenantPage';
+import BicomMultiTenantPage from '../BicomMultiTenantPage';
 
 const crawlablePages: Record<string, React.ComponentType<any>> = {
   '/': HomePage,
@@ -45,6 +48,9 @@ const crawlablePages: Record<string, React.ComponentType<any>> = {
   '/services/hosted-pbx/yeastar': YeastarPBXPage,
   '/services/hosted-pbx/bicom-pbx': BicomPBXPage,
   '/services/hosted-pbx/ipt-hosted-extensions': IPTHostedExtensionsPage,
+  '/partners/wholesale/vodia-multi-tenant': VodiaMultiTenantPage,
+  '/partners/wholesale/vitalpbx-multi-tenant': VitalPBXMultiTenantPage,
+  '/partners/wholesale/bicom-multi-tenant': BicomMultiTenantPage,
 };
 
 export const isCrawlablePage = (pathname: string) => Boolean(crawlablePages[pathname]);
