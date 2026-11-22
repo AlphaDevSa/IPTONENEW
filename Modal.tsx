@@ -6,13 +6,15 @@ interface ModalProps {
     onClose: () => void;
     children: React.ReactNode;
     maxWidth?: string;
+    isOpen?: boolean;
 }
 
-const Modal: React.FC<ModalProps> = ({ title, onClose, children, maxWidth = 'max-w-2xl' }) => {
+const Modal: React.FC<ModalProps> = ({ title, onClose, children, maxWidth = 'max-w-2xl', isOpen = true }) => {
     const modalRef = useRef<HTMLDivElement>(null);
     
     // Close modal on escape key press
     useEffect(() => {
+        if (!isOpen) return;
         const handleEscape = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
                 onClose();
@@ -20,7 +22,7 @@ const Modal: React.FC<ModalProps> = ({ title, onClose, children, maxWidth = 'max
         };
         document.addEventListener('keydown', handleEscape);
         return () => document.removeEventListener('keydown', handleEscape);
-    }, [onClose]);
+    }, [isOpen, onClose]);
 
     // Close modal on backdrop click
     const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -33,6 +35,8 @@ const Modal: React.FC<ModalProps> = ({ title, onClose, children, maxWidth = 'max
         <div 
             className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4 animate-fade-in"
             onClick={handleBackdropClick}
+            aria-hidden={!isOpen}
+            style={{ display: isOpen ? undefined : 'none' }}
         >
             <div 
                 ref={modalRef}

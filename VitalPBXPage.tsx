@@ -484,11 +484,9 @@ const VitalPBXPage: React.FC = () => {
       
        <CtaSection />
       
-      {isVitalOrderOpen && (
-        <Modal title="Sign Up for VitalPBX" onClose={() => setIsVitalOrderOpen(false)} maxWidth="max-w-5xl">
+      <Modal isOpen={isVitalOrderOpen} title="Sign Up for VitalPBX" onClose={() => setIsVitalOrderOpen(false)} maxWidth="max-w-5xl">
             <VitalPBXSignUpForm plan={{ name: 'VitalPBX Extension', price: 79 }} />
-        </Modal>
-      )}
+      </Modal>
     </>
   );
 };

@@ -107,6 +107,48 @@ const pages = [
     internalLink: '/connectivity/tarana-wireless',
     formCount: 1,
   },
+  {
+    path: '/services/hosted-pbx/vitalpbx',
+    heading: 'Unified Communications, Simplified.',
+    copy: 'VitalPBX combines voice, video, chat, and mobility into one powerful platform.',
+    internalLink: '/services/hosted-pbx',
+    formCount: 1,
+  },
+  {
+    path: '/services/hosted-pbx/vodia',
+    heading: 'Cloud Voice, Built for Business.',
+    copy: 'Experience the stability of Vodia PBX',
+    internalLink: '/services/hosted-pbx',
+    formCount: 1,
+  },
+  {
+    path: '/services/hosted-pbx/ucx',
+    heading: 'UCX Hosted PBX.',
+    copy: 'Unified Customer Experience. A powerful, all-in-one cloud communication platform',
+    internalLink: '/services/hosted-pbx',
+    formCount: 1,
+  },
+  {
+    path: '/services/hosted-pbx/yeastar',
+    heading: 'Yeastar Hosted PBX.',
+    copy: 'Digital Workplace Solution. Elevate business communications with the Yeastar P-Series Cloud Edition.',
+    internalLink: '/services/hosted-pbx',
+    formCount: 1,
+  },
+  {
+    path: '/services/hosted-pbx/bicom-pbx',
+    heading: 'Enterprise-Grade Unified Communications',
+    copy: 'Power your business with Bicom Systems PBXware.',
+    internalLink: '/services/hosted-pbx',
+    formCount: 2,
+  },
+  {
+    path: '/services/hosted-pbx/ipt-hosted-extensions',
+    heading: 'Business Voice, Perfectly Scaled',
+    copy: 'Stop paying for capacity you don\'t use.',
+    internalLink: '/services/hosted-pbx',
+    formCount: 1,
+  },
 ] as const;
 
 const fetchPage = async (pathname: string) => {
@@ -259,8 +301,8 @@ for (const page of pages) {
   });
 }
 
-test('unselected hosted PBX platform routes keep their client-rendered response', async () => {
-  const html = await fetchPage('/services/hosted-pbx/vodia');
+test('unselected routes keep their client-rendered response', async () => {
+  const html = await fetchPage('/services');
   assert.equal(extractRootMarkup(html).trim(), '');
   assert.match(html, /<script type="module" src="\/index\.tsx"><\/script>/);
 });

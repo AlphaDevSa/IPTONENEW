@@ -552,11 +552,14 @@ const YeastarPBXPage: React.FC = () => {
 
             <CtaSection />
             
-            {isModalOpen && selectedPlan && (
-                <Modal title={`Sign Up for Yeastar: ${selectedPlan.name} Plan`} onClose={() => setIsModalOpen(false)} maxWidth="max-w-5xl">
-                   <YeastarSignUpForm plan={selectedPlan} />
-                </Modal>
-            )}
+            <Modal
+                isOpen={isModalOpen}
+                title={`Sign Up for Yeastar: ${(selectedPlan || pricingPlans[0]).name} Plan`}
+                onClose={() => setIsModalOpen(false)}
+                maxWidth="max-w-5xl"
+            >
+               <YeastarSignUpForm plan={selectedPlan || pricingPlans[0]} />
+            </Modal>
         </>
     );
 };

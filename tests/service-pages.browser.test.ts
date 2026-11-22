@@ -17,6 +17,39 @@ const servicePages = [
   { path: '/services/call-center-solutions', heading: 'Cloud Call Center Solutions.', hasForm: true },
 ] as const;
 
+const hostedPbxPages = [
+  {
+    path: '/services/hosted-pbx/vitalpbx',
+    heading: 'Unified Communications, Simplified.',
+    orderButton: 'Sign Up Now',
+  },
+  {
+    path: '/services/hosted-pbx/vodia',
+    heading: 'Cloud Voice, Built for Business.',
+    orderButton: 'Sign Up Now',
+  },
+  {
+    path: '/services/hosted-pbx/ucx',
+    heading: 'UCX Hosted PBX.',
+    orderButton: /Select Per User/,
+  },
+  {
+    path: '/services/hosted-pbx/yeastar',
+    heading: 'Yeastar Hosted PBX.',
+    orderButton: /Select Yeastar Enterprise/,
+  },
+  {
+    path: '/services/hosted-pbx/bicom-pbx',
+    heading: 'Enterprise-Grade Unified Communications',
+    orderButton: 'Sign Up Now',
+  },
+  {
+    path: '/services/hosted-pbx/ipt-hosted-extensions',
+    heading: 'Business Voice, Perfectly Scaled',
+    orderButton: 'Select Plan',
+  },
+] as const;
+
 let browser: Browser;
 
 before(async () => {
@@ -35,8 +68,9 @@ after(async () => {
   await browser?.close();
 });
 
-const openPage = async (pathname: string) => {
+const openPage = async (pathname: string, pageErrors: string[] = []) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin === appOrigin || url.protocol === 'data:' || url.protocol === 'blob:') {
@@ -82,11 +116,42 @@ test('service navigation still changes pages after hydration', { timeout: 45_000
   }
 });
 
-test('unselected PBX platform page remains available through its lazy client route', { timeout: 45_000 }, async () => {
-  const page = await openPage('/services/hosted-pbx/vodia');
+for (const product of hostedPbxPages) {
+  test(`${product.path} renders and hydrates its page and sign-up form`, { timeout: 45_000 }, async () => {
+    const hydrationErrors: string[] = [];
+    const page = await openPage(product.path, hydrationErrors);
+
+    try {
+      await page.getByRole('heading', { level: 1, name: product.heading, exact: true })
+        .waitFor({ state: 'visible' });
+      await page.getByRole('banner').waitFor({ state: 'visible' });
+
+      const forms = page.locator('form');
+      await forms.first().waitFor({ state: 'attached' });
+      assert.ok(await forms.count() >= 1, 'the server-rendered page should include its sign-up form');
+      await page.getByRole('button', { name: product.orderButton }).first().click();
+
+      const signUpForm = forms.last();
+      const name = signUpForm.locator('#name');
+      await name.waitFor({ state: 'visible' });
+      await name.fill('Hosted PBX Browser Check');
+      assert.equal(await name.inputValue(), 'Hosted PBX Browser Check');
+      assert.deepEqual(hydrationErrors, [], 'the page should hydrate without browser errors');
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+test('unselected service routes still hydrate through their lazy client route', { timeout: 45_000 }, async () => {
+  const response = await fetch(`${baseUrl}/services`);
+  assert.equal(response.status, 200);
+  const root = /<div\b(?=[^>]*\bid=["']root["'])[^>]*>([\s\S]*?)<\/div>/i.exec(await response.text());
+  assert.equal(root?.[1]?.trim(), '', 'the unselected route should not be server-rendered');
+
+  const page = await openPage('/services');
   try {
-    await page.getByRole('heading', { level: 1, name: 'Cloud Voice, Built for Business.', exact: true })
-      .waitFor({ state: 'visible' });
+    await page.locator('h1').first().waitFor({ state: 'visible' });
     await page.getByRole('banner').waitFor({ state: 'visible' });
   } finally {
     await page.close();

@@ -385,19 +385,18 @@ const IPTHostedExtensionsPage: React.FC = () => {
 
             <CtaSection />
 
-            {isModalOpen && selectedPackage && (
-                <Modal 
-                    title={`Order ${selectedPackage.name}`} 
+            <Modal
+                    isOpen={isModalOpen}
+                    title={`Order ${(selectedPackage || packages[0]).name}`}
                     onClose={() => setIsModalOpen(false)} 
                     maxWidth="max-w-4xl"
                 >
                     <IPTHostedExtensionsSignUpForm plan={{
-                        name: selectedPackage.name,
-                        price: selectedPackage.finalPrice,
-                        extensions: selectedPackage.extensions
+                        name: (selectedPackage || packages[0]).name,
+                        price: (selectedPackage || packages[0]).finalPrice,
+                        extensions: (selectedPackage || packages[0]).extensions
                     }} />
-                </Modal>
-            )}
+            </Modal>
         </>
     );
 };

@@ -374,11 +374,14 @@ const UCXPage: React.FC = () => {
 
             <CtaSection />
             
-            {isModalOpen && selectedPlan && (
-                <Modal title={`Sign Up for UCX: ${selectedPlan.name} Plan`} onClose={() => setIsModalOpen(false)} maxWidth="max-w-5xl">
-                   <UCXSignUpForm plan={selectedPlan} />
-                </Modal>
-            )}
+            <Modal
+                isOpen={isModalOpen}
+                title={`Sign Up for UCX: ${(selectedPlan || pricingPlans[0]).name} Plan`}
+                onClose={() => setIsModalOpen(false)}
+                maxWidth="max-w-5xl"
+            >
+               <UCXSignUpForm plan={selectedPlan || pricingPlans[0]} />
+            </Modal>
         </>
     );
 };
