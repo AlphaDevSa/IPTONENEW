@@ -56,6 +56,19 @@ const hostedPbxPages = [
   },
 ] as const;
 
+const lteAndDataSimPages = [
+  { path: '/connectivity/lte-5g', heading: 'Wireless Speed, Unleashed.' },
+  { path: '/connectivity/data-sim', heading: 'Pure Data, Pure Speed.' },
+  { path: '/connectivity/lte-5g/fixed', heading: 'Fixed Wireless for Home & Business.' },
+  { path: '/connectivity/lte-5g/mobile', heading: 'Freedom to Roam.' },
+  { path: '/connectivity/lte-5g/mtn-fixed', heading: 'Fixed Wireless for Home & Business.' },
+  { path: '/connectivity/lte-5g/mtn-mobile', heading: 'Freedom to Roam.' },
+  { path: '/connectivity/data-sim/mtn', heading: 'Data That Moves With You.' },
+  { path: '/connectivity/lte-5g/telkom-data-sim', heading: 'Your Data. Your Device.' },
+  { path: '/connectivity/lte-5g/telkom-one', heading: 'One Plan. Infinite Possibilities.' },
+  { path: '/connectivity/lte-5g/vodacom', heading: 'Further Together.' },
+] as const;
+
 const wholesalePbxPages = [
   {
     path: '/partners/wholesale/vodia-multi-tenant',
@@ -131,6 +144,68 @@ for (const service of servicePages) {
     }
   });
 }
+
+for (const service of lteAndDataSimPages) {
+  test(`${service.path} hydrates with its page content`, { timeout: 45_000 }, async () => {
+    const page = await openPage(service.path);
+    try {
+      await page.getByRole('heading', { level: 1, name: service.heading, exact: true })
+        .waitFor({ state: 'visible' });
+      await page.getByRole('banner').waitFor({ state: 'visible' });
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+test('LTE navigation reaches the MTN data SIM order form after hydration', { timeout: 45_000 }, async () => {
+  const page = await openPage('/connectivity/lte-5g');
+  try {
+    await page.getByRole('heading', { level: 1, name: 'Wireless Speed, Unleashed.', exact: true })
+      .waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Data Sim', exact: true }).click();
+    await page.waitForURL(`${baseUrl}/connectivity/data-sim/mtn`);
+    await page.getByRole('heading', { level: 1, name: 'Data That Moves With You.', exact: true })
+      .waitFor({ state: 'visible' });
+
+    await page.getByRole('button', { name: 'Order Now' }).first().click();
+    const name = page.locator('form').last().locator('#name');
+    await name.waitFor({ state: 'visible' });
+    await name.fill('LTE Browser Check');
+    assert.equal(await name.inputValue(), 'LTE Browser Check');
+  } finally {
+    await page.close();
+  }
+});
+
+test('data SIM enquiry form works after hydration', { timeout: 45_000 }, async () => {
+  const page = await openPage('/connectivity/data-sim');
+  try {
+    await page.getByRole('heading', { level: 1, name: 'Pure Data, Pure Speed.', exact: true })
+      .waitFor({ state: 'visible' });
+    const name = page.locator('form').first().locator('#name');
+    await name.fill('Data SIM Browser Check');
+    assert.equal(await name.inputValue(), 'Data SIM Browser Check');
+  } finally {
+    await page.close();
+  }
+});
+
+test('MTN data SIM order form works after hydration', { timeout: 45_000 }, async () => {
+  const page = await openPage('/connectivity/data-sim/mtn');
+  try {
+    await page.getByRole('heading', { level: 1, name: 'Data That Moves With You.', exact: true })
+      .waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Order Now' }).first().click();
+
+    const name = page.locator('form').last().locator('#name');
+    await name.waitFor({ state: 'visible' });
+    await name.fill('MTN Data SIM Browser Check');
+    assert.equal(await name.inputValue(), 'MTN Data SIM Browser Check');
+  } finally {
+    await page.close();
+  }
+});
 
 test('service navigation still changes pages after hydration', { timeout: 45_000 }, async () => {
   const page = await openPage('/services/sip-trunks');

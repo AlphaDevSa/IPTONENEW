@@ -17,6 +17,14 @@ import CallCenterPage from '../CallCenterPage';
 import BpoContactCentresPage from '../BpoContactCentresPage';
 import FiberInternetPage from '../FiberInternetPage';
 import WirelessConnectivityProductPage from '../WirelessConnectivityProductPage';
+import LTE5GPage from '../LTE5GPage';
+import DataSimPage from '../DataSimPage';
+import MTNFixedLTEPage from '../MTNFixedLTEPage';
+import MTNMobileLTEPage from '../MTNMobileLTEPage';
+import MTNDataSimPage from '../MTNDataSimPage';
+import TelkomDataSimPage from '../TelkomDataSimPage';
+import TelkomOnePage from '../TelkomOnePage';
+import VodacomLTEPage from '../VodacomLTEPage';
 import VitalPBXPage from '../VitalPBXPage';
 import VodiaPage from '../VodiaPage';
 import UCXPage from '../UCXPage';
@@ -40,6 +48,16 @@ const crawlablePages: Record<string, React.ComponentType<any>> = {
   '/services/call-center/bpo': BpoContactCentresPage,
   '/services/call-center-solutions': CallCenterPage,
   '/connectivity/fiber-internet': FiberInternetPage,
+  '/connectivity/lte-5g': LTE5GPage,
+  '/connectivity/data-sim': DataSimPage,
+  '/connectivity/lte-5g/fixed': MTNFixedLTEPage,
+  '/connectivity/lte-5g/mobile': MTNMobileLTEPage,
+  '/connectivity/lte-5g/mtn-fixed': MTNFixedLTEPage,
+  '/connectivity/lte-5g/mtn-mobile': MTNMobileLTEPage,
+  '/connectivity/data-sim/mtn': MTNDataSimPage,
+  '/connectivity/lte-5g/telkom-data-sim': TelkomDataSimPage,
+  '/connectivity/lte-5g/telkom-one': TelkomOnePage,
+  '/connectivity/lte-5g/vodacom': VodacomLTEPage,
   '/connectivity/tarana-wireless': WirelessConnectivityProductPage,
   '/connectivity/dedicated-5g': WirelessConnectivityProductPage,
   '/services/hosted-pbx/vitalpbx': VitalPBXPage,

@@ -768,6 +768,14 @@ export default function App() {
       { label: 'LTE & 5G Internet', path: '/connectivity/lte-5g' },
       { label: 'Contact IPT One', path: '/contact' },
     ],
+    '/connectivity/data-sim': [
+      { label: 'MTN Data SIM', path: '/connectivity/data-sim/mtn' },
+      { label: 'LTE & 5G Internet', path: '/connectivity/lte-5g' },
+    ],
+    '/connectivity/data-sim/mtn': [
+      { label: 'Data SIMs', path: '/connectivity/data-sim' },
+      { label: 'LTE & 5G Internet', path: '/connectivity/lte-5g' },
+    ],
   };
 
   return (

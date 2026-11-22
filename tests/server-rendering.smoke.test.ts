@@ -94,6 +94,76 @@ const pages = [
     formCount: 0,
   },
   {
+    path: '/connectivity/lte-5g',
+    heading: 'Wireless Speed, Unleashed.',
+    copy: 'Cut the cables without cutting the speed. Instant, plug-and-play 5G and LTE connectivity for your home, business, or mobile workforce.',
+    internalLink: '/connectivity',
+    formCount: 0,
+  },
+  {
+    path: '/connectivity/data-sim',
+    heading: 'Pure Data, Pure Speed.',
+    copy: "The versatile connectivity solution for Home, Office, and Mobile use. Plug into any device and get online instantly with South Africa's best network.",
+    internalLink: '/connectivity/data-sim/mtn',
+    formCount: 1,
+  },
+  {
+    path: '/connectivity/lte-5g/fixed',
+    heading: 'Fixed Wireless for Home & Business.',
+    copy: 'Reliable, high-speed internet without the wait. Plug-and-play 5G & LTE routers locked to your location for optimized performance and stability.',
+    internalLink: '/connectivity',
+    formCount: 0,
+  },
+  {
+    path: '/connectivity/lte-5g/mobile',
+    heading: 'Freedom to Roam.',
+    copy: 'High-speed MTN LTE & 5G data that travels with you. No fixed location, no contracts. Just pure connectivity for your smartphone, tablet, or router.',
+    internalLink: '/connectivity',
+    formCount: 0,
+  },
+  {
+    path: '/connectivity/lte-5g/mtn-fixed',
+    heading: 'Fixed Wireless for Home & Business.',
+    copy: 'Reliable, high-speed internet without the wait. Plug-and-play 5G & LTE routers locked to your location for optimized performance and stability.',
+    internalLink: '/connectivity',
+    formCount: 0,
+  },
+  {
+    path: '/connectivity/lte-5g/mtn-mobile',
+    heading: 'Freedom to Roam.',
+    copy: 'High-speed MTN LTE & 5G data that travels with you. No fixed location, no contracts. Just pure connectivity for your smartphone, tablet, or router.',
+    internalLink: '/connectivity',
+    formCount: 0,
+  },
+  {
+    path: '/connectivity/data-sim/mtn',
+    heading: 'Data That Moves With You.',
+    copy: "Connect your tablets, routers, and IoT devices to South Africa's best network. High-speed LTE & 5G data wherever you go.",
+    internalLink: '/connectivity/data-sim',
+    formCount: 0,
+  },
+  {
+    path: '/connectivity/lte-5g/telkom-data-sim',
+    heading: 'Your Data. Your Device.',
+    copy: 'Get affordable Telkom LTE & 5G data without the hardware costs. Pop the SIM into any router, tablet, or phone and get connected instantly.',
+    internalLink: '/connectivity',
+    formCount: 0,
+  },
+  {
+    path: '/connectivity/lte-5g/telkom-one',
+    heading: 'One Plan. Infinite Possibilities.',
+    copy: 'The ultimate all-in-one mobile solution. Get Data, All-Network Minutes, SMS, and Unlimited WhatsApp in a single package. Plus, choose your own Golden Number.',
+    internalLink: '/connectivity',
+    formCount: 0,
+  },
+  {
+    path: '/connectivity/lte-5g/vodacom',
+    heading: 'Further Together.',
+    copy: "Connect your home and business with South Africa's most reliable network. Experience the speed of Vodacom 5G and the stability of business-grade LTE.",
+    internalLink: '/connectivity',
+    formCount: 0,
+  },
+  {
     path: '/connectivity/tarana-wireless',
     heading: 'Tarana Wireless: Next-level connectivity, no wires attached.',
     copy: 'Urban, rural, or metro. Explore fast, unlimited wireless internet',
@@ -323,7 +393,7 @@ for (const page of pages) {
 }
 
 test('unselected routes keep their client-rendered response', async () => {
-  for (const pathname of ['/services', '/partners/wholesale/billing-platform']) {
+  for (const pathname of ['/services', '/connectivity', '/partners/wholesale/billing-platform']) {
     const html = await fetchPage(pathname);
     assert.equal(extractRootMarkup(html).trim(), '', `${pathname} should remain client-rendered`);
     assert.match(html, /<script type="module" src="\/index\.tsx"><\/script>/);
