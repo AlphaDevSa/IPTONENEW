@@ -330,6 +330,138 @@ test('MTN data SIM order form works after hydration', { timeout: 45_000 }, async
   }
 });
 
+const packageRequestPages = [
+  {
+    path: '/connectivity/lte-5g/fixed',
+    package: 'Fixed LTE router package',
+  },
+  {
+    path: '/connectivity/lte-5g/mobile',
+    package: 'Mobile LTE 20GB package',
+  },
+  {
+    path: '/connectivity/lte-5g/telkom-data-sim',
+    package: 'Telkom Data SIM 20GB',
+  },
+  {
+    path: '/connectivity/lte-5g/telkom-one',
+    package: 'Telkom One Pro (R459.00/month)',
+  },
+] as const;
+
+for (const product of packageRequestPages) {
+  test(`${product.path} package request validates and accepts customer details`, { timeout: 45_000 }, async () => {
+    const page = await openPage(product.path);
+    try {
+      const form = page.locator('[data-package-request]');
+      await form.waitFor({ state: 'visible' });
+      assert.equal(
+        await form.evaluate((element) => (element as HTMLFormElement).checkValidity()),
+        false,
+        'required package-request fields should prevent an incomplete request',
+      );
+
+      await form.locator('[name="name"]').fill('LTE Product Browser Check');
+      await form.locator('[name="_replyto"]').fill('lte-product@example.invalid');
+      await form.locator('[name="phone"]').fill('0105550100');
+      const packageField = form.locator('[name="package"]');
+      if (await packageField.evaluate((element) => element.tagName === 'SELECT')) {
+        await packageField.selectOption({ label: product.package });
+      } else {
+        await packageField.fill(product.package);
+      }
+      await form.locator('[name="location"]').fill('Johannesburg');
+      await form.locator('[name="message"]').fill('Please confirm coverage and availability.');
+
+      assert.equal(await packageField.inputValue(), product.package);
+      assert.equal(
+        await form.evaluate((element) => (element as HTMLFormElement).checkValidity()),
+        true,
+        'the completed package request should pass browser validation',
+      );
+      assert.equal(await form.locator('[name="name"]').inputValue(), 'LTE Product Browser Check');
+      assert.equal(await form.locator('[name="_replyto"]').inputValue(), 'lte-product@example.invalid');
+      assert.equal(await form.locator('[name="phone"]').inputValue(), '0105550100');
+      assert.equal(await form.locator('[name="location"]').inputValue(), 'Johannesburg');
+      assert.equal(
+        await form.locator('[name="message"]').inputValue(),
+        'Please confirm coverage and availability.',
+      );
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+test('Telkom One plan order validates, accepts details, and submits the selected plan', { timeout: 45_000 }, async () => {
+  const page = await openPage('/connectivity/lte-5g/telkom-one');
+  const submissions: { method: string; body: string }[] = [];
+
+  try {
+    await page.locator('#pricing').getByRole('button', { name: 'Order Now', exact: true }).nth(1).click();
+    const dialog = page.getByRole('dialog', { name: 'Order Telkom One: Telkom One Pro' });
+    await dialog.waitFor({ state: 'visible' });
+
+    const form = dialog.locator('form');
+    await form.getByRole('button', { name: 'Submit Order', exact: true }).click();
+    await dialog.getByText('Name is required.', { exact: true }).waitFor({ state: 'visible' });
+    await dialog.getByText('Email is required.', { exact: true }).waitFor({ state: 'visible' });
+    await dialog.getByText('You must accept the terms and conditions.', { exact: true }).waitFor({ state: 'visible' });
+    assert.equal(await dialog.locator('#name').getAttribute('aria-invalid'), 'true');
+    assert.equal(await dialog.locator('#province').getAttribute('aria-invalid'), 'true');
+
+    await dialog.locator('#name').fill('Telkom One Browser Check');
+    await dialog.locator('#phone').fill('0105550100');
+    await dialog.locator('#email').fill('not-an-email');
+    await dialog.locator('#streetAddress').fill('123 Browser Test Road');
+    await dialog.locator('#suburb').fill('Test Suburb');
+    await dialog.locator('#city').fill('Johannesburg');
+    await dialog.locator('#postalCode').fill('2196');
+    await dialog.locator('#province').selectOption('Gauteng');
+    await form.getByRole('button', { name: 'Submit Order', exact: true }).click();
+    await dialog.getByText('Email address is invalid.', { exact: true }).waitFor({ state: 'visible' });
+
+    await dialog.locator('#email').fill('telkom-one@example.invalid');
+    await dialog.locator('#terms').check();
+
+    await page.route(FORMSPREE_ENDPOINT, async (route) => {
+      const request = route.request();
+      submissions.push({
+        method: request.method(),
+        body: request.postData() || '',
+      });
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{"ok":true}',
+      });
+    });
+
+    await Promise.all([
+      page.waitForRequest((request) => (
+        request.url() === FORMSPREE_ENDPOINT && request.method() === 'POST'
+      )),
+      form.getByRole('button', { name: 'Submit Order', exact: true }).click(),
+    ]);
+
+    assert.equal(submissions.length, 1);
+    assert.equal(submissions[0].method, 'POST');
+    const body = JSON.parse(submissions[0].body) as Record<string, string>;
+    assert.equal(body.name, 'Telkom One Browser Check');
+    assert.equal(body.email, 'telkom-one@example.invalid');
+    assert.equal(body.phone, '0105550100');
+    assert.equal(body.streetAddress, '123 Browser Test Road');
+    assert.equal(body.suburb, 'Test Suburb');
+    assert.equal(body.city, 'Johannesburg');
+    assert.equal(body.postalCode, '2196');
+    assert.equal(body.province, 'Gauteng');
+    assert.equal(body.plan_selection, 'Telkom One Pro (R459.00/month)');
+    await dialog.getByRole('heading', { name: 'Thank You!', exact: true }).waitFor({ state: 'visible' });
+  } finally {
+    await page.close();
+  }
+});
+
 test('service navigation still changes pages after hydration', { timeout: 45_000 }, async () => {
   const page = await openPage('/services/sip-trunks');
   try {
