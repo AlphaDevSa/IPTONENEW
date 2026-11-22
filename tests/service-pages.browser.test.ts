@@ -85,6 +85,30 @@ const wholesalePbxPages = [
   },
 ] as const;
 
+const wholesalePages = [
+  {
+    path: '/partners/wholesale',
+    heading: 'Scale Your Telecoms Empire',
+    linkName: 'Explore',
+    destination: '/partners/wholesale/voice-rates',
+    destinationHeading: 'Wholesale Voice Termination Rates',
+  },
+  {
+    path: '/partners/wholesale/billing-platform',
+    heading: 'The Engine Room of Your VoIP Business',
+    linkName: 'Wholesale',
+    destination: '/partners/wholesale',
+    destinationHeading: 'Scale Your Telecoms Empire',
+  },
+  {
+    path: '/partners/wholesale/voice-rates',
+    heading: 'Wholesale Voice Termination Rates',
+    linkName: 'Wholesale',
+    destination: '/partners/wholesale',
+    destinationHeading: 'Scale Your Telecoms Empire',
+  },
+] as const;
+
 let browser: Browser;
 
 before(async () => {
@@ -446,6 +470,37 @@ for (const product of wholesalePbxPages) {
       const name = form.locator('#name');
       await name.fill('Wholesale PBX Browser Check');
       assert.equal(await name.inputValue(), 'Wholesale PBX Browser Check');
+      assert.deepEqual(hydrationErrors, [], 'the page should hydrate without browser errors');
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+for (const wholesale of wholesalePages) {
+  test(`${wholesale.path} hydrates and its internal navigation works`, { timeout: 45_000 }, async () => {
+    const hydrationErrors: string[] = [];
+    const page = await openPage(wholesale.path, hydrationErrors);
+
+    try {
+      await page.getByRole('heading', { level: 1, name: wholesale.heading, exact: true })
+        .waitFor({ state: 'visible' });
+      await page.getByRole('banner').waitFor({ state: 'visible' });
+
+      if (wholesale.path === '/partners/wholesale') {
+        await page.getByRole('heading', { name: 'Voice Termination', exact: true })
+          .locator('xpath=../..')
+          .getByRole('button', { name: 'Explore' })
+          .click();
+      } else {
+        await page.getByRole('navigation', { name: 'Breadcrumb' })
+          .getByRole('link', { name: wholesale.linkName, exact: true })
+          .click();
+      }
+
+      await page.waitForURL(`${baseUrl}${wholesale.destination}`);
+      await page.getByRole('heading', { level: 1, name: wholesale.destinationHeading, exact: true })
+        .waitFor({ state: 'visible' });
       assert.deepEqual(hydrationErrors, [], 'the page should hydrate without browser errors');
     } finally {
       await page.close();

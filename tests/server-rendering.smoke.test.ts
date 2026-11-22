@@ -240,6 +240,27 @@ const pages = [
     internalLink: '/partners/wholesale',
     formCount: 1,
   },
+  {
+    path: '/partners/wholesale',
+    heading: 'Scale Your Telecoms Empire',
+    copy: 'Wholesale Voice, aggressive A-Z rates, and white-label infrastructure for high-growth ISPs and Carriers.',
+    internalLink: '/partners',
+    formCount: 1,
+  },
+  {
+    path: '/partners/wholesale/billing-platform',
+    heading: 'The Engine Room of Your VoIP Business',
+    copy: 'A carrier-grade VoIP Softswitch and Billing Platform designed for Service Providers.',
+    internalLink: '/partners/wholesale',
+    formCount: 1,
+  },
+  {
+    path: '/partners/wholesale/voice-rates',
+    heading: 'Wholesale Voice Termination Rates',
+    copy: 'Wholesale Voice Rates. Premium CLI routes. Aggressive volume-based pricing.',
+    internalLink: '/partners/wholesale',
+    formCount: 1,
+  },
 ] as const;
 
 const fetchPage = async (pathname: string) => {
@@ -301,7 +322,12 @@ const assertPageMarkup = (markup: string, page: (typeof pages)[number]) => {
   const forms = markup.match(/<form\b/gi) || [];
   assert.equal(forms.length, page.formCount, `${page.path} should render its expected enquiry form markup`);
   if (page.formCount) {
-    assert.match(markup, /<input\b[^>]*\bid="name"/i, `${page.path} form should include a name field`);
+    const nameFieldId = page.path === '/partners/wholesale' ? 'companyName' : 'name';
+    assert.match(
+      markup,
+      new RegExp(`<input[^>]*id="${nameFieldId}"`, 'i'),
+      `${page.path} form should include its name field`,
+    );
   }
 };
 
@@ -393,7 +419,7 @@ for (const page of pages) {
 }
 
 test('unselected routes keep their client-rendered response', async () => {
-  for (const pathname of ['/services', '/connectivity', '/partners/wholesale/billing-platform']) {
+  for (const pathname of ['/services', '/connectivity', '/partners']) {
     const html = await fetchPage(pathname);
     assert.equal(extractRootMarkup(html).trim(), '', `${pathname} should remain client-rendered`);
     assert.match(html, /<script type="module" src="\/index\.tsx"><\/script>/);

@@ -35,6 +35,9 @@ import VodiaMultiTenantPage from '../VodiaMultiTenantPage';
 import VitalPBXMultiTenantPage from '../VitalPBXMultiTenantPage';
 import BicomMultiTenantPage from '../BicomMultiTenantPage';
 import PBXSignupConfirmationPage from '../PBXSignupConfirmationPage';
+import WholesalePage from '../WholesalePage';
+import VoIPBillingPlatformPage from '../VoIPBillingPlatformPage';
+import WholesaleVoiceRatesPage from '../WholesaleVoiceRatesPage';
 
 const crawlablePages: Record<string, React.ComponentType<any>> = {
   '/': HomePage,
@@ -71,6 +74,9 @@ const crawlablePages: Record<string, React.ComponentType<any>> = {
   '/partners/wholesale/vodia-multi-tenant': VodiaMultiTenantPage,
   '/partners/wholesale/vitalpbx-multi-tenant': VitalPBXMultiTenantPage,
   '/partners/wholesale/bicom-multi-tenant': BicomMultiTenantPage,
+  '/partners/wholesale': WholesalePage,
+  '/partners/wholesale/billing-platform': VoIPBillingPlatformPage,
+  '/partners/wholesale/voice-rates': WholesaleVoiceRatesPage,
 };
 
 export const isCrawlablePage = (pathname: string) => Boolean(crawlablePages[pathname]);
