@@ -363,7 +363,14 @@ const BicomPBXPage: React.FC = () => {
 
        <CtaSection />
 
-       <Modal isOpen={isModalOpen} title="Sign Up for Bicom Systems PBX" onClose={() => setIsModalOpen(false)} maxWidth="max-w-5xl">
+       <Modal
+         isOpen={isModalOpen}
+         title="Sign Up for Bicom Systems PBX"
+         onClose={() => setIsModalOpen(false)}
+         maxWidth="max-w-5xl"
+         noScriptAnchorId="bicom-pbx-signup-modal"
+         noScriptPath="/services/hosted-pbx/bicom-pbx"
+       >
              <BicomSignUpForm plan={hostedPlan} />
        </Modal>
     </>

@@ -7,10 +7,23 @@ interface ModalProps {
     children: React.ReactNode;
     maxWidth?: string;
     isOpen?: boolean;
+    noScriptAnchorId?: string;
+    noScriptPath?: string;
 }
 
-const Modal: React.FC<ModalProps> = ({ title, onClose, children, maxWidth = 'max-w-2xl', isOpen = true }) => {
+const Modal: React.FC<ModalProps> = ({
+    title,
+    onClose,
+    children,
+    maxWidth = 'max-w-2xl',
+    isOpen = true,
+    noScriptAnchorId,
+    noScriptPath,
+}) => {
     const modalRef = useRef<HTMLDivElement>(null);
+    const noScriptFormHref = noScriptAnchorId
+        ? `${noScriptPath || ''}#${noScriptAnchorId}`
+        : undefined;
     
     // Close modal on escape key press
     useEffect(() => {
@@ -32,10 +45,20 @@ const Modal: React.FC<ModalProps> = ({ title, onClose, children, maxWidth = 'max
     };
 
     return (
-        <div 
+        <>
+        {noScriptAnchorId && (
+            <noscript>
+                <style>{`#${noScriptAnchorId}:target { display: flex !important; }`}</style>
+                <p className="mx-auto my-6 max-w-3xl rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950">
+                    JavaScript is disabled. <a className="font-semibold underline" href={noScriptFormHref}>Open the sign-up form</a>.
+                </p>
+            </noscript>
+        )}
+        <div
+            id={noScriptAnchorId}
             className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4 animate-fade-in"
             onClick={handleBackdropClick}
-            aria-hidden={!isOpen}
+            aria-hidden={noScriptAnchorId ? undefined : !isOpen}
             style={{ display: isOpen ? undefined : 'none' }}
         >
             <div 
@@ -45,9 +68,16 @@ const Modal: React.FC<ModalProps> = ({ title, onClose, children, maxWidth = 'max
             >
                 <div className="sticky top-0 bg-white border-b border-gray-200 p-6 flex justify-between items-center z-10">
                     <h2 className="text-xl font-bold text-gray-900">{title}</h2>
-                    <button onClick={onClose} className="p-2 rounded-full hover:bg-gray-100 text-gray-500 hover:text-gray-800 transition-colors" aria-label="Close modal">
-                        <X className="w-6 h-6" />
-                    </button>
+                    <div className="flex items-center gap-2">
+                        {noScriptAnchorId && (
+                            <noscript>
+                                <a href={noScriptPath || '/'} className="text-sm font-medium text-brand-blue underline">Return to page</a>
+                            </noscript>
+                        )}
+                        <button onClick={onClose} className="p-2 rounded-full hover:bg-gray-100 text-gray-500 hover:text-gray-800 transition-colors" aria-label="Close modal">
+                            <X className="w-6 h-6" />
+                        </button>
+                    </div>
                 </div>
                 <div className="p-6 sm:p-8">
                     {children}
@@ -64,6 +94,7 @@ const Modal: React.FC<ModalProps> = ({ title, onClose, children, maxWidth = 'max
                 .animate-slide-in-up { animation: slide-in-up 0.4s ease-out forwards; }
             `}</style>
         </div>
+        </>
     );
 };
 

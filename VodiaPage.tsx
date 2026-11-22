@@ -365,7 +365,14 @@ const VodiaPage: React.FC = () => {
 
        <CtaSection />
       
-      <Modal isOpen={isModalOpen} title="Sign Up for Vodia PBX" onClose={() => setIsModalOpen(false)} maxWidth="max-w-5xl">
+      <Modal
+        isOpen={isModalOpen}
+        title="Sign Up for Vodia PBX"
+        onClose={() => setIsModalOpen(false)}
+        maxWidth="max-w-5xl"
+        noScriptAnchorId="vodia-signup-modal"
+        noScriptPath="/services/hosted-pbx/vodia"
+      >
              <VodiaSignUpForm plan={hostedPlan} />
       </Modal>
     </>

@@ -557,6 +557,8 @@ const YeastarPBXPage: React.FC = () => {
                 title={`Sign Up for Yeastar: ${(selectedPlan || pricingPlans[0]).name} Plan`}
                 onClose={() => setIsModalOpen(false)}
                 maxWidth="max-w-5xl"
+                noScriptAnchorId="yeastar-signup-modal"
+                noScriptPath="/services/hosted-pbx/yeastar"
             >
                <YeastarSignUpForm plan={selectedPlan || pricingPlans[0]} />
             </Modal>

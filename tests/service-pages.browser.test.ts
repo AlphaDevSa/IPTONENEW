@@ -22,31 +22,37 @@ const hostedPbxPages = [
     path: '/services/hosted-pbx/vitalpbx',
     heading: 'Unified Communications, Simplified.',
     orderButton: 'Sign Up Now',
+    modalId: 'vitalpbx-signup-modal',
   },
   {
     path: '/services/hosted-pbx/vodia',
     heading: 'Cloud Voice, Built for Business.',
     orderButton: 'Sign Up Now',
+    modalId: 'vodia-signup-modal',
   },
   {
     path: '/services/hosted-pbx/ucx',
     heading: 'UCX Hosted PBX.',
     orderButton: /Select Per User/,
+    modalId: 'ucx-signup-modal',
   },
   {
     path: '/services/hosted-pbx/yeastar',
     heading: 'Yeastar Hosted PBX.',
     orderButton: /Select Yeastar Enterprise/,
+    modalId: 'yeastar-signup-modal',
   },
   {
     path: '/services/hosted-pbx/bicom-pbx',
     heading: 'Enterprise-Grade Unified Communications',
     orderButton: 'Sign Up Now',
+    modalId: 'bicom-pbx-signup-modal',
   },
   {
     path: '/services/hosted-pbx/ipt-hosted-extensions',
     heading: 'Business Voice, Perfectly Scaled',
     orderButton: 'Select Plan',
+    modalId: 'ipt-hosted-extensions-signup-modal',
   },
 ] as const;
 
@@ -83,9 +89,17 @@ after(async () => {
   await browser?.close();
 });
 
-const openPage = async (pathname: string, pageErrors: string[] = []) => {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+const openPage = async (pathname: string, pageErrors: string[] = [], javaScriptEnabled = true) => {
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 900 },
+    javaScriptEnabled,
+  });
   page.on('pageerror', (error) => pageErrors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error' && /hydration|server html|did not match|recoverable/i.test(message.text())) {
+      pageErrors.push(message.text());
+    }
+  });
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin === appOrigin || url.protocol === 'data:' || url.protocol === 'blob:') {
@@ -140,6 +154,11 @@ for (const product of hostedPbxPages) {
       await page.getByRole('heading', { level: 1, name: product.heading, exact: true })
         .waitFor({ state: 'visible' });
       await page.getByRole('banner').waitFor({ state: 'visible' });
+      assert.equal(
+        await page.getByRole('link', { name: 'Open the sign-up form' }).count(),
+        0,
+        'the no-script link should not change the JavaScript-enabled page',
+      );
 
       const forms = page.locator('form');
       await forms.first().waitFor({ state: 'attached' });
@@ -152,6 +171,32 @@ for (const product of hostedPbxPages) {
       await name.fill('Hosted PBX Browser Check');
       assert.equal(await name.inputValue(), 'Hosted PBX Browser Check');
       assert.deepEqual(hydrationErrors, [], 'the page should hydrate without browser errors');
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+for (const product of hostedPbxPages) {
+  test(`${product.path} exposes its signup form without JavaScript`, { timeout: 45_000 }, async () => {
+    const page = await openPage(product.path, [], false);
+
+    try {
+      await page.getByRole('heading', { level: 1, name: product.heading, exact: true })
+        .waitFor({ state: 'visible' });
+      const fallbackLink = page.getByRole('link', { name: 'Open the sign-up form' });
+      await fallbackLink.waitFor({ state: 'visible' });
+      await fallbackLink.click();
+
+      const modal = page.locator(`#${product.modalId}`);
+      await modal.waitFor({ state: 'visible' });
+      const name = modal.locator('form').first().locator('#name');
+      await name.waitFor({ state: 'visible' });
+      await name.fill('No JavaScript Browser Check');
+      assert.equal(await name.inputValue(), 'No JavaScript Browser Check');
+
+      await page.getByRole('link', { name: 'Return to page' }).click();
+      await modal.waitFor({ state: 'hidden' });
     } finally {
       await page.close();
     }

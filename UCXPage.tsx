@@ -379,6 +379,8 @@ const UCXPage: React.FC = () => {
                 title={`Sign Up for UCX: ${(selectedPlan || pricingPlans[0]).name} Plan`}
                 onClose={() => setIsModalOpen(false)}
                 maxWidth="max-w-5xl"
+                noScriptAnchorId="ucx-signup-modal"
+                noScriptPath="/services/hosted-pbx/ucx"
             >
                <UCXSignUpForm plan={selectedPlan || pricingPlans[0]} />
             </Modal>

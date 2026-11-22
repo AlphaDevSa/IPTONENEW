@@ -484,7 +484,14 @@ const VitalPBXPage: React.FC = () => {
       
        <CtaSection />
       
-      <Modal isOpen={isVitalOrderOpen} title="Sign Up for VitalPBX" onClose={() => setIsVitalOrderOpen(false)} maxWidth="max-w-5xl">
+      <Modal
+        isOpen={isVitalOrderOpen}
+        title="Sign Up for VitalPBX"
+        onClose={() => setIsVitalOrderOpen(false)}
+        maxWidth="max-w-5xl"
+        noScriptAnchorId="vitalpbx-signup-modal"
+        noScriptPath="/services/hosted-pbx/vitalpbx"
+      >
             <VitalPBXSignUpForm plan={{ name: 'VitalPBX Extension', price: 79 }} />
       </Modal>
     </>

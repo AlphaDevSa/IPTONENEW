@@ -390,6 +390,8 @@ const IPTHostedExtensionsPage: React.FC = () => {
                     title={`Order ${(selectedPackage || packages[0]).name}`}
                     onClose={() => setIsModalOpen(false)} 
                     maxWidth="max-w-4xl"
+                    noScriptAnchorId="ipt-hosted-extensions-signup-modal"
+                    noScriptPath="/services/hosted-pbx/ipt-hosted-extensions"
                 >
                     <IPTHostedExtensionsSignUpForm plan={{
                         name: (selectedPackage || packages[0]).name,
