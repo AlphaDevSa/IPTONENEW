@@ -254,6 +254,59 @@ for (const product of hostedPbxPages) {
 }
 
 for (const product of hostedPbxPages) {
+  test(`${product.path} signup dialog supports keyboard navigation`, { timeout: 45_000 }, async () => {
+    const page = await openPage(product.path);
+    try {
+      const trigger = page.getByRole('button', { name: product.orderButton }).first();
+      await trigger.focus();
+      await page.keyboard.press('Enter');
+
+      const modal = page.locator(`#${product.modalId} [role="dialog"]`);
+      await modal.waitFor({ state: 'visible' });
+      assert.equal(await modal.getAttribute('aria-modal'), 'true');
+      const labelledTitle = await modal.evaluate((element) => {
+        const titleId = element.getAttribute('aria-labelledby');
+        return titleId ? element.ownerDocument.getElementById(titleId)?.textContent?.trim() : null;
+      });
+      assert.ok(labelledTitle, 'the dialog should announce a title');
+      assert.equal(
+        await modal.evaluate((element) => element.contains(document.activeElement)),
+        true,
+        'opening the dialog should move focus inside it',
+      );
+
+      const focusable = modal.locator(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      const first = focusable.first();
+      const last = focusable.last();
+      await page.keyboard.press('Shift+Tab');
+      assert.equal(
+        await last.evaluate((element) => element === document.activeElement),
+        true,
+        'Shift+Tab from the first control should wrap to the last control',
+      );
+      await page.keyboard.press('Tab');
+      assert.equal(
+        await first.evaluate((element) => element === document.activeElement),
+        true,
+        'Tab from the last control should wrap to the first control',
+      );
+
+      await page.keyboard.press('Escape');
+      await modal.waitFor({ state: 'hidden' });
+      assert.equal(
+        await trigger.evaluate((element) => element === document.activeElement),
+        true,
+        'closing the dialog should return focus to its trigger',
+      );
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+for (const product of hostedPbxPages) {
   test(`${product.path} exposes its signup form without JavaScript`, { timeout: 45_000 }, async () => {
     const page = await openPage(product.path, [], false);
     let submissionBody = '';
