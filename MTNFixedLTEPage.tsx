@@ -8,6 +8,7 @@ import Modal from './Modal';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
+import PackageRequestForm from './PackageRequestForm';
 
 const southAfricanProvinces = [
     "Eastern Cape", "Free State", "Gauteng", "KwaZulu-Natal", 
@@ -378,6 +379,7 @@ const MTNFixedLTEPage: React.FC = () => {
         </div>
       </section>
       
+       <PackageRequestForm serviceName="MTN Fixed LTE/5G" packageHint="e.g. Router package or SIM only" />
        <CtaSection />
     </>
   );

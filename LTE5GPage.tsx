@@ -6,6 +6,7 @@ import { useNavigation } from './NavigationContext';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from './components/Card';
 import { Button } from './components/Button';
 import CtaSection from './components/CtaSection';
+import PackageRequestForm from './PackageRequestForm';
 
 const LTE5GPage: React.FC = () => {
   const navigate = useNavigation();
@@ -365,6 +366,10 @@ const LTE5GPage: React.FC = () => {
         </div>
       </section>
 
+       <PackageRequestForm
+         serviceName="LTE and 5G"
+         packageOptions={['Fixed LTE/5G', 'Mobile LTE/5G data', 'Data SIM', 'Telkom One']}
+       />
        <CtaSection />
     </>
   );

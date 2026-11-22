@@ -8,6 +8,7 @@ import Modal from './Modal';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
+import PackageRequestForm from './PackageRequestForm';
 
 interface Plan {
     name: string;
@@ -423,6 +424,10 @@ const TelkomOnePage: React.FC = () => {
                 </div>
             </section>
 
+            <PackageRequestForm
+              serviceName="Telkom One"
+              packageOptions={pricingPlans.map((plan) => `${plan.name} (R${plan.price}/month)`)}
+            />
             <CtaSection />
 
             {isModalOpen && selectedPlan && (

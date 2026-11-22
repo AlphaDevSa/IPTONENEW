@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import Hero from './components/Hero';
 import { CheckCircle, Check, SimCard, Wifi, Signal } from './components/icons';
 import CtaSection from './components/CtaSection';
+import PackageRequestForm from './PackageRequestForm';
 import { Button } from './components/Button';
 import Modal from './Modal';
 import { Input } from './components/Input';
@@ -334,6 +335,7 @@ const TelkomDataSimPage: React.FC = () => {
                 </div>
             </section>
             
+            <PackageRequestForm serviceName="Telkom Data SIM" packageHint="Tell us the data size you need" />
             <CtaSection />
         </>
     );

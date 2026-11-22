@@ -8,6 +8,7 @@ import Modal from './Modal';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
+import PackageRequestForm from './PackageRequestForm';
 
 interface Plan {
     name: string;
@@ -541,6 +542,10 @@ const MTNDataSimPage: React.FC = () => {
         </div>
       </section>
 
+       <PackageRequestForm
+         serviceName="MTN Data SIM"
+         packageOptions={dataPlans.map((plan) => `${plan.name} (R${plan.price}/month)`)}
+       />
        <CtaSection />
        
        {isModalOpen && selectedPlan && (

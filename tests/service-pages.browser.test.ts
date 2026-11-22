@@ -70,6 +70,44 @@ const lteAndDataSimPages = [
   { path: '/connectivity/lte-5g/vodacom', heading: 'Further Together.' },
 ] as const;
 
+const noJavaScriptPackageRequests = [
+  {
+    path: '/connectivity/lte-5g',
+    service: 'LTE and 5G',
+    package: 'Fixed LTE/5G',
+  },
+  {
+    path: '/connectivity/data-sim',
+    service: 'MTN Data SIM',
+    package: 'MTN LTE/5G Data SIM',
+  },
+  {
+    path: '/connectivity/lte-5g/mtn-fixed',
+    service: 'MTN Fixed LTE/5G',
+    package: 'Router package with delivery',
+  },
+  {
+    path: '/connectivity/lte-5g/mtn-mobile',
+    service: 'MTN Mobile LTE/5G',
+    package: '20GB monthly data',
+  },
+  {
+    path: '/connectivity/data-sim/mtn',
+    service: 'MTN Data SIM',
+    package: 'MTN 10GB (R149/month)',
+  },
+  {
+    path: '/connectivity/lte-5g/telkom-data-sim',
+    service: 'Telkom Data SIM',
+    package: 'Telkom 20GB',
+  },
+  {
+    path: '/connectivity/lte-5g/telkom-one',
+    service: 'Telkom One',
+    package: 'Telkom One Pro (R459.00/month)',
+  },
+] as const;
+
 const wholesalePbxPages = [
   {
     path: '/partners/wholesale/vodia-multi-tenant',
@@ -188,6 +226,61 @@ for (const service of lteAndDataSimPages) {
   });
 }
 
+for (const request of noJavaScriptPackageRequests) {
+  test(`${request.path} accepts a package request without JavaScript`, { timeout: 45_000 }, async () => {
+    const page = await openPage(request.path, [], false);
+    const submissions: { method: string; body: string }[] = [];
+
+    try {
+      const form = page.locator('[data-package-request]');
+      await form.waitFor({ state: 'visible' });
+      assert.equal(await form.getAttribute('method'), 'POST');
+      assert.equal(await new URL(await form.getAttribute('action') || '', baseUrl).href, FORMSPREE_ENDPOINT);
+
+      await page.route(FORMSPREE_ENDPOINT, async (route) => {
+        const request = route.request();
+        submissions.push({
+          method: request.method(),
+          body: request.postData() || '',
+        });
+        await route.fulfill({
+          status: 200,
+          contentType: 'text/html',
+          body: '<p>Request received</p>',
+        });
+      });
+
+      await form.locator('[name="name"]').fill('No JavaScript Browser Check');
+      await form.locator('[name="_replyto"]').fill('no-js@example.invalid');
+      await form.locator('[name="phone"]').fill('0105550100');
+      const packageField = form.locator('[name="package"]');
+      if (await packageField.evaluate((element) => element.tagName === 'SELECT')) {
+        await packageField.selectOption({ label: request.package });
+      } else {
+        await packageField.fill(request.package);
+      }
+
+      await Promise.all([
+        page.waitForRequest((sentRequest) => (
+          sentRequest.url() === FORMSPREE_ENDPOINT && sentRequest.method() === 'POST'
+        )),
+        form.getByRole('button', { name: 'Send package request', exact: true }).click(),
+      ]);
+
+      assert.equal(submissions.length, 1);
+      assert.equal(submissions[0].method, 'POST');
+      const body = new URLSearchParams(submissions[0].body);
+      assert.equal(body.get('service'), request.service);
+      assert.equal(body.get('name'), 'No JavaScript Browser Check');
+      assert.equal(body.get('_replyto'), 'no-js@example.invalid');
+      assert.equal(body.get('phone'), '0105550100');
+      assert.equal(body.get('package'), request.package);
+    } finally {
+      await page.close();
+    }
+  });
+}
+
 test('LTE navigation reaches the MTN data SIM order form after hydration', { timeout: 45_000 }, async () => {
   const page = await openPage('/connectivity/lte-5g');
   try {
@@ -213,7 +306,7 @@ test('data SIM enquiry form works after hydration', { timeout: 45_000 }, async (
   try {
     await page.getByRole('heading', { level: 1, name: 'Pure Data, Pure Speed.', exact: true })
       .waitFor({ state: 'visible' });
-    const name = page.locator('form').first().locator('#name');
+    const name = page.locator('[data-package-request]').locator('[name="name"]');
     await name.fill('Data SIM Browser Check');
     assert.equal(await name.inputValue(), 'Data SIM Browser Check');
   } finally {

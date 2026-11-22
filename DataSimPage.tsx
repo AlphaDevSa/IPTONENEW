@@ -5,7 +5,7 @@ import { CheckCircle, ChevronRight, Wifi, Building, Smartphone, Globe, Zap, Shie
 import { navStructure } from './servicesData';
 import { useNavigation } from './NavigationContext';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from './components/Card';
-import ServiceInquiryForm from './ServiceInquiryForm';
+import PackageRequestForm from './PackageRequestForm';
 import { Button } from './components/Button';
 import CtaSection from './components/CtaSection';
 
@@ -142,7 +142,14 @@ const DataSimPage: React.FC = () => {
             </p>
           </div>
           <div className="bg-white p-8 rounded-2xl shadow-lg border border-gray-200">
-            <ServiceInquiryForm serviceName="MTN Data Sim Inquiry" />
+            <h3 className="text-xl font-bold text-gray-900 mb-3">Looking for an MTN Data SIM?</h3>
+            <p className="text-gray-600 mb-5">Send a package request and our team will help you choose a suitable bundle.</p>
+            <a
+              href="#package-request"
+              className="inline-flex min-h-11 items-center justify-center rounded-md bg-brand-blue px-5 py-3 font-semibold text-white hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2"
+            >
+              Request a package
+            </a>
           </div>
         </div>
       </section>
@@ -197,6 +204,10 @@ const DataSimPage: React.FC = () => {
         </section>
       )}
 
+       <PackageRequestForm
+         serviceName="MTN Data SIM"
+         packageOptions={['MTN LTE/5G Data SIM', 'Home or office router SIM', 'Business data SIM']}
+       />
        <CtaSection />
     </>
   );

@@ -98,7 +98,7 @@ const pages = [
     heading: 'Wireless Speed, Unleashed.',
     copy: 'Cut the cables without cutting the speed. Instant, plug-and-play 5G and LTE connectivity for your home, business, or mobile workforce.',
     internalLink: '/connectivity',
-    formCount: 0,
+    formCount: 1,
   },
   {
     path: '/connectivity/data-sim',
@@ -112,49 +112,49 @@ const pages = [
     heading: 'Fixed Wireless for Home & Business.',
     copy: 'Reliable, high-speed internet without the wait. Plug-and-play 5G & LTE routers locked to your location for optimized performance and stability.',
     internalLink: '/connectivity',
-    formCount: 0,
+    formCount: 1,
   },
   {
     path: '/connectivity/lte-5g/mobile',
     heading: 'Freedom to Roam.',
     copy: 'High-speed MTN LTE & 5G data that travels with you. No fixed location, no contracts. Just pure connectivity for your smartphone, tablet, or router.',
     internalLink: '/connectivity',
-    formCount: 0,
+    formCount: 1,
   },
   {
     path: '/connectivity/lte-5g/mtn-fixed',
     heading: 'Fixed Wireless for Home & Business.',
     copy: 'Reliable, high-speed internet without the wait. Plug-and-play 5G & LTE routers locked to your location for optimized performance and stability.',
     internalLink: '/connectivity',
-    formCount: 0,
+    formCount: 1,
   },
   {
     path: '/connectivity/lte-5g/mtn-mobile',
     heading: 'Freedom to Roam.',
     copy: 'High-speed MTN LTE & 5G data that travels with you. No fixed location, no contracts. Just pure connectivity for your smartphone, tablet, or router.',
     internalLink: '/connectivity',
-    formCount: 0,
+    formCount: 1,
   },
   {
     path: '/connectivity/data-sim/mtn',
     heading: 'Data That Moves With You.',
     copy: "Connect your tablets, routers, and IoT devices to South Africa's best network. High-speed LTE & 5G data wherever you go.",
     internalLink: '/connectivity/data-sim',
-    formCount: 0,
+    formCount: 1,
   },
   {
     path: '/connectivity/lte-5g/telkom-data-sim',
     heading: 'Your Data. Your Device.',
     copy: 'Get affordable Telkom LTE & 5G data without the hardware costs. Pop the SIM into any router, tablet, or phone and get connected instantly.',
     internalLink: '/connectivity',
-    formCount: 0,
+    formCount: 1,
   },
   {
     path: '/connectivity/lte-5g/telkom-one',
     heading: 'One Plan. Infinite Possibilities.',
     copy: 'The ultimate all-in-one mobile solution. Get Data, All-Network Minutes, SMS, and Unlimited WhatsApp in a single package. Plus, choose your own Golden Number.',
     internalLink: '/connectivity',
-    formCount: 0,
+    formCount: 1,
   },
   {
     path: '/connectivity/lte-5g/vodacom',
@@ -310,6 +310,18 @@ const plainText = (markup: string) => markup
   .replace(/\s+/g, ' ')
   .trim();
 
+const noJavaScriptPackagePaths = new Set([
+  '/connectivity/lte-5g',
+  '/connectivity/data-sim',
+  '/connectivity/lte-5g/fixed',
+  '/connectivity/lte-5g/mobile',
+  '/connectivity/lte-5g/mtn-fixed',
+  '/connectivity/lte-5g/mtn-mobile',
+  '/connectivity/data-sim/mtn',
+  '/connectivity/lte-5g/telkom-data-sim',
+  '/connectivity/lte-5g/telkom-one',
+]);
+
 const assertPageMarkup = (markup: string, page: (typeof pages)[number]) => {
   const text = plainText(markup);
   assert.ok(text.includes(page.heading), `${page.path} should render its expected heading`);
@@ -322,12 +334,19 @@ const assertPageMarkup = (markup: string, page: (typeof pages)[number]) => {
   const forms = markup.match(/<form\b/gi) || [];
   assert.equal(forms.length, page.formCount, `${page.path} should render its expected enquiry form markup`);
   if (page.formCount) {
-    const nameFieldId = page.path === '/partners/wholesale' ? 'companyName' : 'name';
-    assert.match(
-      markup,
-      new RegExp(`<input[^>]*id="${nameFieldId}"`, 'i'),
-      `${page.path} form should include its name field`,
-    );
+    if (noJavaScriptPackagePaths.has(page.path)) {
+      assert.match(markup, /data-package-request/, `${page.path} should render its direct-post package form`);
+      assert.match(markup, /<input(?=[^>]*name="name")(?=[^>]*required)[^>]*>/i, `${page.path} package form should require a name`);
+      assert.match(markup, /<input(?=[^>]*name="_replyto")(?=[^>]*type="email")(?=[^>]*required)[^>]*>/i, `${page.path} package form should require an email`);
+      assert.match(markup, /name="package"/i, `${page.path} package form should collect the requested package`);
+    } else {
+      const nameFieldId = page.path === '/partners/wholesale' ? 'companyName' : 'name';
+      assert.match(
+        markup,
+        new RegExp(`<input[^>]*id="${nameFieldId}"`, 'i'),
+        `${page.path} form should include its name field`,
+      );
+    }
   }
 };
 

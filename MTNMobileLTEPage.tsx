@@ -8,6 +8,7 @@ import Modal from './Modal';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
+import PackageRequestForm from './PackageRequestForm';
 
 const commonFeatures = [
     "Premium MTN Network Access",
@@ -354,6 +355,7 @@ const MTNMobileLTEPage: React.FC = () => {
             </div>
         </div>
       </section>
+      <PackageRequestForm serviceName="MTN Mobile LTE/5G" packageHint="Tell us the data size you need" />
       <CtaSection />
     </>
   );
