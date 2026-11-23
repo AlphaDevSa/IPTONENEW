@@ -170,10 +170,15 @@ const openPage = async (
   pageErrors: string[] = [],
   javaScriptEnabled = true,
   viewportWidth = 1280,
+  viewportHeight = 900,
+  mobile = false,
 ) => {
   const page = await browser.newPage({
-    viewport: { width: viewportWidth, height: 900 },
+    viewport: { width: viewportWidth, height: viewportHeight },
     javaScriptEnabled,
+    isMobile: mobile,
+    hasTouch: mobile,
+    deviceScaleFactor: mobile ? 3 : 1,
   });
   page.on('pageerror', (error) => pageErrors.push(error.message));
   page.on('console', (message) => {
@@ -877,6 +882,65 @@ for (const product of hostedPbxPages) {
         await trigger.evaluate((element) => element === document.activeElement),
         true,
         'closing the dialog should return focus to its trigger',
+      );
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+for (const product of hostedPbxPages) {
+  test(`${product.path} signup dialog stays usable on a phone viewport`, { timeout: 60_000 }, async () => {
+    const page = await openPage(product.path, [], true, 390, 844, true);
+    try {
+      assert.equal(await page.evaluate(() => window.innerWidth), 390);
+      assert.ok(await page.evaluate(() => navigator.maxTouchPoints > 0), 'the page should use touch-capable mobile emulation');
+
+      const trigger = page.getByRole('button', { name: product.orderButton }).first();
+      await trigger.focus();
+      await trigger.click();
+
+      const modal = page.locator(`#${product.modalId} [role="dialog"]`);
+      await modal.waitFor({ state: 'visible' });
+      assert.equal(await modal.getAttribute('aria-modal'), 'true');
+      const closeButton = modal.getByRole('button', { name: 'Close modal', exact: true });
+      await closeButton.waitFor({ state: 'visible' });
+
+      const controls = modal.locator('input:not([type="hidden"]), select, textarea, button:not([disabled])');
+      const controlCount = await controls.count();
+      assert.ok(controlCount > 2, 'the order dialog should expose its form controls and submit action');
+
+      for (let index = 0; index < controlCount; index += 1) {
+        const control = controls.nth(index);
+        await control.scrollIntoViewIfNeeded();
+        await control.focus();
+        const box = await control.boundingBox();
+        assert.ok(box, `control ${index + 1} should remain visible and reachable while scrolling`);
+        assert.ok(box.y >= 0 && box.y + box.height <= 844, `control ${index + 1} should fit within the phone viewport`);
+      }
+
+      const firstTextInput = modal.locator('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"])').first();
+      await firstTextInput.focus();
+      await firstTextInput.fill('Phone viewport check');
+      await page.setViewportSize({ width: 390, height: 560 });
+      await firstTextInput.scrollIntoViewIfNeeded();
+      const focusedInputBox = await firstTextInput.boundingBox();
+      assert.ok(focusedInputBox, 'a focused field should stay reachable after the viewport is shortened');
+      assert.ok(
+        focusedInputBox.y >= 0 && focusedInputBox.y + focusedInputBox.height <= 560,
+        'the focused field should remain visible in the reduced-height viewport',
+      );
+
+      await modal.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+      await closeButton.waitFor({ state: 'visible' });
+      const closeBox = await closeButton.boundingBox();
+      assert.ok(closeBox && closeBox.y >= 0 && closeBox.y + closeBox.height <= 560, 'the sticky close control should remain reachable after scrolling');
+      await closeButton.click();
+      await modal.waitFor({ state: 'hidden' });
+      assert.equal(
+        await trigger.evaluate((element) => element === document.activeElement),
+        true,
+        'closing on a phone viewport should return focus to the sign-up trigger',
       );
     } finally {
       await page.close();
