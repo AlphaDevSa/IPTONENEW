@@ -124,21 +124,4 @@ export const serviceFaqData: Record<string, {
             },
         ],
     },
-    '/connectivity/dedicated-5g': {
-        title: 'Dedicated 5G',
-        questions: [
-            {
-                q: 'What Dedicated 5G packages are listed?',
-                a: 'Dedicated 5G Smart is listed at 20 Mbps download and 10 Mbps upload. Dedicated 5G Professional is listed at 50 Mbps download and 10 Mbps upload.',
-            },
-            {
-                q: 'Are Dedicated 5G speeds symmetrical?',
-                a: 'No. The listed packages are asymmetrical: Smart is 20/10 Mbps and Professional is 50/10 Mbps (download/upload).',
-            },
-            {
-                q: 'Is Dedicated 5G available at my address?',
-                a: 'Availability and performance depend on coverage at your specific location. Use the coverage map and submit the full address for an assessment; the service page says coverage and performance are not promised until the site is assessed.',
-            },
-        ],
-    },
 };

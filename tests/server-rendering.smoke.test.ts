@@ -167,14 +167,6 @@ const pages = [
     path: '/connectivity/tarana-wireless',
     heading: 'Tarana Wireless: Next-level connectivity, no wires attached.',
     copy: 'Urban, rural, or metro. Explore fast, unlimited wireless internet',
-    internalLink: '/connectivity/dedicated-5g',
-    formCount: 1,
-  },
-  {
-    path: '/connectivity/dedicated-5g',
-    heading: 'Dedicated 5G connectivity for business',
-    copy: 'Discuss a 5G connection planned around your business site, coverage, and service requirements',
-    internalLink: '/connectivity/tarana-wireless',
     formCount: 1,
   },
   {
@@ -326,10 +318,12 @@ const assertPageMarkup = (markup: string, page: (typeof pages)[number]) => {
   const text = plainText(markup);
   assert.ok(text.includes(page.heading), `${page.path} should render its expected heading`);
   assert.ok(text.includes(page.copy), `${page.path} should render its expected page copy`);
-  assert.ok(
-    markup.includes(`href="${page.internalLink}"`),
-    `${page.path} should render the internal link ${page.internalLink}`,
-  );
+  if (page.internalLink) {
+    assert.ok(
+      markup.includes(`href="${page.internalLink}"`),
+      `${page.path} should render the internal link ${page.internalLink}`,
+    );
+  }
 
   const forms = markup.match(/<form\b/gi) || [];
   assert.equal(forms.length, page.formCount, `${page.path} should render its expected enquiry form markup`);

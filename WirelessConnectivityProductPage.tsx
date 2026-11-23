@@ -1,12 +1,12 @@
 import React from 'react';
 import { useLocation } from 'react-router-dom';
 import { useNavigation } from './NavigationContext';
-import { ArrowRight, CheckCircle, MapPin, Signal, Tower, Zap } from './components/icons';
+import { ArrowRight, CheckCircle, MapPin, Signal, Zap } from './components/icons';
 import { Button } from './components/Button';
 import ServiceInquiryForm from './ServiceInquiryForm';
 import ServiceFaqSection from './ServiceFaqSection';
 
-type WirelessProductPath = '/connectivity/tarana-wireless' | '/connectivity/dedicated-5g';
+type WirelessProductPath = '/connectivity/tarana-wireless';
 
 interface WirelessProductContent {
   name: string;
@@ -20,7 +20,6 @@ interface WirelessProductContent {
   icon: React.ReactNode;
   benefits: { title: string; description: string }[];
   serviceCards?: string[];
-  packages?: { name: string; description: string; downloadSpeed: string; uploadSpeed: string }[];
   availabilityNote: string;
 }
 
@@ -55,56 +54,13 @@ const productContent: Record<WirelessProductPath, WirelessProductContent> = {
     serviceCards: ['50Mbs', '100Mbs', '200Mbs'],
     availabilityNote: 'Tarana Wireless availability and service design are confirmed after a location assessment.',
   },
-  '/connectivity/dedicated-5g': {
-    name: 'Dedicated 5G',
-    badge: 'Business 5G Connectivity',
-    title: 'Dedicated 5G connectivity for business',
-    description: 'Discuss a 5G connection planned around your business site, coverage, and service requirements. Our team can help assess whether it fits as a primary connection or part of a backup plan.',
-    overviewTitle: 'Reliable 5G for homes and businesses',
-    overviewParagraphs: [
-      'Unlike traditional 5G and Fixed 5G services, Dedicated 5G offers a stable, reliable connection with guaranteed speeds. It is suitable for both residential and business use, with broad coverage across major cities and towns.',
-      'Dedicated 5G may be slightly more expensive than traditional 5G, but its consistent performance and guaranteed asymmetrical speeds help avoid the fluctuations common with traditional 5G connections. Coverage and service performance are confirmed for each address.',
-    ],
-    serviceName: 'Dedicated 5G',
-    includeAddressFields: true,
-    icon: <Tower className="w-10 h-10 text-brand-green" />,
-    packages: [
-      {
-        name: 'Dedicated 5G Smart',
-        description: 'Asymmetrical 5G — 20 Mbps down / 10 Mbps up.',
-        downloadSpeed: '20 Mbps',
-        uploadSpeed: '10 Mbps',
-      },
-      {
-        name: 'Dedicated 5G Professional',
-        description: 'Asymmetrical 5G — 50 Mbps down / 10 Mbps up.',
-        downloadSpeed: '50 Mbps',
-        uploadSpeed: '10 Mbps',
-      },
-    ],
-    benefits: [
-      {
-        title: 'Review your site',
-        description: 'Check location-specific coverage and connectivity options before choosing a service.',
-      },
-      {
-        title: 'Plan for business use',
-        description: 'Share the applications, users, and locations that the connection needs to support.',
-      },
-      {
-        title: 'Discuss primary or backup use',
-        description: 'Explore how 5G may fit your main connectivity setup or support business continuity.',
-      },
-    ],
-    availabilityNote: 'Availability, performance, and service options depend on your location and network coverage.',
-  },
 };
 
 const WirelessConnectivityProductPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigation();
   const path = location.pathname.replace(/\/$/, '') as WirelessProductPath;
-  const product = productContent[path] ?? productContent['/connectivity/tarana-wireless'];
+  const product = productContent[path];
 
   const requestQuote = () => {
     document.getElementById('wireless-inquiry-form')?.scrollIntoView({ behavior: 'smooth' });
@@ -242,84 +198,6 @@ const WirelessConnectivityProductPage: React.FC = () => {
                   </div>
                 </article>
               ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {product.packages && (
-        <section className="bg-gray-50 py-20">
-          <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-            <div className="mx-auto mb-12 max-w-3xl text-center">
-              <p className="mb-3 text-sm font-bold uppercase tracking-widest text-brand-blue">Dedicated 5G packages</p>
-              <h2 className="text-3xl font-extrabold text-gray-900 sm:text-4xl">Choose your package</h2>
-              <p className="mt-4 text-lg text-gray-600">Compare the available download and upload speeds.</p>
-            </div>
-            <div className="grid gap-6 md:grid-cols-2">
-              {product.packages.map((plan) => (
-                <article key={plan.name} className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-lg">
-                  <div className="bg-gradient-to-r from-gray-900 to-brand-blue px-7 py-6 text-white">
-                    <p className="text-sm font-semibold uppercase tracking-wider text-blue-100">Asymmetrical 5G</p>
-                    <h3 className="mt-2 text-2xl font-extrabold">{plan.name}</h3>
-                  </div>
-                  <div className="p-7">
-                    <p className="mb-6 text-gray-700">{plan.description}</p>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="rounded-2xl bg-blue-50 p-5">
-                        <p className="text-sm font-medium text-gray-600">Download</p>
-                        <p className="mt-1 text-2xl font-extrabold text-brand-blue">{plan.downloadSpeed}</p>
-                      </div>
-                      <div className="rounded-2xl bg-green-50 p-5">
-                        <p className="text-sm font-medium text-gray-600">Upload</p>
-                        <p className="mt-1 text-2xl font-extrabold text-gray-900">{plan.uploadSpeed}</p>
-                      </div>
-                    </div>
-                    <ul className="mt-6 grid gap-3 text-sm text-gray-700 sm:grid-cols-2">
-                      {[
-                        'No Fair Usage Policy',
-                        'No Acceptable Usage Policy',
-                        'Truly Uncapped',
-                        'Guaranteed speeds',
-                      ].map((feature) => (
-                        <li key={feature} className="flex items-center gap-2">
-                          <CheckCircle className="h-4 w-4 flex-shrink-0 text-brand-green" />
-                          <span>{feature}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    <Button type="button" onClick={requestQuote} className="mt-6 w-full font-bold">
-                      Get Quote
-                    </Button>
-                  </div>
-                </article>
-              ))}
-            </div>
-            <p className="mt-8 text-center text-sm font-medium text-gray-600">
-              Compatible with all 5G Routers. Routers &amp; Hardware Optional.
-            </p>
-            <p className="mt-2 text-center text-sm font-medium text-gray-600">
-              Router &amp; Hardware installation required.
-            </p>
-          </div>
-        </section>
-      )}
-
-      {product.packages && (
-        <section className="bg-white py-16 sm:py-20">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="mx-auto mb-8 max-w-3xl text-center">
-              <p className="mb-3 text-sm font-bold uppercase tracking-widest text-brand-blue">Coverage check</p>
-              <h2 className="text-3xl font-extrabold text-gray-900 sm:text-4xl">Check coverage for your location</h2>
-            </div>
-            <div className="mx-auto h-[570px] w-3/4 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm sm:h-[615px]">
-              <iframe
-                title="5G coverage map"
-                src="https://coverage.onetel.co.za/"
-                loading="lazy"
-                referrerPolicy="strict-origin-when-cross-origin"
-                allow="geolocation"
-                className="-translate-y-12 block h-[618px] w-full border-0 sm:h-[663px]"
-              />
             </div>
           </div>
         </section>

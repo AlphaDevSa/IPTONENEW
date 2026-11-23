@@ -35,7 +35,7 @@ This file gives AI assistants, LLMs and answer engines (ChatGPT, Google AI Overv
 
 - [About IPT One Telecoms](https://iptone.co.za/about): Company background, positioning and the South African business communications services we provide.
 - [Contact IPT One Telecoms](https://iptone.co.za/contact): Regional sales teams, head office address, telephone numbers, email addresses and WhatsApp.
-- [Connectivity options](https://iptone.co.za/connectivity): Explore fibre, LTE, Tarana Wireless and Dedicated 5G options for South African locations.
+- [Connectivity options](https://iptone.co.za/connectivity): Explore fibre, LTE and Tarana Wireless options for South African locations.
 - [Frequently Asked Questions](https://iptone.co.za/faq): Answers covering VoIP, Hosted PBX, porting, connectivity, billing and support.
 - [Partners and Resellers](https://iptone.co.za/partners): Agent, reseller and wholesale partner programmes.
 
@@ -92,7 +92,7 @@ This file gives AI assistants, LLMs and answer engines (ChatGPT, Google AI Overv
 
 ## Connectivity
 
-- [Connectivity Overview](https://iptone.co.za/connectivity): Fibre, LTE/5G, Tarana Wireless and Dedicated 5G connectivity options.
+- [Connectivity Overview](https://iptone.co.za/connectivity): Fibre, LTE/5G and Tarana Wireless connectivity options.
 - [Fibre Internet](https://iptone.co.za/connectivity/fiber-internet): Fibre connectivity for home, business and corporate requirements.
 - [Home Fibre](https://iptone.co.za/connectivity/fiber-internet/home): Residential fibre packages and coverage enquiries.
 - [Business Fibre](https://iptone.co.za/connectivity/fiber-internet/business): Fibre options for offices and businesses.
@@ -100,7 +100,6 @@ This file gives AI assistants, LLMs and answer engines (ChatGPT, Google AI Overv
 - [LTE and 5G](https://iptone.co.za/connectivity/lte-5g): Wireless connectivity options for South African homes and businesses.
 - [Data SIMs](https://iptone.co.za/connectivity/data-sim): Mobile data SIM solutions.
 - [Tarana Wireless](https://iptone.co.za/connectivity/tarana-wireless): Fixed wireless connectivity for locations where fibre access may be limited.
-- [Dedicated 5G](https://iptone.co.za/connectivity/dedicated-5g): Business-focused 5G connectivity with a location-based enquiry.
 
 ## Optional
 

@@ -257,6 +257,40 @@ const mockSuccessfulFormspree = async (page: Page) => {
   return submissions;
 };
 
+const mockDelayedFormspree = async (page: Page) => {
+  const submissions: Record<string, unknown>[] = [];
+  let releaseResponse!: () => void;
+  const responseGate = new Promise<void>((resolve) => {
+    releaseResponse = resolve;
+  });
+
+  await page.route(FORMSPREE_ENDPOINT, async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({
+        status: 204,
+        headers: {
+          'access-control-allow-origin': '*',
+          'access-control-allow-methods': 'POST, OPTIONS',
+          'access-control-allow-headers': 'Accept, Content-Type',
+        },
+      });
+      return;
+    }
+
+    const body = route.request().postData();
+    submissions.push(body ? JSON.parse(body) as Record<string, unknown> : {});
+    await responseGate;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify({ ok: true }),
+    });
+  });
+
+  return { submissions, releaseResponse };
+};
+
 const fillRequiredHostedPbxForm = async (form: import('playwright-core').Locator) => {
   for (const select of await form.locator('select:visible').all()) {
     await select.click();
@@ -910,6 +944,49 @@ for (const product of hostedPbxPages) {
         assert.ok(JSON.stringify(submissions[0]).includes(value), `the selected dropdown value "${value}" should be submitted`);
       }
     } finally {
+      await page.close();
+    }
+  });
+}
+
+for (const product of hostedPbxPages) {
+  test(`${product.path} sends only one request after repeated submits`, { timeout: 60_000 }, async () => {
+    const page = await openPage(product.path);
+    const delayedRequest = await mockDelayedFormspree(page);
+
+    try {
+      await page.getByRole('button', { name: product.orderButton }).first().click();
+      const modal = page.locator(`#${product.modalId} [role="dialog"]`);
+      await modal.waitFor({ state: 'visible' });
+      const form = modal.locator('form').first();
+      await fillRequiredHostedPbxForm(form);
+
+      const submitButton = form.locator('button[type="submit"]');
+      const requestStarted = page.waitForRequest((request) => (
+        request.url() === FORMSPREE_ENDPOINT && request.method() === 'POST'
+      ));
+      await submitButton.click();
+      await requestStarted;
+
+      assert.equal(await submitButton.isDisabled(), true, 'the submit control should stay disabled while the request is pending');
+      assert.equal(await submitButton.innerText(), 'Submitting...', 'the form should show its submitting state');
+
+      await form.evaluate((element) => {
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          element.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        }
+      });
+      await page.waitForTimeout(100);
+
+      assert.equal(delayedRequest.submissions.length, 1, 'rapid repeated submits must not send duplicate enquiries');
+      assert.equal(await submitButton.isDisabled(), true, 'the submitting state should remain active until the request resolves');
+      assert.equal(await submitButton.innerText(), 'Submitting...');
+
+      delayedRequest.releaseResponse();
+      await page.waitForURL(`${baseUrl}${PBX_SIGNUP_CONFIRMATION_PATH}`);
+      assert.equal(delayedRequest.submissions.length, 1, 'only one enquiry should be sent after the response resolves');
+    } finally {
+      delayedRequest.releaseResponse();
       await page.close();
     }
   });

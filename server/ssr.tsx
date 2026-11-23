@@ -64,7 +64,6 @@ const crawlablePages: Record<string, React.ComponentType<any>> = {
   '/connectivity/lte-5g/telkom-one': TelkomOnePage,
   '/connectivity/lte-5g/vodacom': VodacomLTEPage,
   '/connectivity/tarana-wireless': WirelessConnectivityProductPage,
-  '/connectivity/dedicated-5g': WirelessConnectivityProductPage,
   '/services/hosted-pbx/vitalpbx': VitalPBXPage,
   '/services/hosted-pbx/vodia': VodiaPage,
   '/services/hosted-pbx/ucx': UCXPage,

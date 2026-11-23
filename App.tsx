@@ -110,11 +110,6 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     description: 'Explore fixed wireless connectivity options for business sites. IPT One can review your location and requirements for a Tarana Wireless solution.',
     keywords: 'Tarana Wireless, fixed wireless connectivity, business internet South Africa, wireless broadband, fibre alternative',
   },
-  '/connectivity/dedicated-5g': {
-    title: 'Dedicated 5G Connectivity for Business | IPT One Telecoms',
-    description: 'Discuss business 5G connectivity planned around your location, coverage, and service requirements with IPT One Telecoms.',
-    keywords: 'Dedicated 5G, business 5G South Africa, 5G connectivity, fixed wireless business internet, 5G backup',
-  },
   '/connectivity/data-sim': {
     title: 'Mobile Data SIMs | LTE & 5G Connectivity | IPT One',
     description: 'Flexible mobile data plans and SIM solutions with MTN, Telkom and Vodacom coverage. Ideal for backup, remote work and business mobility.',
@@ -378,7 +373,6 @@ export const routeComponents: { [key: string]: React.LazyExoticComponent<React.C
   '/connectivity/fiber-internet/corporate': CorporateFiberPage,
   '/connectivity/lte-5g': LTE5GPage,
   '/connectivity/tarana-wireless': WirelessConnectivityProductPage,
-  '/connectivity/dedicated-5g': WirelessConnectivityProductPage,
   '/connectivity/lte-5g/fixed': MTNFixedLTEPage,
   '/connectivity/lte-5g/mobile': MTNMobileLTEPage,
   '/connectivity/data-sim': DataSimPage,
@@ -747,7 +741,6 @@ export default function App() {
       { label: 'Hosted PBX', path: '/services/hosted-pbx' },
       { label: 'Fibre Internet', path: '/connectivity/fiber-internet' },
       { label: 'Tarana Wireless', path: '/connectivity/tarana-wireless' },
-      { label: 'Dedicated 5G', path: '/connectivity/dedicated-5g' },
       { label: 'Contact IPT One', path: '/contact' },
     ],
     '/services/hosted-pbx': [
@@ -764,13 +757,6 @@ export default function App() {
       { label: 'Contact IPT One', path: '/contact' },
     ],
     '/connectivity/tarana-wireless': [
-      { label: 'Dedicated 5G', path: '/connectivity/dedicated-5g' },
-      { label: 'Fibre Internet', path: '/connectivity/fiber-internet' },
-      { label: 'LTE & 5G Internet', path: '/connectivity/lte-5g' },
-      { label: 'Contact IPT One', path: '/contact' },
-    ],
-    '/connectivity/dedicated-5g': [
-      { label: 'Tarana Wireless', path: '/connectivity/tarana-wireless' },
       { label: 'Fibre Internet', path: '/connectivity/fiber-internet' },
       { label: 'LTE & 5G Internet', path: '/connectivity/lte-5g' },
       { label: 'Contact IPT One', path: '/contact' },

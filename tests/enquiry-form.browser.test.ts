@@ -46,14 +46,6 @@ const scenarios: FormScenario[] = [
     address: true,
   },
   {
-    label: 'Dedicated 5G enquiry',
-    path: '/connectivity/dedicated-5g',
-    submitButton: 'Get a Quote',
-    successText: 'Thank you!',
-    errorText: 'Something went wrong. Please try again or contact us directly.',
-    address: true,
-  },
-  {
     label: 'Contact page enquiry',
     path: '/contact',
     submitButton: 'Send Email',

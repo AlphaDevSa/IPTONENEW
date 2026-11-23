@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Button } from './components/Button';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
@@ -58,6 +58,7 @@ const VitalPBXSignUpForm: React.FC<VitalPBXSignUpFormProps> = ({ plan }) => {
     const [acceptedTerms, setAcceptedTerms] = useState(false);
     const [errors, setErrors] = useState<FormErrors>({});
     const [status, setStatus] = useState<'idle' | 'submitting' | 'error'>('idle');
+    const submissionInProgress = useRef(false);
 
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
@@ -78,12 +79,14 @@ const VitalPBXSignUpForm: React.FC<VitalPBXSignUpFormProps> = ({ plan }) => {
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
+        if (submissionInProgress.current) return;
         const validationErrors = validate();
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
             return;
         }
         setErrors({});
+        submissionInProgress.current = true;
         setStatus('submitting');
         
         try {
@@ -109,6 +112,7 @@ const VitalPBXSignUpForm: React.FC<VitalPBXSignUpFormProps> = ({ plan }) => {
                 throw new Error('Form submission failed');
             }
         } catch (error) {
+            submissionInProgress.current = false;
             setStatus('error');
         }
     };

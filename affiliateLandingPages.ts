@@ -8,7 +8,6 @@ export const affiliateLandingPages = [
   { path: '/connectivity/fiber-internet/corporate', label: 'Corporate fibre' },
   { path: '/connectivity/lte-5g', label: 'LTE & 5G' },
   { path: '/connectivity/tarana-wireless', label: 'Tarana Wireless' },
-  { path: '/connectivity/dedicated-5g', label: 'Dedicated 5G' },
   { path: '/connectivity/lte-5g/fixed', label: 'Fixed LTE & 5G' },
   { path: '/connectivity/lte-5g/mobile', label: 'Mobile data' },
   { path: '/connectivity/lte-5g/mtn-fixed', label: 'MTN fixed LTE' },
