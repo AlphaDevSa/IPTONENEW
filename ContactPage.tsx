@@ -131,6 +131,11 @@ const ReferralForm: React.FC = () => {
 
     return (
         <form onSubmit={handleSubmit} className="space-y-6">
+            {status === 'error' && (
+                <p role="alert" className="rounded-md bg-red-50 p-3 text-center text-red-600">
+                    We couldn't send your referral. Please try again.
+                </p>
+            )}
             <div className="grid md:grid-cols-2 gap-8">
                 {/* Your Details */}
                 <div className="space-y-4">

@@ -115,7 +115,11 @@ const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClos
         <div className="grid md:grid-cols-2 gap-8 lg:gap-12 items-start">
             <div>
                 <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-                    {status === 'error' && <p className="text-red-600 text-center bg-red-50 p-3 rounded-md">Something went wrong. Please try again.</p>}
+                    {status === 'error' && (
+                        <p role="alert" aria-live="assertive" className="text-red-600 text-center bg-red-50 p-3 rounded-md">
+                            We couldn't submit your order. Your details are still here; please try again.
+                        </p>
+                    )}
                     
                     <div className="md:hidden bg-blue-50 p-4 rounded-lg mb-6">
                         <p className="font-semibold text-brand-blue">Ordering: {plan.name}</p>

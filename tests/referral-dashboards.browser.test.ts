@@ -1,0 +1,284 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { chromium, type Browser, type Page, type Route } from 'playwright-core';
+
+const baseUrl = (process.env.SSR_TEST_BASE_URL || 'http://127.0.0.1:5000').replace(/\/+$/, '');
+const appOrigin = new URL(baseUrl).origin;
+
+let browser: Browser;
+
+before(async () => {
+  const response = await fetch(baseUrl).catch((error: unknown) => {
+    throw new Error(`Cannot reach ${baseUrl}; start the application before running referral dashboard tests.`, { cause: error });
+  });
+  assert.equal(response.status, 200);
+  browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH || '/repl/tools/bin/chromium',
+    headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage'],
+  });
+});
+
+after(async () => {
+  await browser?.close();
+});
+
+const affiliateUser = {
+  id: 'browser-affiliate',
+  email: 'affiliate-browser@example.test',
+  firstName: 'Browser',
+  lastName: 'Affiliate',
+  whatsappNumber: '+27825550100',
+  role: 'affiliate',
+  isActive: true,
+  emailVerified: true,
+};
+
+const adminUser = { ...affiliateUser, id: 'browser-admin', role: 'admin' };
+
+const profile = {
+  id: 1,
+  referral_code: 'IPT-BROWSER-001',
+  landing_path: '/',
+  display_name: 'Browser Affiliate',
+  email: 'affiliate-browser@example.test',
+  company_name: 'Browser Test Co',
+  phone: '0105550100',
+  commission_percent: 5,
+  is_active: true,
+  created_at: '2026-01-01T00:00:00.000Z',
+  clicks: 2,
+  leads: 1,
+  outstanding_cents: 0,
+  paid_cents: 0,
+};
+
+const sendJson = async (route: Route, status: number, body: unknown) => {
+  await route.fulfill({
+    status,
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+  });
+};
+
+const installApiMocks = async (
+  page: Page,
+  user: typeof affiliateUser | typeof adminUser,
+  requests: { path: string; method: string; body?: Record<string, unknown> }[],
+) => {
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === appOrigin || url.protocol === 'data:' || url.protocol === 'blob:') {
+      await route.continue();
+    } else {
+      await route.abort();
+    }
+  });
+  await page.route('**/api/**', async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const body = request.postData();
+    const parsedBody = body ? JSON.parse(body) as Record<string, unknown> : undefined;
+    requests.push({ path, method: request.method(), body: parsedBody });
+
+    if (path === '/api/auth/me' && request.method() === 'GET') {
+      await sendJson(route, 200, { user });
+      return;
+    }
+    if (path === '/api/referrals/me' && request.method() === 'GET') {
+      await sendJson(route, 200, {
+        role: 'affiliate',
+        profile,
+        activity: { clicks: 2, leads: 1 },
+        commissions: [],
+        bankDetails: null,
+      });
+      return;
+    }
+    if (path === '/api/admin/referrals' && request.method() === 'GET') {
+      await sendJson(route, 200, { referrals: [profile], commissions: [] });
+      return;
+    }
+    if (path === '/api/admin/email-templates' && request.method() === 'GET') {
+      await sendJson(route, 200, { templates: [], smtpConfigured: false });
+      return;
+    }
+    if (path === '/api/admin/smtp-settings' && request.method() === 'GET') {
+      await sendJson(route, 200, {
+        configured: false,
+        source: 'none',
+        host: '',
+        port: 587,
+        secure: false,
+        username: '',
+        fromEmail: '',
+        passwordSaved: false,
+      });
+      return;
+    }
+    if (path === '/api/admin/smtp-settings' && request.method() === 'PUT') {
+      await sendJson(route, 200, {
+        configured: true,
+        source: 'admin',
+        host: parsedBody?.host || '',
+        port: Number(parsedBody?.port || 587),
+        secure: Boolean(parsedBody?.secure),
+        username: parsedBody?.username || '',
+        fromEmail: parsedBody?.fromEmail || '',
+        passwordSaved: true,
+      });
+      return;
+    }
+    if (path === '/api/referrals/me/landing-page' && request.method() === 'PUT') {
+      await sendJson(route, 200, { landingPath: parsedBody?.landingPath });
+      return;
+    }
+    await sendJson(route, 200, {});
+  });
+};
+
+const chooseNativeOptionByLabel = async (select: import('playwright-core').Locator, label: string) => {
+  const index = await select.locator('option').evaluateAll((options, target) => (
+    options.findIndex((option) => option.textContent?.trim() === target)
+  ), label);
+  assert.ok(index > 0, `the dropdown should contain "${label}" after its placeholder`);
+  const value = await select.locator('option').nth(index).getAttribute('value');
+  await select.click();
+  for (let step = 0; step < index; step += 1) {
+    await select.press('ArrowDown');
+  }
+  await select.press('Enter');
+  assert.equal(await select.inputValue(), value);
+  return value ?? '';
+};
+
+test('affiliate dashboard profile, link, and bank forms submit their values', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage();
+  const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];
+  await installApiMocks(page, affiliateUser, requests);
+
+  try {
+    await page.goto(`${baseUrl}/referral/dashboard`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByRole('heading', { name: 'Welcome, Browser Affiliate', exact: true }).waitFor({ state: 'visible' });
+    const forms = page.locator('form');
+    assert.equal(await forms.count(), 3);
+
+    const landingForm = forms.nth(0);
+    const landingSelect = landingForm.locator('select');
+    const landingLabel = (await landingSelect.locator('option').nth(1).innerText()).trim();
+    const landingPath = await chooseNativeOptionByLabel(landingSelect, landingLabel);
+    await landingForm.getByRole('button', { name: 'Save landing page', exact: true }).click();
+    await page.getByRole('status').getByText('Referral link destination saved. Your tracking code is unchanged.', { exact: true })
+      .waitFor({ state: 'visible' });
+    const referralLink = await page.getByRole('textbox', { name: 'Referral link' }).inputValue();
+    assert.ok(referralLink.startsWith(`https://iptone.co.za${landingPath}?ref=`));
+
+    const profileForm = forms.nth(1);
+    await profileForm.getByLabel('Full name').fill('Updated Browser Affiliate');
+    await profileForm.getByLabel('Business name').fill('Updated Test Co');
+    await profileForm.getByLabel('WhatsApp number').fill('0105550111');
+    await profileForm.getByRole('button', { name: 'Save profile', exact: true }).click();
+    await page.getByRole('status').getByText('Your profile has been saved.', { exact: true }).waitFor({ state: 'visible' });
+
+    const bankForm = forms.nth(2);
+    await bankForm.getByLabel('Account holder').fill('Test Account Holder');
+    await bankForm.getByLabel('Bank name').fill('Test Bank');
+    await bankForm.getByLabel('Branch code').fill('123456');
+    await bankForm.getByLabel('Account type').fill('Cheque');
+    await bankForm.getByLabel('Account number').fill('0001234567');
+    await bankForm.getByRole('button', { name: 'Save bank details', exact: true }).click();
+    await page.getByRole('status').getByText('Your payout details have been saved securely.', { exact: true })
+      .waitFor({ state: 'visible' });
+
+    assert.deepEqual(requests.find((request) => request.path === '/api/referrals/me/landing-page')?.body, { landingPath });
+    assert.deepEqual(requests.find((request) => request.path === '/api/referrals/me/profile')?.body, {
+      displayName: 'Updated Browser Affiliate',
+      companyName: 'Updated Test Co',
+      phone: '0105550111',
+    });
+    assert.deepEqual(requests.find((request) => request.path === '/api/referrals/me/bank-details')?.body, {
+      accountHolder: 'Test Account Holder',
+      bankName: 'Test Bank',
+      branchCode: '123456',
+      accountType: 'Cheque',
+      accountNumber: '0001234567',
+    });
+  } finally {
+    await page.close();
+  }
+});
+
+test('admin commission, SMTP, template, profile, and password forms submit safely', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage();
+  const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];
+  await installApiMocks(page, adminUser, requests);
+
+  try {
+    await page.goto(`${baseUrl}/admin/affiliate-dashboard`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByRole('heading', { name: 'Referral manager', exact: true }).waitFor({ state: 'visible' });
+
+    const commissionForm = page.locator('form').nth(0);
+    const referralPartner = commissionForm.locator('select');
+    await chooseNativeOptionByLabel(referralPartner, (await referralPartner.locator('option').nth(1).innerText()).trim());
+    await commissionForm.getByLabel('Commissionable sale amount (ZAR)').fill('1000');
+    await commissionForm.getByLabel('Description').fill('Browser test sale commission');
+    await commissionForm.getByRole('button', { name: 'Add commission', exact: true }).click();
+    await page.getByRole('status').getByText('Commission added to the referral account.', { exact: true }).waitFor({ state: 'visible' });
+
+    const smtpForm = page.locator('form').nth(1);
+    await smtpForm.getByLabel('SMTP server').fill('smtp.example.test');
+    await smtpForm.getByRole('spinbutton', { name: 'Port', exact: true }).fill('465');
+    const securitySelect = smtpForm.locator('select');
+    await chooseNativeOptionByLabel(securitySelect, 'TLS/SSL (commonly port 465)');
+    await smtpForm.getByLabel('SMTP username').fill('affiliate@example.test');
+    await smtpForm.getByLabel('Sender email address').fill('affiliate@example.test');
+    await smtpForm.locator('input[type="password"]').fill('browser-only-test-password');
+    await smtpForm.getByRole('button', { name: 'Save SMTP settings', exact: true }).click();
+    await page.getByRole('status').getByText('SMTP settings saved securely. Test the connection before relying on welcome email delivery.', { exact: true })
+      .waitFor({ state: 'visible' });
+
+    const templateForm = page.locator('form').nth(2);
+    await templateForm.getByLabel('Template name').fill('Browser test welcome');
+    await templateForm.getByLabel('Email subject').fill('Welcome {{first_name}}');
+    await templateForm.getByLabel('HTML email body').fill('<p>Welcome {{first_name}}</p>');
+    await templateForm.getByLabel('Template is active').check();
+    await templateForm.getByLabel('Send this template on affiliate sign-up').check();
+    await templateForm.getByRole('button', { name: 'Create template', exact: true }).click();
+    await page.getByRole('status').getByText('Email template created.', { exact: true }).waitFor({ state: 'visible' });
+
+    await page.getByRole('button', { name: 'Manage', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Manage referral profile' });
+    await dialog.waitFor({ state: 'visible' });
+    const profileForm = dialog.locator('form').nth(0);
+    await profileForm.getByLabel('Commission rate (%)').fill('7.5');
+    await profileForm.getByRole('button', { name: 'Save profile', exact: true }).click();
+    await page.getByRole('status').getByText('Referral profile updated.', { exact: true }).waitFor({ state: 'visible' });
+
+    await page.getByRole('button', { name: 'Manage', exact: true }).click();
+    const passwordDialog = page.getByRole('dialog', { name: 'Manage referral profile' });
+    const passwordForm = passwordDialog.locator('form').nth(1);
+    await passwordForm.locator('input[type="password"]').nth(0).fill('NewBrowserPass123!');
+    await passwordForm.locator('input[type="password"]').nth(1).fill('NewBrowserPass123!');
+    await passwordForm.getByRole('button', { name: 'Change password', exact: true }).click();
+    await passwordDialog.getByRole('status').getByText('Password changed. All active sessions were signed out; share the new password securely.', { exact: true })
+      .waitFor({ state: 'visible' });
+
+    const commissionRequest = requests.find((request) => request.path === '/api/admin/commissions' && request.method === 'POST');
+    assert.equal(commissionRequest?.body?.profileId, 1);
+    assert.equal(commissionRequest?.body?.saleAmount, '1000');
+    assert.equal(commissionRequest?.body?.description, 'Browser test sale commission');
+    const smtpRequest = requests.find((request) => request.path === '/api/admin/smtp-settings' && request.method === 'PUT');
+    assert.equal(smtpRequest?.body?.secure, true);
+    assert.equal(smtpRequest?.body?.port, 465);
+    assert.equal(smtpRequest?.body?.password, 'browser-only-test-password');
+    const templateRequest = requests.find((request) => request.path === '/api/admin/email-templates' && request.method === 'POST');
+    assert.equal(templateRequest?.body?.htmlBody, '<p>Welcome {{first_name}}</p>');
+    assert.equal(templateRequest?.body?.sendOnSignup, true);
+    const profileRequest = requests.find((request) => request.path === '/api/admin/referrals/1' && request.method === 'PATCH');
+    assert.equal(profileRequest?.body?.commissionPercent, '7.5');
+    const passwordRequest = requests.find((request) => request.path === '/api/admin/referrals/1/password' && request.method === 'POST');
+    assert.equal(passwordRequest?.body?.password, 'NewBrowserPass123!');
+  } finally {
+    await page.close();
+  }
+});

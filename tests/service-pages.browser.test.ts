@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { chromium, type Browser } from 'playwright-core';
+import { chromium, type Browser, type Page } from 'playwright-core';
 import { FORMSPREE_ENDPOINT, PBX_SIGNUP_CONFIRMATION_URL } from '../config';
 
 const baseUrl = (process.env.SSR_TEST_BASE_URL || 'http://127.0.0.1:5000').replace(/\/+$/, '');
@@ -194,6 +194,52 @@ const openPage = async (
   return page;
 };
 
+const chooseNativeOptionByLabel = async (select: import('playwright-core').Locator, label: string) => {
+  const index = await select.locator('option').evaluateAll((options, target) => (
+    options.findIndex((option) => option.textContent?.trim() === target)
+  ), label);
+  assert.ok(index > 0, `the native select should contain "${label}" after its placeholder`);
+  const value = await select.locator('option').nth(index).getAttribute('value');
+  await select.click();
+  for (let step = 0; step < index; step += 1) {
+    await select.press('ArrowDown');
+  }
+  await select.press('Enter');
+  assert.equal(await select.inputValue(), value);
+  return value ?? '';
+};
+
+const chooseFirstNativeOption = async (select: import('playwright-core').Locator) => {
+  const label = (await select.locator('option').nth(1).innerText()).trim();
+  return chooseNativeOptionByLabel(select, label);
+};
+
+const mockSuccessfulFormspree = async (page: Page) => {
+  const submissions: Record<string, unknown>[] = [];
+  await page.route(FORMSPREE_ENDPOINT, async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({
+        status: 204,
+        headers: {
+          'access-control-allow-origin': '*',
+          'access-control-allow-methods': 'POST, OPTIONS',
+          'access-control-allow-headers': 'Accept, Content-Type',
+        },
+      });
+      return;
+    }
+    const body = route.request().postData();
+    submissions.push(body ? JSON.parse(body) as Record<string, unknown> : {});
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify({ ok: true }),
+    });
+  });
+  return submissions;
+};
+
 for (const service of servicePages) {
   test(`${service.path} hydrates with its page content and controls`, { timeout: 45_000 }, async () => {
     const page = await openPage(service.path);
@@ -255,7 +301,7 @@ for (const request of noJavaScriptPackageRequests) {
       await form.locator('[name="phone"]').fill('0105550100');
       const packageField = form.locator('[name="package"]');
       if (await packageField.evaluate((element) => element.tagName === 'SELECT')) {
-        await packageField.selectOption({ label: request.package });
+        await chooseNativeOptionByLabel(packageField, request.package);
       } else {
         await packageField.fill(request.package);
       }
@@ -366,7 +412,7 @@ for (const product of packageRequestPages) {
       await form.locator('[name="phone"]').fill('0105550100');
       const packageField = form.locator('[name="package"]');
       if (await packageField.evaluate((element) => element.tagName === 'SELECT')) {
-        await packageField.selectOption({ label: product.package });
+        await chooseNativeOptionByLabel(packageField, product.package);
       } else {
         await packageField.fill(product.package);
       }
@@ -393,7 +439,7 @@ for (const product of packageRequestPages) {
   });
 }
 
-test('Telkom One plan order validates, accepts details, and submits the selected plan', { timeout: 45_000 }, async () => {
+test('Telkom One order shows a failure and succeeds when the customer retries', { timeout: 45_000 }, async () => {
   const page = await openPage('/connectivity/lte-5g/telkom-one');
   const submissions: { method: string; body: string }[] = [];
 
@@ -417,23 +463,25 @@ test('Telkom One plan order validates, accepts details, and submits the selected
     await dialog.locator('#suburb').fill('Test Suburb');
     await dialog.locator('#city').fill('Johannesburg');
     await dialog.locator('#postalCode').fill('2196');
-    await dialog.locator('#province').selectOption('Gauteng');
+    await chooseNativeOptionByLabel(dialog.locator('#province'), 'Gauteng');
     await form.getByRole('button', { name: 'Submit Order', exact: true }).click();
     await dialog.getByText('Email address is invalid.', { exact: true }).waitFor({ state: 'visible' });
 
     await dialog.locator('#email').fill('telkom-one@example.invalid');
     await dialog.locator('#terms').check();
 
+    let attempts = 0;
     await page.route(FORMSPREE_ENDPOINT, async (route) => {
       const request = route.request();
       submissions.push({
         method: request.method(),
         body: request.postData() || '',
       });
+      attempts += 1;
       await route.fulfill({
-        status: 200,
+        status: attempts === 1 ? 503 : 200,
         contentType: 'application/json',
-        body: '{"ok":true}',
+        body: attempts === 1 ? '{"ok":false}' : '{"ok":true}',
       });
     });
 
@@ -444,9 +492,25 @@ test('Telkom One plan order validates, accepts details, and submits the selected
       form.getByRole('button', { name: 'Submit Order', exact: true }).click(),
     ]);
 
+    const submitButton = form.getByRole('button', { name: 'Submit Order', exact: true });
+    const errorMessage = "We couldn't submit your order. Your details are still here; please try again.";
+    await dialog.getByRole('alert').getByText(errorMessage, { exact: true }).waitFor({ state: 'visible' });
+    assert.equal(await submitButton.isEnabled(), true, 'the customer should be able to retry');
+    assert.equal(await dialog.locator('#name').inputValue(), 'Telkom One Browser Check');
+    assert.equal(await dialog.locator('#email').inputValue(), 'telkom-one@example.invalid');
     assert.equal(submissions.length, 1);
+
+    await Promise.all([
+      page.waitForRequest((request) => (
+        request.url() === FORMSPREE_ENDPOINT && request.method() === 'POST'
+      )),
+      submitButton.click(),
+    ]);
+
+    assert.equal(submissions.length, 2);
     assert.equal(submissions[0].method, 'POST');
-    const body = JSON.parse(submissions[0].body) as Record<string, string>;
+    assert.equal(submissions[1].method, 'POST');
+    const body = JSON.parse(submissions[1].body) as Record<string, string>;
     assert.equal(body.name, 'Telkom One Browser Check');
     assert.equal(body.email, 'telkom-one@example.invalid');
     assert.equal(body.phone, '0105550100');
@@ -457,6 +521,170 @@ test('Telkom One plan order validates, accepts details, and submits the selected
     assert.equal(body.province, 'Gauteng');
     assert.equal(body.plan_selection, 'Telkom One Pro (R459.00/month)');
     await dialog.getByRole('heading', { name: 'Thank You!', exact: true }).waitFor({ state: 'visible' });
+  } finally {
+    await page.close();
+  }
+});
+
+test('landline number order dropdowns update the summary and submit the selected plan', { timeout: 60_000 }, async () => {
+  const page = await openPage('/services/landline-numbers');
+  const submissions = await mockSuccessfulFormspree(page);
+  try {
+    const form = page.locator('#order-section form');
+    await form.waitFor({ state: 'visible' });
+    const areaCode = await chooseFirstNativeOption(form.locator('#areaCode'));
+    const rental = await chooseFirstNativeOption(form.locator('#numberRental'));
+    const bundle = await chooseFirstNativeOption(form.locator('#minuteBundle'));
+    await form.locator('#name').fill('Landline Browser Check');
+    await form.locator('#company').fill('Automated Test Company');
+    await form.locator('#email').fill('landline@example.test');
+    await form.locator('#contactNumber').fill('0105550100');
+    await form.locator('#terms').check();
+
+    assert.equal(areaCode, '010');
+    assert.equal(rental, 'Monthly Rental - R49 pm');
+    assert.equal(bundle, '250 minutes');
+    assert.ok((await page.locator('#order-section').innerText()).includes('R148'));
+
+    await form.getByRole('button', { name: 'Complete Sign Up', exact: true }).click();
+    await page.getByRole('heading', { name: 'Application Received!', exact: true }).waitFor({ state: 'visible' });
+    assert.equal(submissions.length, 1);
+    assert.equal(submissions[0].areaCode, areaCode);
+    assert.equal(submissions[0].numberRental, rental);
+    assert.equal(submissions[0].minuteBundle, bundle);
+    assert.equal(submissions[0].total_due_now, 'R148.00');
+  } finally {
+    await page.close();
+  }
+});
+
+test('landline landing-page area-code dropdown submits the selected code', { timeout: 60_000 }, async () => {
+  const page = await openPage('/landline-deal');
+  const submissions = await mockSuccessfulFormspree(page);
+  try {
+    const form = page.locator('form').first();
+    await form.locator('#name').fill('Landing Page Browser Check');
+    await form.locator('#contactNumber').fill('0105550100');
+    await form.locator('#email').fill('landing@example.test');
+    const areaCode = await chooseFirstNativeOption(form.locator('#areaCode'));
+    await form.locator('input[type="checkbox"]').check();
+
+    await form.getByRole('button', { name: 'Get My Number', exact: true }).click();
+    await page.getByRole('heading', { name: 'Request Sent!', exact: true }).waitFor({ state: 'visible' });
+    assert.equal(submissions.length, 1);
+    assert.equal(submissions[0].areaCode, areaCode);
+    assert.equal(submissions[0].email, 'landing@example.test');
+  } finally {
+    await page.close();
+  }
+});
+
+test('Mobile CLI order dropdowns select a range and bundle before submitting', { timeout: 60_000 }, async () => {
+  const page = await openPage('/services/mobile-cli');
+  const submissions = await mockSuccessfulFormspree(page);
+  try {
+    await page.getByRole('button', { name: 'Choose Your CLI Range', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Sign Up for Mobile CLI' });
+    await dialog.waitFor({ state: 'visible' });
+    const form = dialog.locator('form');
+
+    const cliRange = await chooseFirstNativeOption(form.locator('#cliRange'));
+    const minuteBundle = await chooseFirstNativeOption(form.locator('#minuteBundle'));
+    await form.locator('#name').fill('Mobile CLI Browser Check');
+    await form.locator('#company').fill('Automated Test Company');
+    await form.locator('#email').fill('mobile-cli@example.test');
+    await form.locator('#contactNumber').fill('0105550100');
+    await form.locator('#cliQty').fill('1');
+    await form.locator('#terms').check();
+
+    await form.getByRole('button', { name: 'Complete Sign Up', exact: true }).click();
+    await dialog.getByRole('heading', { name: 'Request Received!', exact: true }).waitFor({ state: 'visible' });
+    assert.equal(submissions.length, 1);
+    assert.equal(submissions[0].cliRange, cliRange);
+    assert.equal(submissions[0].cli_range, cliRange);
+    assert.equal(submissions[0].minuteBundle, minuteBundle);
+  } finally {
+    await page.close();
+  }
+});
+
+test('SIP trunk order dropdowns select channel and bundle before submitting', { timeout: 60_000 }, async () => {
+  const page = await openPage('/services/sip-trunks');
+  const submissions = await mockSuccessfulFormspree(page);
+  try {
+    await page.getByRole('button', { name: 'Choose Monthly', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Sign Up for SIP Trunks: Monthly Plan' });
+    await dialog.waitFor({ state: 'visible' });
+    const form = dialog.locator('form');
+
+    const channels = await chooseFirstNativeOption(form.locator('#channels'));
+    const minuteBundle = await chooseFirstNativeOption(form.locator('#minuteBundle'));
+    await form.locator('#name').fill('SIP Trunk Browser Check');
+    await form.locator('#company').fill('Automated Test Company');
+    await form.locator('#email').fill('sip-trunks@example.test');
+    await form.locator('#phone').fill('0105550100');
+    await form.locator('#terms').check();
+
+    await form.getByRole('button', { name: 'Complete Sign Up', exact: true }).click();
+    await dialog.getByRole('heading', { name: 'Thank you!', exact: true }).waitFor({ state: 'visible' });
+    assert.equal(submissions.length, 1);
+    assert.equal(submissions[0].channels, channels);
+    assert.equal(submissions[0].minuteBundle, minuteBundle);
+    assert.equal(submissions[0].plan_selection, 'Monthly Plan (R99)');
+  } finally {
+    await page.close();
+  }
+});
+
+test('MTN data SIM delivery province dropdown submits a complete new-SIM order', { timeout: 60_000 }, async () => {
+  const page = await openPage('/connectivity/data-sim/mtn');
+  const submissions = await mockSuccessfulFormspree(page);
+  try {
+    await page.getByRole('button', { name: 'Order Now' }).first().click();
+    const dialog = page.getByRole('dialog').last();
+    await dialog.waitFor({ state: 'visible' });
+    const form = dialog.locator('form');
+
+    await form.locator('#name').fill('MTN Data SIM Browser Check');
+    await form.locator('#phone').fill('0105550100');
+    await form.locator('#email').fill('mtn-sim@example.test');
+    await form.locator('#streetAddress').fill('10 Example Street');
+    await form.locator('#suburb').fill('Hatfield');
+    await form.locator('#city').fill('Pretoria');
+    await form.locator('#postalCode').fill('0083');
+    const province = await chooseNativeOptionByLabel(form.locator('#province'), 'Gauteng');
+    await form.locator('#terms').check();
+
+    await form.getByRole('button', { name: 'Submit Order', exact: true }).click();
+    await dialog.getByRole('heading', { name: 'Thank You!', exact: true }).waitFor({ state: 'visible' });
+    assert.equal(submissions.length, 1);
+    assert.equal(submissions[0].province, province);
+    assert.equal(submissions[0].order_type, 'New SIM Card');
+    assert.ok(submissions[0].plan_selection);
+  } finally {
+    await page.close();
+  }
+});
+
+test('wholesale application volume dropdown submits with the application', { timeout: 60_000 }, async () => {
+  const page = await openPage('/partners/wholesale');
+  const submissions = await mockSuccessfulFormspree(page);
+  try {
+    const form = page.locator('#wholesale-application-form form');
+    await form.waitFor({ state: 'visible' });
+    await form.locator('#companyName').fill('Automated Test Company');
+    await form.locator('#contactName').fill('Wholesale Browser Check');
+    await form.locator('#email').fill('wholesale@example.test');
+    await form.locator('#phone').fill('0105550100');
+    const monthlyMinutes = await chooseFirstNativeOption(form.locator('#monthlyMinutes'));
+    await form.locator('#businessDescription').fill('Automated check for wholesale partner application.');
+    await form.locator('#privacy').check();
+
+    await form.getByRole('button', { name: 'Submit Application', exact: true }).click();
+    await page.getByRole('heading', { name: 'Application Received!', exact: true }).waitFor({ state: 'visible' });
+    assert.equal(submissions.length, 1);
+    assert.equal(submissions[0].monthlyMinutes, monthlyMinutes);
+    assert.equal(submissions[0].contactName, 'Wholesale Browser Check');
   } finally {
     await page.close();
   }
@@ -501,6 +729,102 @@ for (const product of hostedPbxPages) {
       await name.fill('Hosted PBX Browser Check');
       assert.equal(await name.inputValue(), 'Hosted PBX Browser Check');
       assert.deepEqual(hydrationErrors, [], 'the page should hydrate without browser errors');
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+for (const product of hostedPbxPages) {
+  test(`${product.path} dropdowns open and its order submits`, { timeout: 60_000 }, async () => {
+    const page = await openPage(product.path);
+    const submissions: Record<string, unknown>[] = [];
+
+    await page.route(FORMSPREE_ENDPOINT, async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({
+          status: 204,
+          headers: {
+            'access-control-allow-origin': '*',
+            'access-control-allow-methods': 'POST, OPTIONS',
+            'access-control-allow-headers': 'Accept, Content-Type',
+          },
+        });
+        return;
+      }
+      const body = route.request().postData();
+      submissions.push(body ? JSON.parse(body) as Record<string, unknown> : {});
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify({ ok: true }),
+      });
+    });
+
+    try {
+      await page.getByRole('button', { name: product.orderButton }).first().click();
+      const modal = page.locator(`#${product.modalId} [role="dialog"]`);
+      await modal.waitFor({ state: 'visible' });
+      const form = modal.locator('form').first();
+      await form.waitFor({ state: 'visible' });
+
+      const nativeSelects = await form.locator('select:visible').all();
+      const customDropdowns = await form.locator('button[role="combobox"]:visible').all();
+      assert.ok(nativeSelects.length + customDropdowns.length > 0, 'the order form should expose dropdown controls');
+
+      const selectedValues: string[] = [];
+      for (const select of nativeSelects) {
+        const before = await select.inputValue();
+        await select.click();
+        await select.press('ArrowDown');
+        await select.press('Enter');
+        const selected = await select.inputValue();
+        assert.ok(selected && selected !== before, 'the native dropdown should select an option after a click');
+        selectedValues.push(selected);
+      }
+
+      for (const dropdown of customDropdowns) {
+        await dropdown.click();
+        assert.equal(await dropdown.getAttribute('aria-expanded'), 'true', 'the custom dropdown should open');
+        const listbox = page.getByRole('listbox').last();
+        await listbox.waitFor({ state: 'visible' });
+        const option = listbox.getByRole('option').first();
+        const selected = (await option.innerText()).trim();
+        assert.ok(selected, 'the open dropdown should contain a selectable option');
+        await option.click();
+        assert.equal(await dropdown.getAttribute('aria-expanded'), 'false', 'choosing an option should close the dropdown');
+        assert.ok((await dropdown.innerText()).includes(selected), 'the selected option should appear in the control');
+        selectedValues.push(selected);
+      }
+
+      for (const input of await form.locator('input[required]').all()) {
+        const type = await input.getAttribute('type');
+        if (type === 'checkbox') {
+          await input.check();
+        } else if (type === 'number') {
+          await input.fill((await input.getAttribute('min')) || '1');
+        } else if (type === 'email') {
+          await input.fill('pbx-browser@example.test');
+        } else if (type === 'tel') {
+          await input.fill('0105550100');
+        } else {
+          await input.fill('PBX Browser Test');
+        }
+      }
+      for (const textarea of await form.locator('textarea[required]').all()) {
+        await textarea.fill('Automated order form test');
+      }
+
+      await form.locator('button[type="submit"]').click();
+      await page.getByText(/thank you/i).first().waitFor({ state: 'visible' });
+      assert.equal(submissions.length, 1, 'the test order should be sent once');
+      assert.ok(submissions[0].name, 'the submitted order should include the customer name');
+      assert.equal(submissions[0].email, 'pbx-browser@example.test');
+      assert.ok(submissions[0].plan_selection, 'the submitted order should include its selected plan');
+      for (const value of selectedValues) {
+        assert.ok(JSON.stringify(submissions[0]).includes(value), `the selected dropdown value "${value}" should be submitted`);
+      }
     } finally {
       await page.close();
     }
@@ -610,7 +934,7 @@ for (const product of hostedPbxPages) {
         }
       }
       for (const select of await form.locator('select[required]').all()) {
-        await select.selectOption({ index: 1 });
+        await chooseFirstNativeOption(select);
       }
 
       const submission = page.waitForRequest(
@@ -667,7 +991,7 @@ test('a failed no-JavaScript PBX submission does not show the confirmation page'
       else await input.fill('Failed Submission Check');
     }
     for (const select of await form.locator('select[required]').all()) {
-      await select.selectOption({ index: 1 });
+      await chooseFirstNativeOption(select);
     }
 
     const failedResponse = page.waitForNavigation({ waitUntil: 'domcontentloaded' });
