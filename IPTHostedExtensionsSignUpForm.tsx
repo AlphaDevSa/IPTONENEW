@@ -4,7 +4,7 @@ import { Button } from './components/Button';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
 import DropdownSelect from './components/DropdownSelect';
-import { FORMSPREE_ENDPOINT, PBX_SIGNUP_CONFIRMATION_URL } from './config';
+import { FORMSPREE_ENDPOINT, PBX_SIGNUP_CONFIRMATION_PATH, PBX_SIGNUP_CONFIRMATION_URL } from './config';
 import { WhatsAppSolid } from './components/icons';
 
 interface IPTHostedExtensionsSignUpFormProps {
@@ -88,7 +88,7 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
     });
     const [acceptedTerms, setAcceptedTerms] = useState(false);
     const [errors, setErrors] = useState<FormErrors>({});
-    const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+    const [status, setStatus] = useState<'idle' | 'submitting' | 'error'>('idle');
 
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
@@ -137,7 +137,8 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
             });
 
             if (response.ok) {
-                setStatus('success');
+                window.location.assign(PBX_SIGNUP_CONFIRMATION_PATH);
+                return;
             } else {
                 throw new Error('Form submission failed');
             }
@@ -193,17 +194,6 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
     const totalDueNow = planPrice + rentalPrice + bundlePrice;
     const monthlyRecurring = planPrice + bundlePrice + (isRentalYearly ? 0 : rentalPrice);
 
-    if (status === 'success') {
-        return (
-            <div className="text-center p-6 bg-blue-100 text-brand-blue rounded-lg">
-                <div>
-                    <h3 className="font-semibold text-lg">Thank you!</h3>
-                    <p>Your order for {plan.name} has been received. Our team will contact you shortly.</p>
-                </div>
-            </div>
-        );
-    }
-
     return (
         <div className="grid md:grid-cols-2 gap-8 items-start">
             <div>
@@ -211,7 +201,7 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
                     <input type="hidden" name="plan_selection" value={`${plan.name} (${plan.extensions} Extensions) - ${plan.price}/month`} />
                     <input type="hidden" name="_subject" value={`New IPT Hosted Extension Order: ${plan.name}`} />
                     <input type="hidden" name="_next" value={PBX_SIGNUP_CONFIRMATION_URL} />
-                    {status === 'error' && <p className="text-red-600 text-center bg-red-50 p-3 rounded-md">Something went wrong. Please try again.</p>}
+                    {status === 'error' && <p role="alert" className="text-red-600 text-center bg-red-50 p-3 rounded-md">Something went wrong. Please try again.</p>}
                     
                     <div className="text-center mb-6 bg-gray-50 p-4 rounded-lg md:hidden">
                         <p className="font-semibold text-gray-800">Selected: <span className="text-brand-blue">{plan.name}</span></p>

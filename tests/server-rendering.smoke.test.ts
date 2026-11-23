@@ -441,7 +441,7 @@ test('unselected routes keep their client-rendered response', async () => {
   for (const pathname of ['/services', '/connectivity', '/partners']) {
     const html = await fetchPage(pathname);
     assert.equal(extractRootMarkup(html).trim(), '', `${pathname} should remain client-rendered`);
-    assert.match(html, /<script type="module" src="\/index\.tsx"><\/script>/);
+    assert.match(html, /<script type="module" src="\/index\.tsx(?:\?[^"]*)?"><\/script>/);
   }
 });
 

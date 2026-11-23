@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Button } from './components/Button';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
-import { FORMSPREE_ENDPOINT, PBX_SIGNUP_CONFIRMATION_URL } from './config';
+import { FORMSPREE_ENDPOINT, PBX_SIGNUP_CONFIRMATION_PATH, PBX_SIGNUP_CONFIRMATION_URL } from './config';
 import { WhatsAppSolid } from './components/icons';
 
 interface BicomSignUpFormProps {
@@ -58,7 +58,7 @@ const BicomSignUpForm: React.FC<BicomSignUpFormProps> = ({ plan = { name: "Hoste
     });
     const [acceptedTerms, setAcceptedTerms] = useState(false);
     const [errors, setErrors] = useState<FormErrors>({});
-    const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+    const [status, setStatus] = useState<'idle' | 'submitting' | 'error'>('idle');
 
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
@@ -104,7 +104,8 @@ const BicomSignUpForm: React.FC<BicomSignUpFormProps> = ({ plan = { name: "Hoste
             });
 
             if (response.ok) {
-                setStatus('success');
+                window.location.assign(PBX_SIGNUP_CONFIRMATION_PATH);
+                return;
             } else {
                 throw new Error('Form submission failed');
             }
@@ -152,17 +153,6 @@ const BicomSignUpForm: React.FC<BicomSignUpFormProps> = ({ plan = { name: "Hoste
     const totalDueNow = extensionsCost + bundlePrice + rentalPrice;
     const monthlyRecurring = extensionsCost + bundlePrice + (isRentalYearly ? 0 : rentalPrice);
 
-    if (status === 'success') {
-        return (
-            <div className="text-center p-6 bg-blue-100 text-brand-blue rounded-lg">
-                <div>
-                    <h3 className="font-semibold text-lg">Thank you!</h3>
-                    <p>Your sign-up request for Bicom PBX has been received. Our team will contact you shortly to complete the process.</p>
-                </div>
-            </div>
-        );
-    }
-
     return (
         <div className="grid md:grid-cols-2 gap-8 lg:gap-12 items-start">
             <div>
@@ -170,7 +160,7 @@ const BicomSignUpForm: React.FC<BicomSignUpFormProps> = ({ plan = { name: "Hoste
                     <input type="hidden" name="plan_selection" value={`${plan.name} (R${plan.price}/user)`} />
                     <input type="hidden" name="_subject" value="New Bicom PBX Sign-Up" />
                     <input type="hidden" name="_next" value={PBX_SIGNUP_CONFIRMATION_URL} />
-                    {status === 'error' && <p className="text-red-600 text-center bg-red-50 p-3 rounded-md">Something went wrong. Please try again or contact us directly.</p>}
+                    {status === 'error' && <p role="alert" className="text-red-600 text-center bg-red-50 p-3 rounded-md">Something went wrong. Please try again or contact us directly.</p>}
                     
                     <div className="text-center mb-6 bg-gray-50 p-4 rounded-lg md:hidden">
                         <p className="font-semibold text-gray-800">You've selected the <span className="text-brand-blue">{plan.name}</span>.</p>

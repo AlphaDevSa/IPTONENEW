@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright-core';
-import { FORMSPREE_ENDPOINT, PBX_SIGNUP_CONFIRMATION_URL } from '../config';
+import {
+  FORMSPREE_ENDPOINT,
+  PBX_SIGNUP_CONFIRMATION_PATH,
+  PBX_SIGNUP_CONFIRMATION_URL,
+} from '../config';
 
 const baseUrl = (process.env.SSR_TEST_BASE_URL || 'http://127.0.0.1:5000').replace(/\/+$/, '');
 const appOrigin = new URL(baseUrl).origin;
@@ -240,6 +244,65 @@ const mockSuccessfulFormspree = async (page: Page) => {
       contentType: 'application/json',
       headers: { 'access-control-allow-origin': '*' },
       body: JSON.stringify({ ok: true }),
+    });
+  });
+  return submissions;
+};
+
+const fillRequiredHostedPbxForm = async (form: import('playwright-core').Locator) => {
+  for (const select of await form.locator('select:visible').all()) {
+    await select.click();
+    await select.press('ArrowDown');
+    await select.press('Enter');
+  }
+
+  for (const dropdown of await form.locator('button[role="combobox"]:visible').all()) {
+    await dropdown.click();
+    const option = form.page().getByRole('listbox').last().getByRole('option').first();
+    await option.waitFor({ state: 'visible' });
+    await option.click();
+  }
+
+  for (const input of await form.locator('input[required]').all()) {
+    const type = await input.getAttribute('type');
+    if (type === 'checkbox') {
+      await input.check();
+    } else if (type === 'number') {
+      await input.fill((await input.getAttribute('min')) || '1');
+    } else if (type === 'email') {
+      await input.fill('pbx-browser@example.test');
+    } else if (type === 'tel') {
+      await input.fill('0105550100');
+    } else {
+      await input.fill('PBX Browser Test');
+    }
+  }
+  for (const textarea of await form.locator('textarea[required]').all()) {
+    await textarea.fill('Automated order form test');
+  }
+};
+
+const mockFailedFormspree = async (page: Page) => {
+  const submissions: Record<string, unknown>[] = [];
+  await page.route(FORMSPREE_ENDPOINT, async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({
+        status: 204,
+        headers: {
+          'access-control-allow-origin': '*',
+          'access-control-allow-methods': 'POST, OPTIONS',
+          'access-control-allow-headers': 'Accept, Content-Type',
+        },
+      });
+      return;
+    }
+    const body = route.request().postData();
+    submissions.push(body ? JSON.parse(body) as Record<string, unknown> : {});
+    await route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify({ ok: false }),
     });
   });
   return submissions;
@@ -822,7 +885,15 @@ for (const product of hostedPbxPages) {
       }
 
       await form.locator('button[type="submit"]').click();
-      await page.getByText(/thank you/i).first().waitFor({ state: 'visible' });
+      await page.waitForURL(`${baseUrl}${PBX_SIGNUP_CONFIRMATION_PATH}`);
+      await page.getByRole('heading', {
+        name: 'Thank you — we received your request.',
+        exact: true,
+      }).waitFor({ state: 'visible' });
+      await page.getByText(
+        'Your details have been sent to IPT One. Our team will review your request and contact you shortly.',
+        { exact: true },
+      ).waitFor({ state: 'visible' });
       assert.equal(submissions.length, 1, 'the test order should be sent once');
       assert.ok(submissions[0].name, 'the submitted order should include the customer name');
       assert.equal(submissions[0].email, 'pbx-browser@example.test');
@@ -830,6 +901,33 @@ for (const product of hostedPbxPages) {
       for (const value of selectedValues) {
         assert.ok(JSON.stringify(submissions[0]).includes(value), `the selected dropdown value "${value}" should be submitted`);
       }
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+for (const product of hostedPbxPages) {
+  test(`${product.path} keeps failed JavaScript signup on the form`, { timeout: 60_000 }, async () => {
+    const page = await openPage(product.path);
+    const submissions = await mockFailedFormspree(page);
+    try {
+      await page.getByRole('button', { name: product.orderButton }).first().click();
+      const modal = page.locator(`#${product.modalId} [role="dialog"]`);
+      await modal.waitFor({ state: 'visible' });
+      const form = modal.locator('form').first();
+      await fillRequiredHostedPbxForm(form);
+      await form.locator('button[type="submit"]').click();
+
+      const error = modal.getByRole('alert');
+      await error.getByText(/something went wrong/i).waitFor({ state: 'visible' });
+      assert.equal(page.url(), `${baseUrl}${product.path}`, 'a rejected request must not navigate to confirmation');
+      assert.equal(submissions.length, 1, 'the failed test submission should be attempted once');
+      assert.equal(
+        await page.getByRole('heading', { name: 'Thank you — we received your request.', exact: true }).count(),
+        0,
+        'a rejected request must not show the branded success confirmation',
+      );
     } finally {
       await page.close();
     }
