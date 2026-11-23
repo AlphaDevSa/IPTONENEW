@@ -11,6 +11,7 @@ import CtaSection from './components/CtaSection';
 import { FORMSPREE_ENDPOINT } from './config';
 import Accordion from './Accordion';
 import { useNavigation } from './NavigationContext';
+import DropdownSelect from './components/DropdownSelect';
 
 interface FormErrors {
     name?: string;
@@ -193,6 +194,13 @@ const LandlineNumbersPage: React.FC = () => {
         const { id, value } = e.target;
         setFormData(prev => ({ ...prev, [id]: value }));
         if (errors[id as keyof FormErrors]) {
+            setErrors(prev => ({ ...prev, [id]: undefined }));
+        }
+    };
+
+    const handleDropdownChange = (id: 'areaCode' | 'minuteBundle' | 'numberRental') => (value: string) => {
+        setFormData(prev => ({ ...prev, [id]: value }));
+        if (errors[id]) {
             setErrors(prev => ({ ...prev, [id]: undefined }));
         }
     };
@@ -420,18 +428,29 @@ const LandlineNumbersPage: React.FC = () => {
                                         <div className="grid sm:grid-cols-2 gap-6">
                                             <div>
                                                 <Label htmlFor="areaCode">Area Code</Label>
-                                                <select id="areaCode" value={formData.areaCode} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.areaCode ? 'border-red-500' : 'border-gray-300'}`}>
-                                                    <option value="">Select Code...</option>
-                                                    {areaCodes.map(code => <option key={code} value={code}>{code}</option>)}
-                                                </select>
+                                                <DropdownSelect
+                                                    id="areaCode"
+                                                    value={formData.areaCode}
+                                                    options={areaCodes}
+                                                    placeholder="Select Code..."
+                                                    onChange={handleDropdownChange('areaCode')}
+                                                    invalid={!!errors.areaCode}
+                                                />
                                                 {errors.areaCode && <p className="text-red-600 text-xs mt-1">{errors.areaCode}</p>}
                                             </div>
                                             <div>
                                                 <Label htmlFor="numberRental">Rental Frequency</Label>
-                                                <select id="numberRental" value={formData.numberRental} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.numberRental ? 'border-red-500' : 'border-gray-300'}`}>
-                                                    <option value="">Select Option...</option>
-                                                    {rentalOptions.map(opt => <option key={opt.label} value={`${opt.label} - R${opt.price} ${opt.period}`}>{opt.label} (R{opt.price}/{opt.period})</option>)}
-                                                </select>
+                                                <DropdownSelect
+                                                    id="numberRental"
+                                                    value={formData.numberRental}
+                                                    options={rentalOptions.map(opt => ({
+                                                        value: `${opt.label} - R${opt.price} ${opt.period}`,
+                                                        label: `${opt.label} (R${opt.price}/${opt.period})`,
+                                                    }))}
+                                                    placeholder="Select Option..."
+                                                    onChange={handleDropdownChange('numberRental')}
+                                                    invalid={!!errors.numberRental}
+                                                />
                                                 {errors.numberRental && <p className="text-red-600 text-xs mt-1">{errors.numberRental}</p>}
                                             </div>
                                         </div>
@@ -443,10 +462,17 @@ const LandlineNumbersPage: React.FC = () => {
                                         </h3>
                                         <div>
                                             <Label htmlFor="minuteBundle">Monthly Minute Bundle</Label>
-                                            <select id="minuteBundle" value={formData.minuteBundle} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.minuteBundle ? 'border-red-500' : 'border-gray-300'}`}>
-                                                <option value="">Select Bundle...</option>
-                                                {minuteBundles.map(bundle => <option key={bundle.name} value={bundle.name}>{bundle.name} - R{bundle.price} pm</option>)}
-                                            </select>
+                                            <DropdownSelect
+                                                id="minuteBundle"
+                                                value={formData.minuteBundle}
+                                                options={minuteBundles.map(bundle => ({
+                                                    value: bundle.name,
+                                                    label: `${bundle.name} - R${bundle.price} pm`,
+                                                }))}
+                                                placeholder="Select Bundle..."
+                                                onChange={handleDropdownChange('minuteBundle')}
+                                                invalid={!!errors.minuteBundle}
+                                            />
                                             {errors.minuteBundle && <p className="text-red-600 text-xs mt-1">{errors.minuteBundle}</p>}
                                             <p className="text-xs text-gray-500 mt-2">* Bundles cover calls to all local networks. International calls billed separately.</p>
                                         </div>

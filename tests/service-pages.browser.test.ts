@@ -223,6 +223,14 @@ const chooseFirstNativeOption = async (select: import('playwright-core').Locator
   return chooseNativeOptionByLabel(select, label);
 };
 
+const chooseCustomOption = async (page: Page, control: import('playwright-core').Locator, label: string) => {
+  await control.click();
+  assert.equal(await control.getAttribute('aria-expanded'), 'true', 'clicking the dropdown should open its menu');
+  await page.getByRole('option', { name: label, exact: true }).click();
+  assert.equal(await control.getAttribute('aria-expanded'), 'false', 'choosing an option should close its menu');
+  return label;
+};
+
 const mockSuccessfulFormspree = async (page: Page) => {
   const submissions: Record<string, unknown>[] = [];
   await page.route(FORMSPREE_ENDPOINT, async (route) => {
@@ -600,9 +608,9 @@ test('landline number order dropdowns update the summary and submit the selected
   try {
     const form = page.locator('#order-section form');
     await form.waitFor({ state: 'visible' });
-    const areaCode = await chooseFirstNativeOption(form.locator('#areaCode'));
-    const rental = await chooseFirstNativeOption(form.locator('#numberRental'));
-    const bundle = await chooseFirstNativeOption(form.locator('#minuteBundle'));
+    const areaCode = await chooseCustomOption(page, form.locator('#areaCode'), '010');
+    const rental = await chooseCustomOption(page, form.locator('#numberRental'), 'Monthly Rental (R49/pm)');
+    const bundle = await chooseCustomOption(page, form.locator('#minuteBundle'), '250 minutes - R99 pm');
     await form.locator('#name').fill('Landline Browser Check');
     await form.locator('#company').fill('Automated Test Company');
     await form.locator('#email').fill('landline@example.test');
@@ -610,16 +618,16 @@ test('landline number order dropdowns update the summary and submit the selected
     await form.locator('#terms').check();
 
     assert.equal(areaCode, '010');
-    assert.equal(rental, 'Monthly Rental - R49 pm');
-    assert.equal(bundle, '250 minutes');
+    assert.equal(rental, 'Monthly Rental (R49/pm)');
+    assert.equal(bundle, '250 minutes - R99 pm');
     assert.ok((await page.locator('#order-section').innerText()).includes('R148'));
 
     await form.getByRole('button', { name: 'Complete Sign Up', exact: true }).click();
     await page.getByRole('heading', { name: 'Application Received!', exact: true }).waitFor({ state: 'visible' });
     assert.equal(submissions.length, 1);
     assert.equal(submissions[0].areaCode, areaCode);
-    assert.equal(submissions[0].numberRental, rental);
-    assert.equal(submissions[0].minuteBundle, bundle);
+    assert.equal(submissions[0].numberRental, 'Monthly Rental - R49 pm');
+    assert.equal(submissions[0].minuteBundle, '250 minutes');
     assert.equal(submissions[0].total_due_now, 'R148.00');
   } finally {
     await page.close();

@@ -5,7 +5,7 @@ import { ChevronDown } from './icons';
 interface DropdownSelectProps {
   id: string;
   value: string;
-  options: string[];
+  options: Array<string | { value: string; label: string }>;
   placeholder: string;
   onChange: (value: string) => void;
   invalid?: boolean;
@@ -34,7 +34,10 @@ const DropdownSelect: React.FC<DropdownSelectProps> = ({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const listboxId = `${id}-options`;
-  const selectedIndex = options.indexOf(value);
+  const normalizedOptions = options.map((option) => (
+    typeof option === 'string' ? { value: option, label: option } : option
+  ));
+  const selectedIndex = normalizedOptions.findIndex((option) => option.value === value);
 
   const updateMenuPosition = useCallback(() => {
     const rect = buttonRef.current?.getBoundingClientRect();
@@ -155,7 +158,9 @@ const DropdownSelect: React.FC<DropdownSelectProps> = ({
           className="mt-2 flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900"
         >
           <option value="" disabled>{placeholder}</option>
-          {options.map((option) => <option key={option} value={option}>{option}</option>)}
+          {normalizedOptions.map((option) => (
+            <option key={option.value} value={option.value}>{option.label}</option>
+          ))}
         </select>
       </noscript>
 
@@ -173,22 +178,22 @@ const DropdownSelect: React.FC<DropdownSelectProps> = ({
             maxHeight: menuPosition.maxHeight,
           }}
         >
-          {options.map((option, index) => (
+          {normalizedOptions.map((option, index) => (
             <button
-              key={option}
+              key={option.value}
               id={`${id}-option-${index}`}
               type="button"
               role="option"
-              aria-selected={option === value}
+              aria-selected={option.value === value}
               tabIndex={-1}
               onMouseEnter={() => setActiveIndex(index)}
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => chooseOption(option)}
+              onClick={() => chooseOption(option.value)}
               className={`block w-full px-3 py-2 text-left text-sm ${
                 index === activeIndex ? 'bg-blue-50 text-brand-blue' : 'text-gray-900 hover:bg-gray-50'
               }`}
             >
-              {option}
+              {option.label}
             </button>
           ))}
         </div>,
