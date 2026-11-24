@@ -20,7 +20,20 @@ const SERVICE_AREAS = [
   { '@type': 'City', name: 'Polokwane' },
 ];
 const PRIVATE_PATHS = new Set([
+  '/admin',
+  '/admin/profiles',
+  '/admin/commissions',
+  '/admin/affiliate-emails',
+  '/admin/order-emails',
+  '/admin/submissions',
+  '/admin/smtp-settings',
   '/admin/affiliate-dashboard',
+  '/admin/affiliate-dashboard/profiles',
+  '/admin/affiliate-dashboard/commissions',
+  '/admin/affiliate-dashboard/affiliate-emails',
+  '/admin/affiliate-dashboard/order-emails',
+  '/admin/affiliate-dashboard/submissions',
+  '/admin/affiliate-dashboard/smtp-settings',
   '/referral/dashboard',
   '/sign-in',
   '/sign-up',
@@ -32,6 +45,13 @@ const SERVER_RENDERED_NOINDEX_PATHS = new Set(['/pbx-signup-confirmation']);
 const REDIRECTS: Record<string, string> = {
   '/login': '/sign-in',
   '/register': '/sign-up',
+  '/admin/affiliate-dashboard': '/admin',
+  '/admin/affiliate-dashboard/profiles': '/admin/profiles',
+  '/admin/affiliate-dashboard/commissions': '/admin/commissions',
+  '/admin/affiliate-dashboard/affiliate-emails': '/admin/affiliate-emails',
+  '/admin/affiliate-dashboard/order-emails': '/admin/order-emails',
+  '/admin/affiliate-dashboard/submissions': '/admin/submissions',
+  '/admin/affiliate-dashboard/smtp-settings': '/admin/smtp-settings',
 };
 const CITY_LANDING_PAGES = [
   'bloemfontein',

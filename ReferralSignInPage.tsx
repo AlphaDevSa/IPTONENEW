@@ -21,7 +21,7 @@ const ReferralSignInPage: React.FC = () => {
     setError('');
     try {
       const user = await login(email, password);
-      navigate(user.role === 'admin' ? '/admin/affiliate-dashboard' : '/referral/dashboard', { replace: true });
+      navigate(user.role === 'admin' ? '/admin' : '/referral/dashboard', { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in. Please try again.');
     } finally {

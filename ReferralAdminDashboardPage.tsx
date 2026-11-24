@@ -4,6 +4,7 @@ import { BankDetails, ReferralCommission, ReferralProfile, dateLabel, referralAp
 import { useAuth } from './AuthContext';
 import OrderEmailTemplateManager from './OrderEmailTemplateManager';
 import AdminFormSubmissions from './AdminFormSubmissions';
+import AffiliateEmailTemplateManager from './AffiliateEmailTemplateManager';
 
 interface AdminData {
   referrals: (ReferralProfile & {
@@ -13,18 +14,6 @@ interface AdminData {
     paid_cents: number | string;
   })[];
   commissions: ReferralCommission[];
-}
-
-interface EmailTemplate {
-  id: number;
-  name: string;
-  slug: string;
-  subject: string;
-  html_body: string;
-  is_active: boolean;
-  send_on_signup: boolean;
-  created_at: string;
-  updated_at: string;
 }
 
 interface SmtpSettingsData {
@@ -39,18 +28,17 @@ interface SmtpSettingsData {
   submissionRecipients: string[];
 }
 
-const newEmailTemplate = { name: '', subject: '', htmlBody: '', isActive: true, sendOnSignup: false };
 const newSmtpForm = { host: '', port: '587', secure: false, username: '', fromEmail: '', password: '', submissionRecipients: '' };
 const inputStyle = 'w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const buttonStyle = 'rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50';
 const adminNavigation = [
-  { label: 'Admin Dashboard', path: '/admin/affiliate-dashboard', description: 'Admin overview at a glance' },
-  { label: 'Referral Profiles', path: '/admin/affiliate-dashboard/profiles', description: 'Affiliate accounts and rates' },
-  { label: 'Commissions', path: '/admin/affiliate-dashboard/commissions', description: 'Add and review payouts' },
-  { label: 'Affiliate Emails', path: '/admin/affiliate-dashboard/affiliate-emails', description: 'Welcome and reusable templates' },
-  { label: 'Order Emails', path: '/admin/affiliate-dashboard/order-emails', description: 'Sales and customer messages' },
-  { label: 'Form Submissions', path: '/admin/affiliate-dashboard/submissions', description: 'Orders and website enquiries' },
-  { label: 'SMTP Settings', path: '/admin/affiliate-dashboard/smtp-settings', description: 'Email delivery configuration' },
+  { label: 'Admin Dashboard', path: '/admin', description: 'Admin overview at a glance' },
+  { label: 'Referral Profiles', path: '/admin/profiles', description: 'Affiliate accounts and rates' },
+  { label: 'Commissions', path: '/admin/commissions', description: 'Add and review payouts' },
+  { label: 'Affiliate Emails', path: '/admin/affiliate-emails', description: 'Welcome and reusable templates' },
+  { label: 'Order Emails', path: '/admin/order-emails', description: 'Sales and customer messages' },
+  { label: 'Form Submissions', path: '/admin/submissions', description: 'Orders and website enquiries' },
+  { label: 'SMTP Settings', path: '/admin/smtp-settings', description: 'Email delivery configuration' },
 ];
 
 const zarInputToCents = (value: string): number | null => {
@@ -71,7 +59,6 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
-  const [emailTemplates, setEmailTemplates] = useState<EmailTemplate[]>([]);
   const [smtpConfigured, setSmtpConfigured] = useState(false);
   const [smtpSettings, setSmtpSettings] = useState<SmtpSettingsData | null>(null);
   const [smtpForm, setSmtpForm] = useState(newSmtpForm);
@@ -80,11 +67,6 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const [smtpError, setSmtpError] = useState('');
   const [smtpNotice, setSmtpNotice] = useState('');
   const smtpFormTouched = useRef(false);
-  const [templateForm, setTemplateForm] = useState(newEmailTemplate);
-  const [editingTemplateId, setEditingTemplateId] = useState<number | null>(null);
-  const [templateSaving, setTemplateSaving] = useState(false);
-  const [templateError, setTemplateError] = useState('');
-  const [templateNotice, setTemplateNotice] = useState('');
   const [form, setForm] = useState({
     profileId: '',
     calculationMode: 'sale' as 'sale' | 'manual',
@@ -111,11 +93,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const refresh = useCallback(async () => {
     setLoading(true);
     setError('');
-    setTemplateError('');
     setSmtpError('');
-    const emailRequest = referralApi<{ templates: EmailTemplate[]; smtpConfigured: boolean }>('/api/admin/email-templates')
-      .then((emailData) => setEmailTemplates(emailData.templates))
-      .catch((err) => setTemplateError(err instanceof Error ? err.message : 'Unable to load email templates.'));
     const smtpRequest = referralApi<SmtpSettingsData>('/api/admin/smtp-settings')
       .then((smtpData) => {
         setSmtpConfigured(smtpData.configured);
@@ -140,7 +118,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-    await Promise.all([emailRequest, smtpRequest]);
+    await smtpRequest;
   }, []);
 
   const saveSmtpSettings = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -226,67 +204,6 @@ const ReferralAdminDashboardPage: React.FC = () => {
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update commission.');
-    }
-  };
-
-  const editEmailTemplate = (template: EmailTemplate) => {
-    setEditingTemplateId(template.id);
-    setTemplateForm({
-      name: template.name,
-      subject: template.subject,
-      htmlBody: template.html_body,
-      isActive: template.is_active,
-      sendOnSignup: template.send_on_signup,
-    });
-    setTemplateError('');
-    setTemplateNotice('');
-  };
-
-  const resetEmailTemplateForm = () => {
-    setEditingTemplateId(null);
-    setTemplateForm(newEmailTemplate);
-    setTemplateError('');
-    setTemplateNotice('');
-  };
-
-  const saveEmailTemplate = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setTemplateSaving(true);
-    setTemplateError('');
-    setTemplateNotice('');
-    try {
-      await referralApi(
-        editingTemplateId
-          ? `/api/admin/email-templates/${editingTemplateId}`
-          : '/api/admin/email-templates',
-        {
-          method: editingTemplateId ? 'PATCH' : 'POST',
-          body: JSON.stringify(templateForm),
-        },
-      );
-      setTemplateNotice(editingTemplateId ? 'Email template updated.' : 'Email template created.');
-      setEditingTemplateId(null);
-      setTemplateForm(newEmailTemplate);
-      await refresh();
-    } catch (err) {
-      setTemplateError(err instanceof Error ? err.message : 'Unable to save the email template.');
-    } finally {
-      setTemplateSaving(false);
-    }
-  };
-
-  const deleteEmailTemplate = async (template: EmailTemplate) => {
-    if (template.slug === 'welcome' || template.send_on_signup) return;
-    if (!window.confirm(`Delete the "${template.name}" email template?`)) return;
-    setTemplateError('');
-    setTemplateNotice('');
-    try {
-      await referralApi(`/api/admin/email-templates/${template.id}`, { method: 'DELETE' });
-      setTemplateNotice('Email template deleted.');
-      if (editingTemplateId === template.id) resetEmailTemplateForm();
-      await refresh();
-    } catch (err) {
-      setTemplateError(err instanceof Error ? err.message : 'Unable to delete the email template.');
     }
   };
 
@@ -587,19 +504,13 @@ const ReferralAdminDashboardPage: React.FC = () => {
           </div>
         </section>}
 
-        {(isAffiliateEmailsPage || isSmtpSettingsPage) && <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        {isSmtpSettingsPage && <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
             <div>
-              <h2 className="text-xl font-extrabold text-slate-950">{isAffiliateEmailsPage ? 'Affiliate email templates' : 'Email delivery settings'}</h2>
-              <p className="mt-2 text-sm text-slate-600">{isAffiliateEmailsPage ? 'Edit welcome emails and save reusable HTML templates.' : 'Configure the SMTP connection used to deliver affiliate and order emails.'}</p>
+              <h2 className="text-xl font-extrabold text-slate-950">Email delivery settings</h2>
+              <p className="mt-2 text-sm text-slate-600">Configure the SMTP connection used to deliver affiliate and order emails.</p>
             </div>
-            {isAffiliateEmailsPage && <button type="button" className={buttonStyle} onClick={resetEmailTemplateForm}>New template</button>}
           </div>
-          {isAffiliateEmailsPage && <p className={`mt-4 rounded-xl px-4 py-3 text-sm ${smtpConfigured ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
-            {smtpConfigured
-              ? 'SMTP delivery is configured. The active welcome template is sent when an affiliate signs up.'
-              : 'SMTP delivery is not configured. Templates can be saved, but welcome emails will not send until SMTP settings are saved here.'}
-          </p>}
           {isSmtpSettingsPage && <div className="mt-5 rounded-xl border border-slate-200 p-4">
             <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
               <div>
@@ -672,78 +583,9 @@ const ReferralAdminDashboardPage: React.FC = () => {
               </div>
             </form>
           </div>}
-          {isAffiliateEmailsPage && <p className="mt-3 text-xs text-slate-500">
-            Available placeholders: {'{{first_name}}'}, {'{{last_name}}'}, {'{{full_name}}'}, {'{{email}}'}, {'{{referral_code}}'}, {'{{referral_link}}'}, {'{{dashboard_url}}'}.
-          </p>}
-          {isAffiliateEmailsPage && templateError && <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{templateError}</p>}
-          {isAffiliateEmailsPage && templateNotice && <p role="status" className="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{templateNotice}</p>}
-
-          {isAffiliateEmailsPage && <div className="mt-5 grid gap-6 xl:grid-cols-2">
-            <div className="rounded-xl border border-slate-200">
-              <h3 className="border-b border-slate-100 px-4 py-3 text-sm font-bold text-slate-900">Saved templates</h3>
-              <div className="divide-y divide-slate-100">
-                {emailTemplates.map((template) => (
-                  <div key={template.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0">
-                      <p className="break-words font-bold text-slate-900">{template.name}</p>
-                      <p className="mt-1 break-words text-xs text-slate-500">{template.subject}</p>
-                      <div className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">
-                        {template.send_on_signup && <span className="rounded-full bg-blue-100 px-2.5 py-1 text-blue-800">Welcome on sign-up</span>}
-                        <span className={`rounded-full px-2.5 py-1 ${template.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{template.is_active ? 'Active' : 'Inactive'}</span>
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 gap-3">
-                      <button type="button" className="text-sm font-bold text-blue-700 underline" onClick={() => editEmailTemplate(template)}>Edit</button>
-                      <button
-                        type="button"
-                        disabled={template.slug === 'welcome' || template.send_on_signup}
-                        className="text-sm font-bold text-red-700 underline disabled:cursor-not-allowed disabled:opacity-40"
-                        onClick={() => void deleteEmailTemplate(template)}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </div>
-                ))}
-                {!emailTemplates.length && <p className="p-4 text-sm text-slate-500">No templates have been saved.</p>}
-              </div>
-            </div>
-
-            <form onSubmit={saveEmailTemplate} className="space-y-4 rounded-xl border border-slate-200 p-4">
-              <h3 className="text-sm font-bold text-slate-900">{editingTemplateId ? 'Edit email template' : 'Create email template'}</h3>
-              <label className="block text-sm font-semibold text-slate-700">Template name
-                <input className={`${inputStyle} mt-2`} required maxLength={100} value={templateForm.name} onChange={(event) => setTemplateForm({ ...templateForm, name: event.target.value })} />
-              </label>
-              <label className="block text-sm font-semibold text-slate-700">Email subject
-                <input className={`${inputStyle} mt-2`} required maxLength={200} value={templateForm.subject} onChange={(event) => setTemplateForm({ ...templateForm, subject: event.target.value })} />
-              </label>
-              <label className="block text-sm font-semibold text-slate-700">HTML email body
-                <textarea
-                  className={`${inputStyle} mt-2 min-h-72 font-mono text-xs leading-5`}
-                  required
-                  maxLength={30000}
-                  spellCheck={false}
-                  value={templateForm.htmlBody}
-                  onChange={(event) => setTemplateForm({ ...templateForm, htmlBody: event.target.value })}
-                />
-              </label>
-              <label className="flex items-center gap-3 text-sm font-semibold text-slate-700">
-                <input type="checkbox" checked={templateForm.isActive} onChange={(event) => setTemplateForm({ ...templateForm, isActive: event.target.checked, sendOnSignup: event.target.checked ? templateForm.sendOnSignup : false })} />
-                Template is active
-              </label>
-              <label className="flex items-center gap-3 text-sm font-semibold text-slate-700">
-                <input type="checkbox" checked={templateForm.sendOnSignup} onChange={(event) => setTemplateForm({ ...templateForm, sendOnSignup: event.target.checked, isActive: event.target.checked || templateForm.isActive })} />
-                Send this template on affiliate sign-up
-              </label>
-              <p className="text-xs text-slate-500">Only one active template can be sent on sign-up at a time.</p>
-              <div className="flex flex-wrap gap-3">
-                <button type="submit" disabled={templateSaving} className={buttonStyle}>{templateSaving ? 'Saving…' : editingTemplateId ? 'Save changes' : 'Create template'}</button>
-                {editingTemplateId && <button type="button" className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50" onClick={resetEmailTemplateForm}>Cancel edit</button>}
-              </div>
-            </form>
-          </div>}
         </section>}
 
+        {isAffiliateEmailsPage && <AffiliateEmailTemplateManager smtpConfigured={smtpConfigured} />}
         {isOrderEmailsPage && <OrderEmailTemplateManager />}
         {isFormSubmissionsPage && <AdminFormSubmissions />}
         </main>

@@ -120,6 +120,15 @@ const installApiMocks = async (
       await sendJson(route, 200, { templates: [], smtpConfigured: false });
       return;
     }
+    if (path === '/api/order-emails/admin' && request.method() === 'GET') {
+      await sendJson(route, 200, { templates: [], smtpConfigured: true, salesEmail: 'admin@iptone.co.za' });
+      return;
+    }
+    if (/^\/api\/order-emails\/admin\/[^/]+\/(?:sales|customer)\/test$/.test(path) && request.method() === 'POST') {
+      requests.push({ path, method: request.method(), body: parsedBody });
+      await sendJson(route, 200, { sent: true, to: parsedBody?.to });
+      return;
+    }
     if (path === '/api/admin/smtp-settings' && request.method() === 'GET') {
       await sendJson(route, 200, {
         configured: false,
@@ -163,10 +172,10 @@ const chooseNativeOptionByLabel = async (select: import('playwright-core').Locat
   assert.ok(index > 0, `the dropdown should contain "${label}" after its placeholder`);
   const value = await select.locator('option').nth(index).getAttribute('value');
   await select.click();
-  for (let step = 0; step < index; step += 1) {
-    await select.press('ArrowDown');
-  }
-  await select.press('Enter');
+  const listbox = select.page().getByRole('listbox').last();
+  await listbox.waitFor({ state: 'visible' });
+  await listbox.getByRole('option', { name: label, exact: true }).click();
+  await listbox.waitFor({ state: 'hidden' });
   assert.equal(await select.inputValue(), value);
   return value ?? '';
 };
@@ -233,7 +242,13 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
   await installApiMocks(page, adminUser, requests);
 
   try {
-    await page.goto(`${baseUrl}/admin/affiliate-dashboard/commissions`, { waitUntil: 'load', timeout: 30_000 });
+    await page.goto(`${baseUrl}/admin`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByRole('heading', { name: 'Admin Dashboard', exact: true }).waitFor({ state: 'visible' });
+    assert.equal(new URL(page.url()).pathname, '/admin');
+    await page.goto(`${baseUrl}/admin/affiliate-dashboard`, { waitUntil: 'load', timeout: 30_000 });
+    await page.waitForURL((url) => url.pathname === '/admin');
+
+    await page.goto(`${baseUrl}/admin/commissions`, { waitUntil: 'load', timeout: 30_000 });
     await page.getByRole('heading', { name: 'Commissions', exact: true }).waitFor({ state: 'visible' });
 
     const commissionForm = page.locator('form').nth(0);
@@ -244,7 +259,7 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
     await commissionForm.getByRole('button', { name: 'Add commission', exact: true }).click();
     await page.getByRole('status').getByText('Commission added to the referral account.', { exact: true }).waitFor({ state: 'visible' });
 
-    await page.goto(`${baseUrl}/admin/affiliate-dashboard/smtp-settings`, { waitUntil: 'load', timeout: 30_000 });
+    await page.goto(`${baseUrl}/admin/smtp-settings`, { waitUntil: 'load', timeout: 30_000 });
     await page.getByRole('heading', { name: 'SMTP Settings', exact: true }).waitFor({ state: 'visible' });
     const smtpForm = page.locator('form').first();
     await smtpForm.getByLabel('SMTP server').fill('smtp.example.test');
@@ -259,18 +274,46 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
     await page.getByRole('status').getByText('SMTP settings and submission recipients saved securely. Test the connection before relying on email delivery.', { exact: true })
       .waitFor({ state: 'visible' });
 
-    await page.goto(`${baseUrl}/admin/affiliate-dashboard/affiliate-emails`, { waitUntil: 'load', timeout: 30_000 });
+    await page.goto(`${baseUrl}/admin/affiliate-emails`, { waitUntil: 'load', timeout: 30_000 });
     await page.getByRole('heading', { name: 'Affiliate Emails', exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('heading', { name: 'Email preview', exact: true }).waitFor({ state: 'visible' });
+    const savedTemplateSelect = page.getByLabel('Saved template');
+    await savedTemplateSelect.click();
+    const savedTemplateMenu = page.getByRole('listbox').last();
+    await savedTemplateMenu.waitFor({ state: 'visible' });
+    await savedTemplateMenu.getByRole('option', { name: 'New template', exact: true }).click();
+    await savedTemplateMenu.waitFor({ state: 'hidden' });
     const templateForm = page.locator('form').first();
     await templateForm.getByLabel('Template name').fill('Browser test welcome');
     await templateForm.getByLabel('Email subject').fill('Welcome {{first_name}}');
     await templateForm.getByLabel('HTML email body').fill('<p>Welcome {{first_name}}</p>');
+    await page.frameLocator('iframe[title="Affiliate email preview"]').getByText('Welcome Alex', { exact: true })
+      .waitFor({ state: 'visible' });
     await templateForm.getByLabel('Template is active').check();
     await templateForm.getByLabel('Send this template on affiliate sign-up').check();
     await templateForm.getByRole('button', { name: 'Create template', exact: true }).click();
     await page.getByRole('status').getByText('Email template created.', { exact: true }).waitFor({ state: 'visible' });
 
-    await page.goto(`${baseUrl}/admin/affiliate-dashboard/profiles`, { waitUntil: 'load', timeout: 30_000 });
+    await page.goto(`${baseUrl}/admin/order-emails`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByRole('heading', { name: 'Order email templates', exact: true }).waitFor({ state: 'visible' });
+    const orderFormSelect = page.getByLabel('Order form');
+    await orderFormSelect.click();
+    const orderFormMenu = page.getByRole('listbox').last();
+    await orderFormMenu.waitFor({ state: 'visible' });
+    const firstOrderForm = orderFormMenu.getByRole('option').first();
+    const firstOrderFormLabel = (await firstOrderForm.innerText()).trim();
+    await firstOrderForm.click();
+    await orderFormMenu.waitFor({ state: 'hidden' });
+    assert.ok((await orderFormSelect.inputValue()).length > 0, `selected ${firstOrderFormLabel}`);
+    await page.getByLabel('Send test email to').fill('test-inbox@example.test');
+    await page.getByRole('button', { name: 'Send test email', exact: true }).click();
+    await page.getByRole('status').getByText('Test email sent to test-inbox@example.test.', { exact: true })
+      .waitFor({ state: 'visible' });
+    const testEmailRequest = requests.find((request) => request.path.includes('/test') && request.method === 'POST');
+    assert.equal(testEmailRequest?.body?.to, 'test-inbox@example.test');
+    assert.ok(typeof testEmailRequest?.body?.htmlBody === 'string');
+
+    await page.goto(`${baseUrl}/admin/profiles`, { waitUntil: 'load', timeout: 30_000 });
     await page.getByRole('heading', { name: 'Referral Profiles', exact: true }).waitFor({ state: 'visible' });
     await page.getByRole('button', { name: 'Manage', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Manage referral profile' });
@@ -316,7 +359,7 @@ test('admin submissions page lists entries and opens their details', { timeout: 
   await installApiMocks(page, adminUser, requests);
 
   try {
-    await page.goto(`${baseUrl}/admin/affiliate-dashboard/submissions`, { waitUntil: 'load', timeout: 30_000 });
+    await page.goto(`${baseUrl}/admin/submissions`, { waitUntil: 'load', timeout: 30_000 });
     await page.getByRole('heading', { name: 'Form Submissions', exact: true }).waitFor({ state: 'visible' });
     await page.locator('tbody').getByText('New Contact Enquiry', { exact: true }).waitFor({ state: 'visible' });
     await page.getByRole('button', { name: 'View submission: New Contact Enquiry', exact: true }).click();

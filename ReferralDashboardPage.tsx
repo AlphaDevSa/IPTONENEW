@@ -166,7 +166,7 @@ const ReferralDashboardPage: React.FC = () => {
     );
   }
   if (data?.role === 'admin') {
-    return <Navigate to="/admin/affiliate-dashboard" replace />;
+    return <Navigate to="/admin" replace />;
   }
   if (!data?.profile) {
     return (

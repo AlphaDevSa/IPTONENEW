@@ -11,6 +11,7 @@ import {
   type OrderEmailTemplate,
 } from './orderEmailCatalog';
 import { referralApi } from './referralApi';
+import { useAuth } from './AuthContext';
 
 interface TemplateResponse {
   forms: typeof orderEmailCatalog;
@@ -60,6 +61,7 @@ const previewHtml = (template: OrderEmailTemplate) => {
 };
 
 const OrderEmailTemplateManager: React.FC = () => {
+  const { user } = useAuth();
   const [templates, setTemplates] = useState<OrderEmailTemplate[]>([]);
   const [selectedForm, setSelectedForm] = useState<OrderEmailFormKey>(orderEmailCatalog[0].key);
   const [recipient, setRecipient] = useState<OrderEmailRecipient>('sales');
@@ -67,8 +69,14 @@ const OrderEmailTemplateManager: React.FC = () => {
   const [salesEmail, setSalesEmail] = useState('admin@iptone.co.za');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testRecipient, setTestRecipient] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    if (user?.email) setTestRecipient(user.email);
+  }, [user?.email]);
 
   useEffect(() => {
     referralApi<TemplateResponse>('/api/order-emails/admin')
@@ -143,6 +151,31 @@ const OrderEmailTemplateManager: React.FC = () => {
     }
   };
 
+  const sendTestEmail = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setTesting(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await referralApi<{ sent: boolean; to: string }>(
+        `/api/order-emails/admin/${selectedForm}/${recipient}/test`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            to: testRecipient,
+            subject: templateForEditing.subject,
+            htmlBody: templateForEditing.htmlBody,
+          }),
+        },
+      );
+      setNotice(`Test email sent to ${result.to}.`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to send the test email.');
+    } finally {
+      setTesting(false);
+    }
+  };
+
   return (
     <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <div>
@@ -205,6 +238,29 @@ const OrderEmailTemplateManager: React.FC = () => {
             </div>
             <p className="break-words text-xs text-slate-600">Subject: <span className="font-semibold">{preview.subject || '(no subject)'}</span></p>
           </div>
+          <form onSubmit={sendTestEmail} className="mb-4 grid gap-3 rounded-lg bg-slate-50 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+            <label className="block text-sm font-semibold text-slate-700">Send test email to
+              <input
+                className={`${inputStyle} mt-2`}
+                type="email"
+                required
+                maxLength={254}
+                autoComplete="email"
+                value={testRecipient}
+                onChange={(event) => setTestRecipient(event.target.value)}
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={!smtpConfigured || loading || saving || testing}
+              className={buttonStyle}
+            >
+              {testing ? 'Sending…' : 'Send test email'}
+            </button>
+            <p className="text-xs text-slate-500 sm:col-span-2">
+              Sends this selected template with sample order details only to the address above. The subject is marked [TEST].
+            </p>
+          </form>
           <iframe
             title={`${selectedLabel} ${recipient} email preview`}
             sandbox=""

@@ -9,6 +9,7 @@ import {
   ensureCustomerOrderEmailFooter,
   ensureCustomerOrderEmailSummary,
   orderEmailCatalog,
+  orderEmailSampleFields,
   type OrderEmailFormKey,
   type OrderEmailRecipient,
 } from '../orderEmailCatalog';
@@ -324,6 +325,58 @@ export function createOrderEmailRouter(pool: Pool) {
       });
     } catch {
       response.status(500).json({ error: 'Unable to load order email templates.' });
+    }
+  });
+
+  adminRouter.post('/:formKey/:recipient/test', async (request, response) => {
+    const formKey = request.params.formKey;
+    const recipient = request.params.recipient;
+    const to = typeof request.body?.to === 'string' ? request.body.to.trim().toLowerCase() : '';
+    if (!orderFormKeys.has(formKey) || (recipient !== 'sales' && recipient !== 'customer')) {
+      return response.status(400).json({ error: 'Choose a valid order form and email recipient.' });
+    }
+    if (!emailPattern.test(to)) {
+      return response.status(400).json({ error: 'Enter a valid address for the test email.' });
+    }
+    const templateInput = parseOrderTemplateInput(request.body || {});
+    if (!templateInput) {
+      return response.status(400).json({ error: 'Provide an email subject and HTML body before sending a test.' });
+    }
+
+    let transporter: ReturnType<typeof nodemailer.createTransport> | undefined;
+    try {
+      const smtp = await resolveSmtpConfig(pool);
+      if (!smtp) return response.status(503).json({ error: 'Configure SMTP before sending a test email.' });
+
+      const orderForm = orderEmailCatalog.find((entry) => entry.key === formKey)!;
+      const sampleFields = orderEmailSampleFields[formKey as OrderEmailFormKey];
+      const variables = buildOrderEmailVariables(
+        orderForm.label,
+        sampleFields,
+        `Test ${orderForm.label}`,
+      );
+      const subject = renderOrderTemplate(templateInput.subject, variables, false).slice(0, 200);
+      const templateHtml = recipient === 'customer'
+        ? ensureCustomerOrderEmailFooter(templateInput.htmlBody)
+        : templateInput.htmlBody;
+      const renderedHtml = renderOrderTemplate(templateHtml, variables, true);
+      const html = recipient === 'customer'
+        ? ensureCustomerOrderEmailSummary(renderedHtml, variables.order_summary_html)
+        : renderedHtml;
+
+      transporter = createSmtpTransporter(smtp);
+      await transporter.sendMail({
+        from: smtp.fromEmail,
+        to,
+        subject: `[TEST] ${subject}`,
+        html,
+      });
+      response.json({ sent: true, to });
+    } catch {
+      console.warn(`Order email test delivery failed for ${formKey}.`);
+      response.status(502).json({ error: 'Unable to send the test email. Check the SMTP connection and try again.' });
+    } finally {
+      transporter?.close();
     }
   });
 

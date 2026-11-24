@@ -212,10 +212,21 @@ const chooseNativeOptionByLabel = async (select: import('playwright-core').Locat
   assert.ok(index > 0, `the native select should contain "${label}" after its placeholder`);
   const value = await select.locator('option').nth(index).getAttribute('value');
   await select.click();
-  for (let step = 0; step < index; step += 1) {
-    await select.press('ArrowDown');
+  const listbox = select.page().getByRole('listbox').last();
+  let portalOpened = false;
+  try {
+    await listbox.waitFor({ state: 'visible', timeout: 1500 });
+    portalOpened = true;
+  } catch {
+    // Server-rendered no-JavaScript forms retain the browser's native select.
   }
-  await select.press('Enter');
+  if (portalOpened) {
+    await listbox.getByRole('option', { name: label, exact: true }).click();
+    await listbox.waitFor({ state: 'hidden' });
+  } else {
+    for (let step = 0; step < index; step += 1) await select.press('ArrowDown');
+    await select.press('Enter');
+  }
   assert.equal(await select.inputValue(), value);
   return value ?? '';
 };
@@ -317,8 +328,11 @@ const mockDelayedFormspree = async (page: Page) => {
 const fillRequiredHostedPbxForm = async (form: import('playwright-core').Locator) => {
   for (const select of await form.locator('select:visible').all()) {
     await select.click();
+    const listbox = form.page().getByRole('listbox').last();
+    await listbox.waitFor({ state: 'visible' });
     await select.press('ArrowDown');
     await select.press('Enter');
+    await listbox.waitFor({ state: 'hidden' });
   }
 
   for (const dropdown of await form.locator('button[role="combobox"]:visible').all()) {
@@ -927,8 +941,16 @@ for (const product of hostedPbxPages) {
       for (const select of nativeSelects) {
         const before = await select.inputValue();
         await select.click();
+        const nativeMenu = page.getByRole('listbox').last();
+        await nativeMenu.waitFor({ state: 'visible' });
+        await select.press('Escape');
+        await nativeMenu.waitFor({ state: 'hidden' });
+        await modal.waitFor({ state: 'visible' });
+        await select.click();
+        await nativeMenu.waitFor({ state: 'visible' });
         await select.press('ArrowDown');
         await select.press('Enter');
+        await nativeMenu.waitFor({ state: 'hidden' });
         const selected = await select.inputValue();
         assert.ok(selected && selected !== before, 'the native dropdown should select an option after a click');
         selectedValues.push(selected);

@@ -197,8 +197,11 @@ const openForm = async (
 const chooseNativeOption = async (select: Locator) => {
   const before = await select.inputValue();
   await select.click();
+  const listbox = select.page().getByRole('listbox').last();
+  await listbox.waitFor({ state: 'visible' });
   await select.press('ArrowDown');
   await select.press('Enter');
+  await listbox.waitFor({ state: 'hidden' });
   const selected = await select.inputValue();
   assert.ok(selected, 'clicking and choosing a dropdown option should set a value');
   assert.notEqual(selected, before, 'the dropdown selection should change');
