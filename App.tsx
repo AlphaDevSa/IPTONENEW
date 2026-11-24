@@ -320,6 +320,31 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     description: 'Review affiliate and referral tracking performance for IPT One campaigns, agents and partner sources.',
     keywords: 'affiliate dashboard, referral tracking, partner tracking, IPT One, campaign analytics',
   },
+  '/admin/affiliate-dashboard/profiles': {
+    title: 'Referral Profiles | IPT One Admin',
+    description: 'Manage IPT One affiliate profiles, commission rates, passwords and payout details.',
+    keywords: 'IPT One admin affiliate profiles',
+  },
+  '/admin/affiliate-dashboard/commissions': {
+    title: 'Commissions | IPT One Admin',
+    description: 'Record, review and update affiliate commission entries in the IPT One admin portal.',
+    keywords: 'IPT One admin commissions',
+  },
+  '/admin/affiliate-dashboard/affiliate-emails': {
+    title: 'Affiliate Email Templates | IPT One Admin',
+    description: 'Manage reusable affiliate welcome and notification email templates.',
+    keywords: 'IPT One affiliate email templates',
+  },
+  '/admin/affiliate-dashboard/order-emails': {
+    title: 'Order Email Templates | IPT One Admin',
+    description: 'Preview and edit sales and customer emails for IPT One order forms.',
+    keywords: 'IPT One order email templates',
+  },
+  '/admin/affiliate-dashboard/smtp-settings': {
+    title: 'SMTP Settings | IPT One Admin',
+    description: 'Configure email delivery for IPT One affiliate and order notifications.',
+    keywords: 'IPT One SMTP settings',
+  },
   '/referral/dashboard': {
     title: 'Affiliate Dashboard Sign In | IPT One Telecoms',
     description: 'Sign in to manage your IPT One affiliate profile, referral links and commission activity.',
@@ -414,6 +439,11 @@ export const routeComponents: { [key: string]: React.LazyExoticComponent<React.C
   '/partners/resellers': ResellersPage,
   '/partners/wholesale': WholesalePage,
   '/admin/affiliate-dashboard': ReferralAdminDashboardPage,
+  '/admin/affiliate-dashboard/profiles': ReferralAdminDashboardPage,
+  '/admin/affiliate-dashboard/commissions': ReferralAdminDashboardPage,
+  '/admin/affiliate-dashboard/affiliate-emails': ReferralAdminDashboardPage,
+  '/admin/affiliate-dashboard/order-emails': ReferralAdminDashboardPage,
+  '/admin/affiliate-dashboard/smtp-settings': ReferralAdminDashboardPage,
   '/referral/dashboard': ReferralDashboardPage,
   '/sign-in': ReferralSignInPage,
   '/sign-up': ReferralSignUpPage,
@@ -717,8 +747,9 @@ export default function App() {
     const metadata = pageMetadata[metadataKey] || pageMetadata['/'];
     const breadcrumbTrail = generateBreadcrumbTrail(currentPath);
     
-    const privatePaths = ['/admin/affiliate-dashboard', '/referral/dashboard', '/sign-in', '/sign-up', '/forgot-password', '/reset-password', '/pbx-signup-confirmation'];
-    const isIndexable = Boolean(routeComponents[currentPath] && pageMetadata[currentPath] && !privatePaths.includes(currentPath));
+    const privatePaths = ['/referral/dashboard', '/sign-in', '/sign-up', '/forgot-password', '/reset-password', '/pbx-signup-confirmation'];
+    const isPrivatePath = privatePaths.includes(currentPath) || currentPath.startsWith('/admin/affiliate-dashboard');
+    const isIndexable = Boolean(routeComponents[currentPath] && pageMetadata[currentPath] && !isPrivatePath);
     updateSeoTags(metadata, currentPath, isIndexable);
     updateStructuredData(currentPath, breadcrumbTrail);
     analytics.pageview(currentPath);
@@ -729,7 +760,8 @@ export default function App() {
   }, [currentPath, generateBreadcrumbTrail, location.search]);
 
   const isAuthRoute = ['/sign-in', '/sign-up', '/forgot-password', '/reset-password'].includes(currentPath);
-  const isPortalRoute = isAuthRoute || currentPath === '/referral/dashboard';
+  const isAdminRoute = currentPath.startsWith('/admin/affiliate-dashboard');
+  const isPortalRoute = isAuthRoute || currentPath === '/referral/dashboard' || isAdminRoute;
   const crawlablePage = useContext(CrawlablePageContext);
   const PageComponent = isAuthRoute
     ? routeComponents[currentPath]
@@ -774,7 +806,7 @@ export default function App() {
   return (
     <NavigationProvider value={navigate}>
       {isPortalRoute ? (
-        <div className="min-h-screen bg-slate-50 px-4 py-8">
+        <div className={isAdminRoute ? 'min-h-screen bg-slate-50' : 'min-h-screen bg-slate-50 px-4 py-8'}>
           <PageComponent />
         </div>
       ) : (

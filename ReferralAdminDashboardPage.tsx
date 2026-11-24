@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BankDetails, ReferralCommission, ReferralProfile, dateLabel, referralApi, zar } from './referralApi';
 import { useAuth } from './AuthContext';
 import OrderEmailTemplateManager from './OrderEmailTemplateManager';
@@ -41,6 +41,14 @@ const newEmailTemplate = { name: '', subject: '', htmlBody: '', isActive: true, 
 const newSmtpForm = { host: '', port: '587', secure: false, username: '', fromEmail: '', password: '' };
 const inputStyle = 'w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const buttonStyle = 'rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50';
+const adminNavigation = [
+  { label: 'Overview', path: '/admin/affiliate-dashboard', description: 'Performance at a glance' },
+  { label: 'Referral Profiles', path: '/admin/affiliate-dashboard/profiles', description: 'Affiliate accounts and rates' },
+  { label: 'Commissions', path: '/admin/affiliate-dashboard/commissions', description: 'Add and review payouts' },
+  { label: 'Affiliate Emails', path: '/admin/affiliate-dashboard/affiliate-emails', description: 'Welcome and reusable templates' },
+  { label: 'Order Emails', path: '/admin/affiliate-dashboard/order-emails', description: 'Sales and customer messages' },
+  { label: 'SMTP Settings', path: '/admin/affiliate-dashboard/smtp-settings', description: 'Email delivery configuration' },
+];
 
 const zarInputToCents = (value: string): number | null => {
   const trimmed = value.trim();
@@ -53,6 +61,7 @@ const zarInputToCents = (value: string): number | null => {
 const ReferralAdminDashboardPage: React.FC = () => {
   const { isLoaded, user, logout } = useAuth();
   const isSignedIn = Boolean(user);
+  const location = useLocation();
   const navigate = useNavigate();
   const [data, setData] = useState<AdminData>({ referrals: [], commissions: [] });
   const [loading, setLoading] = useState(true);
@@ -397,26 +406,54 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const calculatedCommissionCents = saleAmountCents !== null && selectedCommissionRate > 0
     ? Math.round(saleAmountCents * Math.round(selectedCommissionRate * 100) / 10000)
     : null;
+  const activePage = adminNavigation.find((item) => item.path === location.pathname) || adminNavigation[0];
+  const isOverviewPage = activePage.label === 'Overview';
+  const isProfilesPage = activePage.label === 'Referral Profiles';
+  const isCommissionsPage = activePage.label === 'Commissions';
+  const isAffiliateEmailsPage = activePage.label === 'Affiliate Emails';
+  const isOrderEmailsPage = activePage.label === 'Order Emails';
+  const isSmtpSettingsPage = activePage.label === 'SMTP Settings';
 
   return (
-    <section className="min-h-screen bg-slate-50 px-4 py-12 sm:py-16">
-      <div className="mx-auto max-w-7xl">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div>
-            <p className="text-sm font-bold uppercase tracking-[0.18em] text-blue-700">IPT One · Administration</p>
-            <h1 className="mt-2 text-3xl font-black text-slate-950 sm:text-4xl">Referral manager</h1>
-            <p className="mt-2 text-slate-600">Manage partner profiles, link activity and commission payments.</p>
+    <section className="min-h-screen bg-[#f3f6fb] text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-[1600px] flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-700 text-lg font-black text-white">IP</span>
+            <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">IPT One</p><p className="text-lg font-extrabold text-slate-950">Affiliate administration</p></div>
           </div>
-          <div className="flex gap-3">
-            <button className={buttonStyle} onClick={() => void refresh()}>Refresh data</button>
-            <button className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50" onClick={() => void signOut()}>Sign out</button>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="mr-2 hidden text-sm text-slate-500 sm:inline">{user?.email}</span>
+            <button className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50" onClick={() => void refresh()}>Refresh</button>
+            <button className={buttonStyle} onClick={() => void signOut()}>Sign out</button>
           </div>
         </div>
+      </header>
+      <div className="mx-auto grid max-w-[1600px] gap-6 px-4 py-5 sm:px-6 lg:grid-cols-[260px_minmax(0,1fr)] lg:px-8 lg:py-8">
+        <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-3 shadow-sm lg:sticky lg:top-6">
+          <p className="px-3 pb-2 pt-2 text-xs font-bold uppercase tracking-wider text-slate-400">Manage</p>
+          <nav aria-label="Admin sections" className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
+            {adminNavigation.map((item) => {
+              const isActive = item.path === activePage.path;
+              return <Link key={item.path} to={item.path} aria-current={isActive ? 'page' : undefined} className={`min-w-max rounded-xl px-3 py-3 transition-colors lg:min-w-0 ${isActive ? 'bg-blue-50 text-blue-800 ring-1 ring-inset ring-blue-100' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'}`}>
+                <span className="block text-sm font-bold">{item.label}</span>
+                <span className={`mt-0.5 hidden text-xs lg:block ${isActive ? 'text-blue-700' : 'text-slate-400'}`}>{item.description}</span>
+              </Link>;
+            })}
+          </nav>
+          <div className="mt-4 hidden rounded-xl bg-slate-50 p-3 lg:block"><p className="text-xs font-semibold text-slate-500">Signed in as</p><p className="mt-1 break-all text-sm font-bold text-slate-800">{user?.email}</p></div>
+        </aside>
+        <main className="min-w-0">
+          <div className="mb-6">
+            <p className="text-sm font-semibold text-blue-700">Affiliate portal · Admin</p>
+            <h1 className="mt-1 text-3xl font-black tracking-tight text-slate-950">{activePage.label}</h1>
+            <p className="mt-1 text-sm text-slate-500">{activePage.description}</p>
+          </div>
         {error && <p role="alert" className="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         {notice && <p role="status" className="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
-        {loading && <p role="status" className="mt-4 text-sm text-slate-500">Loading referral records in the background. Email settings can be edited now.</p>}
+        {loading && <p role="status" className="mt-4 text-sm text-slate-500">Loading admin records…</p>}
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        {isOverviewPage && <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {[
             ['Affiliate profiles', data.referrals.length],
             ['Awaiting approval', data.referrals.filter((profile) => !profile.is_active).length],
@@ -424,10 +461,18 @@ const ReferralAdminDashboardPage: React.FC = () => {
             ['Outstanding commissions', zar(totalOutstanding)],
             ['Paid commissions', zar(totalPaid)],
           ].map(([label, value]) => <div key={label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">{label}</p><p className="mt-3 text-2xl font-black text-slate-950">{value}</p></div>)}
-        </div>
+        </div>}
 
-        <div className="mt-8 grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
-          <form onSubmit={addCommission} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        {isOverviewPage && <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {adminNavigation.slice(1).map((item) => <Link key={item.path} to={item.path} className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md">
+            <span className="text-base font-extrabold text-slate-900 group-hover:text-blue-800">{item.label}</span>
+            <p className="mt-2 text-sm text-slate-500">{item.description}</p>
+            <span className="mt-4 inline-block text-sm font-bold text-blue-700">Open section →</span>
+          </Link>)}
+        </div>}
+
+        {(isCommissionsPage || isProfilesPage) && <div className="mt-8 grid gap-6 lg:grid-cols-1">
+          {isCommissionsPage && <form onSubmit={addCommission} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="text-xl font-extrabold text-slate-950">Add commission</h2>
             <p className="mt-2 text-sm text-slate-600">Calculate commission from a sale or record a manual adjustment.</p>
             <label className="mt-5 block text-sm font-semibold text-slate-700">Referral partner
@@ -485,9 +530,9 @@ const ReferralAdminDashboardPage: React.FC = () => {
               <input className={`${inputStyle} mt-2`} required maxLength={240} placeholder="e.g. Fibre installation referral" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             </label>
             <button disabled={saving || (form.calculationMode === 'sale' && (!selectedAffiliate || selectedCommissionRate <= 0 || saleAmountCents === null))} className={`${buttonStyle} mt-5`}>{saving ? 'Saving…' : 'Add commission'}</button>
-          </form>
+          </form>}
 
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          {isProfilesPage && <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="border-b border-slate-100 px-6 py-5"><h2 className="text-xl font-extrabold text-slate-950">Referral profiles</h2><p className="mt-1 text-sm text-slate-600">Edit partner details or pause/refuse new referral tracking.</p></div>
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
@@ -505,10 +550,10 @@ const ReferralAdminDashboardPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
-          </section>
-        </div>
+          </section>}
+        </div>}
 
-        <section className="mt-8 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        {isCommissionsPage && <section className="mt-8 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-100 px-6 py-5"><h2 className="text-xl font-extrabold text-slate-950">Commission ledger</h2><p className="mt-1 text-sm text-slate-600">Update each entry as it is approved or paid.</p></div>
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
@@ -530,22 +575,22 @@ const ReferralAdminDashboardPage: React.FC = () => {
               </tbody>
             </table>
           </div>
-        </section>
+        </section>}
 
-        <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        {(isAffiliateEmailsPage || isSmtpSettingsPage) && <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
             <div>
-              <h2 className="text-xl font-extrabold text-slate-950">Affiliate email templates</h2>
-              <p className="mt-2 text-sm text-slate-600">Edit welcome emails and save reusable HTML templates.</p>
+              <h2 className="text-xl font-extrabold text-slate-950">{isAffiliateEmailsPage ? 'Affiliate email templates' : 'Email delivery settings'}</h2>
+              <p className="mt-2 text-sm text-slate-600">{isAffiliateEmailsPage ? 'Edit welcome emails and save reusable HTML templates.' : 'Configure the SMTP connection used to deliver affiliate and order emails.'}</p>
             </div>
-            <button type="button" className={buttonStyle} onClick={resetEmailTemplateForm}>New template</button>
+            {isAffiliateEmailsPage && <button type="button" className={buttonStyle} onClick={resetEmailTemplateForm}>New template</button>}
           </div>
-          <p className={`mt-4 rounded-xl px-4 py-3 text-sm ${smtpConfigured ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
+          {isAffiliateEmailsPage && <p className={`mt-4 rounded-xl px-4 py-3 text-sm ${smtpConfigured ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
             {smtpConfigured
               ? 'SMTP delivery is configured. The active welcome template is sent when an affiliate signs up.'
               : 'SMTP delivery is not configured. Templates can be saved, but welcome emails will not send until SMTP settings are saved here.'}
-          </p>
-          <div className="mt-5 rounded-xl border border-slate-200 p-4">
+          </p>}
+          {isSmtpSettingsPage && <div className="mt-5 rounded-xl border border-slate-200 p-4">
             <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
               <div>
                 <h3 className="font-bold text-slate-900">SMTP delivery settings</h3>
@@ -601,14 +646,14 @@ const ReferralAdminDashboardPage: React.FC = () => {
                 </button>
               </div>
             </form>
-          </div>
-          <p className="mt-3 text-xs text-slate-500">
+          </div>}
+          {isAffiliateEmailsPage && <p className="mt-3 text-xs text-slate-500">
             Available placeholders: {'{{first_name}}'}, {'{{last_name}}'}, {'{{full_name}}'}, {'{{email}}'}, {'{{referral_code}}'}, {'{{referral_link}}'}, {'{{dashboard_url}}'}.
-          </p>
-          {templateError && <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{templateError}</p>}
-          {templateNotice && <p role="status" className="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{templateNotice}</p>}
+          </p>}
+          {isAffiliateEmailsPage && templateError && <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{templateError}</p>}
+          {isAffiliateEmailsPage && templateNotice && <p role="status" className="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{templateNotice}</p>}
 
-          <div className="mt-5 grid gap-6 xl:grid-cols-2">
+          {isAffiliateEmailsPage && <div className="mt-5 grid gap-6 xl:grid-cols-2">
             <div className="rounded-xl border border-slate-200">
               <h3 className="border-b border-slate-100 px-4 py-3 text-sm font-bold text-slate-900">Saved templates</h3>
               <div className="divide-y divide-slate-100">
@@ -671,10 +716,11 @@ const ReferralAdminDashboardPage: React.FC = () => {
                 {editingTemplateId && <button type="button" className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50" onClick={resetEmailTemplateForm}>Cancel edit</button>}
               </div>
             </form>
-          </div>
-        </section>
+          </div>}
+        </section>}
 
-        <OrderEmailTemplateManager />
+        {isOrderEmailsPage && <OrderEmailTemplateManager />}
+        </main>
       </div>
 
       {selectedProfile && <div role="dialog" aria-modal="true" aria-labelledby="edit-referral-title" className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4">
