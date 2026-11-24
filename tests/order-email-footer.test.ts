@@ -14,6 +14,12 @@ test('every default customer order email includes the requested contact footer',
     assert.ok(template.htmlBody.includes('0735491101'), form.key);
     assert.ok(template.htmlBody.includes('0836000152'), form.key);
     assert.ok(template.htmlBody.includes('reply to this email'), form.key);
+    assert.ok(template.htmlBody.includes('We still require some additional information from you:'), form.key);
+    assert.ok(template.htmlBody.includes('Physical Address:'), form.key);
+    assert.ok(template.htmlBody.includes('ID Number/Passport Number:'), form.key);
+    assert.ok(template.htmlBody.includes('Email Address:'), form.key);
+    assert.ok(template.htmlBody.includes('Phone Number:'), form.key);
+    assert.ok(template.htmlBody.includes('Please reply to this email with the above information.'), form.key);
   }
 });
 
@@ -28,6 +34,7 @@ test('saved customer templates replace the previous footer without duplicating i
   assert.ok(updated.includes('admin@iptone.co.za'));
   assert.ok(updated.includes('0735491101'));
   assert.ok(updated.includes('0836000152'));
+  assert.ok(updated.includes('Please reply to this email with the above information.'));
   assert.ok(!updated.includes('IPT One Telecoms ·'));
   assert.equal((repeated.match(/data-iptone-customer-footer="true"/g) || []).length, 1);
 });
