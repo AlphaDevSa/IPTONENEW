@@ -89,3 +89,23 @@ test('mobile CLI email sample uses a real selected mobile range', () => {
   assert.ok(!sample.cli_range.includes('012 range'));
   assert.ok(buildCustomerOrderEmailSummary(sample).includes('Vodacom - 082 / 076'));
 });
+
+test('customer email summaries include the monthly price for a selected minute bundle', () => {
+  const fromNameOnly = buildCustomerOrderEmailSummary({ minuteBundle: '500 minutes' });
+  const fromPricedOption = buildCustomerOrderEmailSummary({ minute_bundle: '500 minutes - R199 pm' });
+
+  assert.ok(fromNameOnly.includes('Monthly minute bundle price'));
+  assert.ok(fromNameOnly.includes('R199'));
+  assert.ok(fromPricedOption.includes('Monthly minute bundle price'));
+  assert.ok(fromPricedOption.includes('R199'));
+});
+
+test('customer email summary appears after submitted details, including in saved templates', () => {
+  const template = defaultOrderEmailTemplate('landline-numbers', 'customer').htmlBody;
+  assert.ok(template.indexOf('data-iptone-submitted-details') < template.indexOf('{{order_summary_html}}'));
+
+  const savedTemplate = '<html><body>{{order_summary_html}}<h2>Your submitted details</h2><table><tr><td>Values</td></tr></table></body></html>';
+  const summary = buildCustomerOrderEmailSummary({ total_due_now: 'R248.00', monthly_recurring: 'R248.00' });
+  const arranged = ensureCustomerOrderEmailSummary(savedTemplate, summary);
+  assert.ok(arranged.indexOf('</table>') < arranged.indexOf('data-iptone-order-summary'));
+});

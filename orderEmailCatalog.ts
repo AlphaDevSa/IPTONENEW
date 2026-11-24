@@ -89,9 +89,32 @@ export const buildCustomerOrderEmailSummary = (fields: Record<string, string>) =
   const onceOffFees = getOrderField(fields, 'once_off_fee', 'activation_fee', 'upfront_payment_due');
   const amountDueNow = getOrderField(fields, 'total_due_now', 'total_signup_cost', 'upfront_payment_due');
   const monthlyFees = getOrderField(fields, 'monthly_recurring', 'monthly_cost');
+  const minuteBundle = getOrderField(fields, 'minute_bundle', 'minuteBundle');
+  const bundleAmountMatch = minuteBundle.match(/R\s*([\d][\d\s,]*(?:\.\d{1,2})?)/i);
+  const bundleAmount = bundleAmountMatch
+    ? Number(bundleAmountMatch[1].replace(/[\s,]/g, ''))
+    : (() => {
+      const minutesMatch = minuteBundle.match(/([\d\s,]+)\s*minutes?/i);
+      const minutes = minutesMatch ? Number(minutesMatch[1].replace(/[^\d]/g, '')) : 0;
+      const monthlyRates: Record<number, number> = {
+        250: 99,
+        500: 199,
+        750: 289,
+        1000: 395,
+        2000: 790,
+        2500: 980,
+        5000: 1750,
+        10000: 2950,
+      };
+      return monthlyRates[minutes] || null;
+    })();
+  const formattedBundleAmount = bundleAmount !== null && Number.isFinite(bundleAmount)
+    ? `R${new Intl.NumberFormat('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(bundleAmount)} / month`
+    : 'To be confirmed';
   const selectedRows = [
     ['Area code', getOrderField(fields, 'area_code', 'areaCode')],
-    ['Minute bundle', getOrderField(fields, 'minute_bundle', 'minuteBundle')],
+    ['Minute bundle', minuteBundle],
+    ...(minuteBundle !== 'To be confirmed' ? [['Monthly minute bundle price', formattedBundleAmount]] : []),
     ['CLI range', getOrderField(fields, 'cli_range', 'cliRange')],
   ].filter(([, value]) => value !== 'To be confirmed');
   const selections = selectedRows.map(([label, value]) =>
@@ -111,6 +134,20 @@ export const buildCustomerOrderEmailSummary = (fields: Record<string, string>) =
 
 export const ensureCustomerOrderEmailSummary = (html: string, summaryHtml: string) => {
   const markedSummary = /<div[^>]*data-iptone-order-summary=["']true["'][\s\S]*?<\/div>/i;
+  const withoutSummary = html.replace(markedSummary, '').replace('{{order_summary_html}}', '');
+  const detailsTable = /<table\b[^>]*data-iptone-submitted-details=["']true["'][\s\S]*?<\/table>/i.exec(withoutSummary);
+  if (detailsTable?.index !== undefined) {
+    const insertAt = detailsTable.index + detailsTable[0].length;
+    return `${withoutSummary.slice(0, insertAt)}${summaryHtml}${withoutSummary.slice(insertAt)}`;
+  }
+  const detailsHeading = /<h[1-6]\b[^>]*>\s*Your submitted details\s*<\/h[1-6]>/i.exec(withoutSummary);
+  if (detailsHeading?.index !== undefined) {
+    const tableEnd = withoutSummary.indexOf('</table>', detailsHeading.index + detailsHeading[0].length);
+    if (tableEnd >= 0) {
+      const insertAt = tableEnd + '</table>'.length;
+      return `${withoutSummary.slice(0, insertAt)}${summaryHtml}${withoutSummary.slice(insertAt)}`;
+    }
+  }
   if (markedSummary.test(html)) return html.replace(markedSummary, summaryHtml);
   if (html.includes('{{order_summary_html}}')) return html.replace('{{order_summary_html}}', summaryHtml);
 
@@ -163,9 +200,9 @@ export const defaultOrderEmailTemplate = (
       <p style="margin:0 0 8px;color:#2052d5;font-size:12px;font-weight:bold;letter-spacing:.12em;text-transform:uppercase">Order confirmation</p>
       <h1 style="margin:0 0 12px;font-size:24px;line-height:1.3">Thank you, {{customer_name}}</h1>
       <p style="margin:0 0 22px;color:#475569;line-height:1.6">We have received your ${formLabel.toLowerCase()}. Our team will review the details and contact you.</p>
-      {{order_summary_html}}
       <h2 style="margin:0 0 12px;font-size:16px">Your submitted details</h2>
-      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">{{fields_html}}</table>
+      <table data-iptone-submitted-details="true" role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">{{fields_html}}</table>
+      {{order_summary_html}}
     `, customerOrderEmailFooter),
   };
 };
