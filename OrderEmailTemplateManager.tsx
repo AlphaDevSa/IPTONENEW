@@ -14,6 +14,7 @@ interface TemplateResponse {
   forms: typeof orderEmailCatalog;
   templates: OrderEmailTemplate[];
   smtpConfigured: boolean;
+  salesEmail: string;
 }
 
 const inputStyle = 'w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
@@ -58,6 +59,7 @@ const OrderEmailTemplateManager: React.FC = () => {
   const [selectedForm, setSelectedForm] = useState<OrderEmailFormKey>(orderEmailCatalog[0].key);
   const [recipient, setRecipient] = useState<OrderEmailRecipient>('sales');
   const [smtpConfigured, setSmtpConfigured] = useState(false);
+  const [salesEmail, setSalesEmail] = useState('admin@iptone.co.za');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -68,6 +70,7 @@ const OrderEmailTemplateManager: React.FC = () => {
       .then((result) => {
         setTemplates(result.templates);
         setSmtpConfigured(result.smtpConfigured);
+        setSalesEmail(result.salesEmail);
       })
       .catch((reason) => setError(reason instanceof Error ? reason.message : 'Unable to load order templates.'))
       .finally(() => setLoading(false));
@@ -193,7 +196,7 @@ const OrderEmailTemplateManager: React.FC = () => {
           <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h3 className="font-bold text-slate-900">Email preview</h3>
-              <p className="text-xs text-slate-500">To: {recipient === 'sales' ? 'admin@iptone.co.za' : orderEmailSampleFields[selectedForm].email}</p>
+              <p className="text-xs text-slate-500">To: {recipient === 'sales' ? salesEmail : orderEmailSampleFields[selectedForm].email}</p>
             </div>
             <p className="break-words text-xs text-slate-600">Subject: <span className="font-semibold">{preview.subject || '(no subject)'}</span></p>
           </div>

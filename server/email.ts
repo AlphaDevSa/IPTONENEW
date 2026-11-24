@@ -38,6 +38,7 @@ type ResolvedSmtpConfig = SmtpSettingsPayload & {
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const orderFormKeys = new Set<string>(orderEmailCatalog.map((entry) => entry.key));
+const getOrderSalesEmail = () => process.env.ORDER_SALES_EMAIL?.trim() || 'admin@iptone.co.za';
 
 const smtpEncryptionKey = () => crypto
   .createHash('sha256')
@@ -288,7 +289,7 @@ export function createOrderEmailRouter(pool: Pool) {
       if (!smtp) {
         return response.status(503).json({ code: 'smtp_not_configured', error: 'Email delivery is not configured yet.' });
       }
-      const salesEmail = process.env.ORDER_SALES_EMAIL?.trim() || 'admin@iptone.co.za';
+      const salesEmail = getOrderSalesEmail();
       if (!emailPattern.test(salesEmail)) {
         return response.status(500).json({ error: 'The order recipient email address is not configured correctly.' });
       }
@@ -352,7 +353,12 @@ export function createOrderEmailRouter(pool: Pool) {
           updatedAt: row?.updated_at ?? null,
         };
       }));
-      response.json({ forms: orderEmailCatalog, templates, smtpConfigured: Boolean(await resolveSmtpConfig(pool)) });
+      response.json({
+        forms: orderEmailCatalog,
+        templates,
+        smtpConfigured: Boolean(await resolveSmtpConfig(pool)),
+        salesEmail: getOrderSalesEmail(),
+      });
     } catch {
       response.status(500).json({ error: 'Unable to load order email templates.' });
     }

@@ -649,8 +649,8 @@ test('Telkom One order shows a failure and succeeds when the customer retries', 
     assert.equal(submissions.length, 1);
 
     await Promise.all([
-      page.waitForRequest((request) => (
-        request.url() === FORMSPREE_ENDPOINT && request.method() === 'POST'
+      page.waitForResponse((response) => (
+        response.url() === FORMSPREE_ENDPOINT && response.request().method() === 'POST'
       )),
       submitButton.click(),
     ]);
@@ -1001,7 +1001,7 @@ for (const product of hostedPbxPages) {
 
       const submitButton = form.locator('button[type="submit"]');
       const requestStarted = page.waitForRequest((request) => (
-        request.url() === FORMSPREE_ENDPOINT && request.method() === 'POST'
+        request.url().includes('/api/order-emails/submit') && request.method() === 'POST'
       ));
       await submitButton.click();
       await requestStarted;
