@@ -117,7 +117,11 @@ const installApiMocks = async (
       return;
     }
     if (path === '/api/admin/email-templates' && request.method() === 'GET') {
-      await sendJson(route, 200, { templates: [], smtpConfigured: false });
+      await sendJson(route, 200, { templates: [], smtpConfigured: true });
+      return;
+    }
+    if (path === '/api/admin/email-templates/test' && request.method() === 'POST') {
+      await sendJson(route, 200, { sent: true, to: parsedBody?.to });
       return;
     }
     if (path === '/api/order-emails/admin' && request.method() === 'GET') {
@@ -131,7 +135,7 @@ const installApiMocks = async (
     }
     if (path === '/api/admin/smtp-settings' && request.method() === 'GET') {
       await sendJson(route, 200, {
-        configured: false,
+        configured: true,
         source: 'none',
         host: '',
         port: 587,
@@ -289,6 +293,10 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
     await templateForm.getByLabel('HTML email body').fill('<p>Welcome {{first_name}}</p>');
     await page.frameLocator('iframe[title="Affiliate email preview"]').getByText('Welcome Alex', { exact: true })
       .waitFor({ state: 'visible' });
+    await page.getByLabel('Send test email to').fill('affiliate-test@example.test');
+    await page.getByRole('button', { name: 'Send test email', exact: true }).click();
+    await page.getByRole('status').getByText('Test email sent to affiliate-test@example.test.', { exact: true })
+      .waitFor({ state: 'visible' });
     await templateForm.getByLabel('Template is active').check();
     await templateForm.getByLabel('Send this template on affiliate sign-up').check();
     await templateForm.getByRole('button', { name: 'Create template', exact: true }).click();
@@ -309,7 +317,7 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
     await page.getByRole('button', { name: 'Send test email', exact: true }).click();
     await page.getByRole('status').getByText('Test email sent to test-inbox@example.test.', { exact: true })
       .waitFor({ state: 'visible' });
-    const testEmailRequest = requests.find((request) => request.path.includes('/test') && request.method === 'POST');
+    const testEmailRequest = requests.find((request) => request.path.includes('/order-emails/') && request.path.endsWith('/test') && request.method === 'POST');
     assert.equal(testEmailRequest?.body?.to, 'test-inbox@example.test');
     assert.ok(typeof testEmailRequest?.body?.htmlBody === 'string');
 
@@ -344,6 +352,9 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
     const templateRequest = requests.find((request) => request.path === '/api/admin/email-templates' && request.method === 'POST');
     assert.equal(templateRequest?.body?.htmlBody, '<p>Welcome {{first_name}}</p>');
     assert.equal(templateRequest?.body?.sendOnSignup, true);
+    const affiliateTestEmailRequest = requests.find((request) => request.path === '/api/admin/email-templates/test' && request.method === 'POST');
+    assert.equal(affiliateTestEmailRequest?.body?.to, 'affiliate-test@example.test');
+    assert.equal(affiliateTestEmailRequest?.body?.htmlBody, '<p>Welcome {{first_name}}</p>');
     const profileRequest = requests.find((request) => request.path === '/api/admin/referrals/1' && request.method === 'PATCH');
     assert.equal(profileRequest?.body?.commissionPercent, '7.5');
     const passwordRequest = requests.find((request) => request.path === '/api/admin/referrals/1/password' && request.method === 'POST');

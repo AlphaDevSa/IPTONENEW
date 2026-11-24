@@ -90,6 +90,16 @@ const renderTemplate = (value: string, variables: Record<string, string>, html: 
     return html ? escapeHtml(replacement) : replacement.replace(/[\r\n]+/g, ' ');
   });
 
+const sampleAffiliateEmailVariables: Record<string, string> = {
+  first_name: 'Alex',
+  last_name: 'Example',
+  full_name: 'Alex Example',
+  email: 'alex@example.test',
+  referral_code: 'IPT-ALEX-7F3A',
+  referral_link: 'https://iptone.co.za/?ref=IPT-ALEX-7F3A',
+  dashboard_url: 'https://iptone.co.za/referral/dashboard',
+};
+
 const renderOrderTemplate = (value: string, variables: Record<string, string>, html: boolean) =>
   value.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_match, rawKey: string) => {
     const key = rawKey.toLowerCase();
@@ -487,7 +497,39 @@ const createTemplateSlug = (name: string) => {
 
 export function createAdminEmailRouter(pool: Pool) {
   const router = Router();
+  const limitAffiliateEmailTest = createRateLimiter('admin-affiliate-email-test', 10, 10 * 60 * 1000);
   router.use(requireAdmin);
+
+  router.post('/test', limitAffiliateEmailTest, async (request, response) => {
+    const to = typeof request.body?.to === 'string' ? request.body.to.trim().toLowerCase() : '';
+    const subjectInput = typeof request.body?.subject === 'string'
+      ? request.body.subject.trim().replace(/[\r\n]+/g, ' ').slice(0, 200)
+      : '';
+    const htmlBody = typeof request.body?.htmlBody === 'string' ? request.body.htmlBody.trim() : '';
+    if (!emailPattern.test(to) || !subjectInput || !htmlBody || htmlBody.length > 30000) {
+      return response.status(400).json({ error: 'Enter a valid test email address and complete the subject and HTML body.' });
+    }
+
+    let transporter: ReturnType<typeof nodemailer.createTransport> | undefined;
+    try {
+      const smtp = await resolveSmtpConfig(pool);
+      if (!smtp) return response.status(503).json({ error: 'Configure SMTP before sending a test email.' });
+
+      transporter = createSmtpTransporter(smtp);
+      await transporter.sendMail({
+        from: smtp.fromEmail,
+        to,
+        subject: `[TEST] ${renderTemplate(subjectInput, sampleAffiliateEmailVariables, false)}`,
+        html: renderTemplate(htmlBody, sampleAffiliateEmailVariables, true),
+      });
+      response.json({ sent: true, to });
+    } catch {
+      console.warn('Affiliate email template test delivery failed.');
+      response.status(502).json({ error: 'Unable to send the test email. Check the SMTP connection and try again.' });
+    } finally {
+      transporter?.close();
+    }
+  });
 
   router.get('/', async (_request, response) => {
     try {

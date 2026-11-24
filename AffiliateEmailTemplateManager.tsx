@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { referralApi } from './referralApi';
+import { useAuth } from './AuthContext';
 
 interface AffiliateEmailTemplate {
   id: number;
@@ -71,18 +72,25 @@ const renderPreview = (value: string, html: boolean) => value.replace(
 );
 
 const AffiliateEmailTemplateManager: React.FC<AffiliateEmailTemplateManagerProps> = ({ smtpConfigured }) => {
+  const { user } = useAuth();
   const [templates, setTemplates] = useState<AffiliateEmailTemplate[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<TemplateForm>(emptyTemplate);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testRecipient, setTestRecipient] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
   const selectedTemplate = templates.find((template) => template.id === selectedId) || null;
   const previewSubject = useMemo(() => renderPreview(form.subject, false), [form.subject]);
   const previewBody = useMemo(() => renderPreview(form.htmlBody, true), [form.htmlBody]);
+
+  useEffect(() => {
+    if (user?.email) setTestRecipient(user.email);
+  }, [user?.email]);
 
   const loadTemplates = async (preferredId?: number | null) => {
     const result = await referralApi<{ templates: AffiliateEmailTemplate[] }>('/api/admin/email-templates');
@@ -181,6 +189,28 @@ const AffiliateEmailTemplateManager: React.FC<AffiliateEmailTemplateManagerProps
       setError(reason instanceof Error ? reason.message : 'Unable to delete the email template.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const sendTestEmail = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setTesting(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await referralApi<{ sent: boolean; to: string }>('/api/admin/email-templates/test', {
+        method: 'POST',
+        body: JSON.stringify({
+          to: testRecipient,
+          subject: form.subject,
+          htmlBody: form.htmlBody,
+        }),
+      });
+      setNotice(`Test email sent to ${result.to}.`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to send the test email.');
+    } finally {
+      setTesting(false);
     }
   };
 
@@ -294,10 +324,33 @@ const AffiliateEmailTemplateManager: React.FC<AffiliateEmailTemplateManagerProps
           <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h3 className="font-bold text-slate-900">Email preview</h3>
-              <p className="text-xs text-slate-500">To: {sampleVariables.email}</p>
+              <p className="text-xs text-slate-500">Test delivery to: {testRecipient || 'enter an email address below'}</p>
             </div>
             <p className="break-words text-xs text-slate-600">Subject: <span className="font-semibold">{previewSubject || '(no subject)'}</span></p>
           </div>
+          <form onSubmit={sendTestEmail} className="mb-4 grid gap-3 rounded-lg bg-slate-50 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+            <label className="block text-sm font-semibold text-slate-700">Send test email to
+              <input
+                className={`${inputStyle} mt-2`}
+                type="email"
+                required
+                maxLength={254}
+                autoComplete="email"
+                value={testRecipient}
+                onChange={(event) => setTestRecipient(event.target.value)}
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={!smtpConfigured || loading || saving || testing}
+              className={buttonStyle}
+            >
+              {testing ? 'Sending…' : 'Send test email'}
+            </button>
+            <p className="text-xs text-slate-500 sm:col-span-2">
+              Uses the current template with sample affiliate details and sends only to the address above. The subject is marked [TEST].
+            </p>
+          </form>
           <iframe
             title="Affiliate email preview"
             sandbox=""
