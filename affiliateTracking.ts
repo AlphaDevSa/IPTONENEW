@@ -260,24 +260,6 @@ export const saveAffiliateLead = (entry: Omit<AffiliateLeadLogEntry, 'id'>) => {
     // Ignore storage failures.
   }
 
-  if (entry.type !== 'visit') {
-    const referral = getStoredAffiliate();
-    const code = referral?.ref || referral?.agent || referral?.partner || referral?.affiliate;
-    if (code) {
-      void fetch('/api/referrals/track', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code,
-          eventType: 'lead',
-          landingPath: entry.page || (typeof window !== 'undefined' ? window.location.pathname : '/'),
-          source: referral?.source || 'referral',
-          campaign: referral?.campaign || '',
-        }),
-      }).catch(() => undefined);
-    }
-  }
 };
 
 export const clearAffiliateLeadLog = () => {

@@ -5,12 +5,13 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { Pool, type PoolClient } from 'pg';
 import { createServer as createViteServer } from 'vite';
-import { createAuthRouter, hashPassword, loadAuthUser, requireAdmin, requireUser, seedInitialAccounts, type AuthRequest, type AuthUser } from './auth';
+import { createAuthRouter, createRateLimiter, hashPassword, loadAuthUser, requireAdmin, requireUser, seedInitialAccounts, type AuthRequest, type AuthUser } from './auth';
 import { createAdminEmailRouter, createAdminSmtpSettingsRouter, createOrderEmailRouter, seedDefaultAffiliateWelcomeTemplate, sendAffiliateWelcomeEmail } from './email';
 import { sendSubmissionNotification } from './submissionEmail';
 import { createSeoMiddleware, createSitemapHandler } from './seo';
 import { isAffiliateLandingPath } from '../affiliateLandingPages';
 import { createAdminFormSubmissionRouter, createFormSubmissionRouter } from './formSubmissions';
+import { blockCrossOriginApiMutations, protectApiAccess } from './apiSecurity';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -25,9 +26,11 @@ if (!adminEmail) throw new Error('ADMIN_EMAIL is required to provision the admin
 await seedInitialAccounts(pool, adminEmail, process.env.INITIAL_ADMIN_PASSWORD || '');
 await seedDefaultAffiliateWelcomeTemplate(pool);
 
+app.use('/api', blockCrossOriginApiMutations);
 app.use(express.json({ limit: '32kb' }));
 app.use(express.urlencoded({ extended: true, limit: '32kb' }));
 app.use('/api', loadAuthUser(pool));
+app.use('/api', protectApiAccess);
 
 const profileFor = async (user: AuthUser, client: Pool | PoolClient = pool) => {
   const existing = await client.query(
@@ -117,9 +120,13 @@ const zarToCents = (value: unknown): number | null => {
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
-app.post('/api/referrals/track', async (req, res) => {
+const limitReferralTracking = createRateLimiter('public-referral-tracking', 120, 10 * 60 * 1000);
+app.post('/api/referrals/track', limitReferralTracking, async (req, res) => {
   const code = validText(req.body?.code, 40).toUpperCase();
-  const eventType = req.body?.eventType === 'lead' ? 'lead' : 'click';
+  if (req.body?.eventType !== undefined && req.body.eventType !== 'click') {
+    return res.status(400).json({ error: 'Only referral visits can be tracked directly.' });
+  }
+  const eventType = 'click';
   const landingPath = validText(req.body?.landingPath, 300);
   const source = validText(req.body?.source, 80) || 'referral';
   const campaign = validText(req.body?.campaign, 120);

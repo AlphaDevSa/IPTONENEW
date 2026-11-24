@@ -165,7 +165,7 @@ async function verifyPassword(password: string, storedHash: string): Promise<boo
   return expected.length === derived.length && crypto.timingSafeEqual(expected, derived);
 }
 
-function createRateLimiter(prefix: string, maxAttempts: number, windowMs: number) {
+export function createRateLimiter(prefix: string, maxAttempts: number, windowMs: number) {
   const attempts = new Map<string, number[]>();
   return (request: Request, response: Response, next: NextFunction) => {
     const now = Date.now();

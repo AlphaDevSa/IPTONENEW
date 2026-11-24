@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Router, type Request } from 'express';
 import type { Pool } from 'pg';
 import { FORMSPREE_FORWARD_URL } from '../config';
-import { requireAdmin } from './auth';
+import { createRateLimiter, requireAdmin } from './auth';
 import { sendSubmissionNotification } from './submissionEmail';
 
 export type FormSubmissionChannel = 'formspree' | 'order_email' | 'affiliate_signup';
@@ -89,18 +89,33 @@ export async function updateFormSubmissionStatus(pool: Pool, id: number, status:
   await pool.query('UPDATE form_submissions SET delivery_status = $1 WHERE id = $2', [status, id]);
 }
 
-const rateWindows = new Map<string, { count: number; resetAt: number }>();
-const isRateLimited = (request: Request) => {
-  const now = Date.now();
-  const key = request.ip || 'unknown';
-  const current = rateWindows.get(key);
-  if (!current || current.resetAt <= now) {
-    rateWindows.set(key, { count: 1, resetAt: now + 10 * 60 * 1000 });
-    return false;
-  }
-  current.count += 1;
-  return current.count > 30;
-};
+export async function recordAttributedReferralLead(pool: Pool, fields: FormFields, sourcePath: string) {
+  const referralCode = [
+    fields.affiliate_ref,
+    fields.affiliate_id,
+    fields.affiliate_agent,
+    fields.affiliate_partner,
+    fields.agent_id,
+    fields.partner_id,
+  ].find((value) => typeof value === 'string' && value.trim());
+  if (!referralCode) return;
+
+  const rawLandingPath = fields.affiliate_landing_path;
+  const landingPath = rawLandingPath?.startsWith('/') ? rawLandingPath.slice(0, 300) : sourcePath;
+  await pool.query(
+    `INSERT INTO referral_events (profile_id, event_type, landing_path, source, campaign)
+     SELECT id, 'lead', $2, $3, $4 FROM referral_profiles
+     WHERE referral_code = $1 AND is_active = TRUE`,
+    [
+      referralCode.trim().slice(0, 40).toUpperCase(),
+      landingPath || '/',
+      fields.affiliate_source?.trim().slice(0, 80) || 'referral',
+      fields.affiliate_campaign?.trim().slice(0, 120) || '',
+    ],
+  );
+}
+
+const limitPublicSubmission = createRateLimiter('public-form-submission', 30, 10 * 60 * 1000);
 
 const nativeSuccessHtml = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Request received | IPT One</title><body style="font-family:Arial,sans-serif;margin:0;background:#f3f6fb;color:#172033"><main style="max-width:560px;margin:10vh auto;padding:32px;background:white;border:1px solid #dbe3ef;border-radius:16px"><h1>Thank you — we received your request.</h1><p>Our team will review it and contact you.</p><a href="https://iptone.co.za" style="color:#2052d5;font-weight:bold">Back to IPT One</a></main></body></html>`;
 
@@ -117,8 +132,7 @@ const allowedNextUrl = (value: string | undefined) => {
 export function createFormSubmissionRouter(pool: Pool) {
   const router = Router();
 
-  router.post('/forward', async (request, response) => {
-    if (isRateLimited(request)) return response.status(429).json({ error: 'Too many submissions. Please wait a few minutes and try again.' });
+  router.post('/forward', limitPublicSubmission, async (request, response) => {
     let fields: FormFields;
     try {
       fields = sanitizeSubmissionFields(request.body);
@@ -157,6 +171,7 @@ export function createFormSubmissionRouter(pool: Pool) {
         }
         return response.status(502).json({ error: 'We could not deliver your request to every configured IPT One inbox. Please try again or contact IPT One.' });
       }
+      await recordAttributedReferralLead(pool, fields, sourcePath).catch(() => undefined);
       if (request.is('application/x-www-form-urlencoded') || request.is('multipart/form-data')) {
         const nextUrl = allowedNextUrl(typeof request.body?._next === 'string' ? request.body._next : undefined);
         if (nextUrl) return response.redirect(303, nextUrl);
@@ -173,6 +188,7 @@ export function createFormSubmissionRouter(pool: Pool) {
       });
       const sent = formspreeResponse.ok;
       await updateFormSubmissionStatus(pool, submission.id, sent ? 'sent' : 'delivery_failed');
+      if (sent) await recordAttributedReferralLead(pool, fields, sourcePath).catch(() => undefined);
 
       if (request.is('application/x-www-form-urlencoded') || request.is('multipart/form-data')) {
         if (sent) {

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import nodemailer from 'nodemailer';
 import type { Pool } from 'pg';
-import { requireAdmin, type AuthRequest, type AuthUser } from './auth';
+import { createRateLimiter, requireAdmin, type AuthRequest, type AuthUser } from './auth';
 import {
   defaultOrderEmailTemplate,
   buildCustomerOrderEmailSummary,
@@ -13,7 +13,7 @@ import {
   type OrderEmailFormKey,
   type OrderEmailRecipient,
 } from '../orderEmailCatalog';
-import { recordFormSubmission, sourcePathFor, updateFormSubmissionStatus } from './formSubmissions';
+import { recordAttributedReferralLead, recordFormSubmission, sourcePathFor, updateFormSubmissionStatus } from './formSubmissions';
 import {
   createSmtpTransporter,
   emailPattern,
@@ -214,8 +214,9 @@ const parseOrderTemplateInput = (body: Record<string, unknown>) => {
 
 export function createOrderEmailRouter(pool: Pool) {
   const router = Router();
+  const limitOrderSubmission = createRateLimiter('public-order-email', 20, 10 * 60 * 1000);
 
-  router.post('/submit', async (request, response) => {
+  router.post('/submit', limitOrderSubmission, async (request, response) => {
     const input = orderEmailInput(request.body || {});
     if (!input) return response.status(400).json({ error: 'Check the order form details and email address before submitting.' });
 
@@ -280,6 +281,7 @@ export function createOrderEmailRouter(pool: Pool) {
         });
       }
       await updateFormSubmissionStatus(pool, submission.id, 'sent');
+      await recordAttributedReferralLead(pool, input.fields, sourcePathFor(request)).catch(() => undefined);
       response.json({ sent: true, salesSent, customerSent });
     } catch {
       if (submission) await updateFormSubmissionStatus(pool, submission.id, 'delivery_failed').catch(() => undefined);
