@@ -45,9 +45,8 @@ export const customerOrderEmailFooter = `<tr><td align="center" data-iptone-cust
   </p>
   <p style="margin:0 0 6px">Or WhatsApp us on:</p>
   <p style="margin:0">
-    <a href="https://wa.me/27735491101" style="color:#2052d5;font-weight:bold;text-decoration:underline">0735491101</a>
-    <span style="padding:0 8px;color:#94a3b8">·</span>
-    <a href="https://wa.me/27836000152" style="color:#2052d5;font-weight:bold;text-decoration:underline">0836000152</a>
+    <a href="https://wa.me/27735491101" style="display:inline-block;margin:4px;padding:10px 14px;background:#25D366;border-radius:6px;color:#ffffff;font-weight:bold;text-decoration:none">WhatsApp 0735491101</a>
+    <a href="https://wa.me/27836000152" style="display:inline-block;margin:4px;padding:10px 14px;background:#25D366;border-radius:6px;color:#ffffff;font-weight:bold;text-decoration:none">WhatsApp 0836000152</a>
   </p>
 </td></tr>`;
 

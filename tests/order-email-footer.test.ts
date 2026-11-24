@@ -23,6 +23,9 @@ test('every default customer order email includes the requested contact footer',
     assert.ok(template.htmlBody.includes('align="center"'), form.key);
     assert.ok(template.htmlBody.includes('href="https://wa.me/27735491101"'), form.key);
     assert.ok(template.htmlBody.includes('href="https://wa.me/27836000152"'), form.key);
+    assert.ok(template.htmlBody.includes('WhatsApp 0735491101'), form.key);
+    assert.ok(template.htmlBody.includes('WhatsApp 0836000152'), form.key);
+    assert.ok(template.htmlBody.includes('background:#25D366'), form.key);
   }
 });
 
