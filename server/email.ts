@@ -3,6 +3,12 @@ import { Router } from 'express';
 import nodemailer from 'nodemailer';
 import type { Pool } from 'pg';
 import { requireAdmin, type AuthRequest, type AuthUser } from './auth';
+import {
+  defaultOrderEmailTemplate,
+  orderEmailCatalog,
+  type OrderEmailFormKey,
+  type OrderEmailRecipient,
+} from '../orderEmailCatalog';
 
 const publicSiteOrigin = 'https://iptone.co.za';
 
@@ -31,6 +37,7 @@ type ResolvedSmtpConfig = SmtpSettingsPayload & {
 };
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const orderFormKeys = new Set<string>(orderEmailCatalog.map((entry) => entry.key));
 
 const smtpEncryptionKey = () => crypto
   .createHash('sha256')
@@ -176,6 +183,208 @@ const renderTemplate = (value: string, variables: Record<string, string>, html: 
     const replacement = variables[key.toLowerCase()] || '';
     return html ? escapeHtml(replacement) : replacement.replace(/[\r\n]+/g, ' ');
   });
+
+const renderOrderTemplate = (value: string, variables: Record<string, string>, html: boolean) =>
+  value.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_match, rawKey: string) => {
+    const key = rawKey.toLowerCase();
+    const replacement = variables[key] || '';
+    if (html && key === 'fields_html') return replacement;
+    return html ? escapeHtml(replacement) : replacement.replace(/[\r\n]+/g, ' ');
+  });
+
+const orderFieldLabel = (key: string) => key
+  .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+  .replace(/[_-]+/g, ' ')
+  .replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+const buildOrderEmailVariables = (
+  formLabel: string,
+  fields: Record<string, string>,
+  subject: string,
+) => {
+  const emailKey = Object.keys(fields).find((key) => ['email', 'emailaddress', 'customeremail'].includes(key.toLowerCase().replace(/[_\s-]/g, '')));
+  const customerName = fields.name
+    || fields.fullName
+    || fields.full_name
+    || fields.yourName
+    || fields.customer_name
+    || 'there';
+  const rows = Object.entries(fields)
+    .filter(([key, value]) => !key.startsWith('_') && value.trim())
+    .map(([key, value]) => `<tr><th align="left" style="width:38%;padding:10px 8px;border-bottom:1px solid #e2e8f0;color:#475569;font-size:13px;font-weight:600">${escapeHtml(orderFieldLabel(key))}</th><td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;color:#172033;font-size:13px;white-space:pre-wrap">${escapeHtml(value)}</td></tr>`)
+    .join('');
+  const variables = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key.toLowerCase(), value]));
+  return {
+    ...variables,
+    _subject: subject,
+    customer_name: customerName,
+    customer_email: emailKey ? fields[emailKey] : '',
+    form_label: formLabel,
+    fields_html: rows || '<tr><td style="padding:10px 8px;color:#64748b">No order details were provided.</td></tr>',
+  };
+};
+
+const orderEmailInput = (body: Record<string, unknown>) => {
+  const formKey = typeof body.formKey === 'string' ? body.formKey : '';
+  if (!orderFormKeys.has(formKey)) return null;
+  const rawFields = body.fields;
+  if (!rawFields || typeof rawFields !== 'object' || Array.isArray(rawFields)) return null;
+  const fields: Record<string, string> = {};
+  const entries = Object.entries(rawFields as Record<string, unknown>);
+  if (!entries.length || entries.length > 80) return null;
+  let totalLength = 0;
+  for (const [key, value] of entries) {
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(key)) return null;
+    if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') continue;
+    const text = String(value).trim().slice(0, 2000);
+    totalLength += text.length;
+    if (totalLength > 24000) return null;
+    fields[key] = text;
+  }
+  const emailKey = Object.keys(fields).find((key) => ['email', 'emailaddress', 'customeremail'].includes(key.toLowerCase().replace(/[_\s-]/g, '')));
+  if (!emailKey || !emailPattern.test(fields[emailKey])) return null;
+  const requestedSubject = fields._subject || '';
+  const subject = requestedSubject.replace(/[\r\n]+/g, ' ').slice(0, 180);
+  return { formKey: formKey as OrderEmailFormKey, fields, subject };
+};
+
+const loadOrderEmailTemplate = async (
+  pool: Pool,
+  formKey: OrderEmailFormKey,
+  recipient: OrderEmailRecipient,
+) => {
+  const result = await pool.query<{ subject: string; html_body: string; updated_at: string }>(
+    'SELECT subject, html_body, updated_at FROM order_email_templates WHERE form_key = $1 AND recipient_type = $2',
+    [formKey, recipient],
+  );
+  const defaults = defaultOrderEmailTemplate(formKey, recipient);
+  return {
+    ...defaults,
+    ...(result.rows[0] ? {
+      subject: result.rows[0].subject,
+      htmlBody: result.rows[0].html_body,
+      updatedAt: result.rows[0].updated_at,
+    } : {}),
+  };
+};
+
+const parseOrderTemplateInput = (body: Record<string, unknown>) => {
+  const subject = typeof body.subject === 'string' ? body.subject.trim().replace(/[\r\n]+/g, ' ').slice(0, 200) : '';
+  const htmlBody = typeof body.htmlBody === 'string' ? body.htmlBody.trim() : '';
+  if (!subject || !htmlBody || htmlBody.length > 30000) return null;
+  return { subject, htmlBody };
+};
+
+export function createOrderEmailRouter(pool: Pool) {
+  const router = Router();
+
+  router.post('/submit', async (request, response) => {
+    const input = orderEmailInput(request.body || {});
+    if (!input) return response.status(400).json({ error: 'Check the order form details and email address before submitting.' });
+
+    let transporter: ReturnType<typeof nodemailer.createTransport> | undefined;
+    try {
+      const smtp = await resolveSmtpConfig(pool);
+      if (!smtp) {
+        return response.status(503).json({ code: 'smtp_not_configured', error: 'Email delivery is not configured yet.' });
+      }
+      const salesEmail = process.env.ORDER_SALES_EMAIL?.trim() || 'admin@iptone.co.za';
+      if (!emailPattern.test(salesEmail)) {
+        return response.status(500).json({ error: 'The order recipient email address is not configured correctly.' });
+      }
+      const formLabel = orderEmailCatalog.find((entry) => entry.key === input.formKey)!.label;
+      const variables = buildOrderEmailVariables(formLabel, input.fields, input.subject || `New ${formLabel}`);
+      const [salesTemplate, customerTemplate] = await Promise.all([
+        loadOrderEmailTemplate(pool, input.formKey, 'sales'),
+        loadOrderEmailTemplate(pool, input.formKey, 'customer'),
+      ]);
+      const salesSubject = renderOrderTemplate(salesTemplate.subject, variables, false).slice(0, 200);
+      const salesHtml = renderOrderTemplate(salesTemplate.htmlBody, variables, true);
+      const customerSubject = renderOrderTemplate(customerTemplate.subject, variables, false).slice(0, 200);
+      const customerHtml = renderOrderTemplate(customerTemplate.htmlBody, variables, true);
+
+      transporter = createSmtpTransporter(smtp);
+      const results = await Promise.allSettled([
+        transporter.sendMail({ from: smtp.fromEmail, to: salesEmail, replyTo: variables.customer_email, subject: salesSubject, html: salesHtml }),
+        transporter.sendMail({ from: smtp.fromEmail, to: variables.customer_email, subject: customerSubject, html: customerHtml }),
+      ]);
+      const salesSent = results[0].status === 'fulfilled';
+      const customerSent = results[1].status === 'fulfilled';
+      if (!salesSent || !customerSent) {
+        console.warn(`Order email delivery incomplete for ${input.formKey}.`);
+        return response.status(502).json({
+          code: 'email_delivery_incomplete',
+          error: 'The order email could not be delivered to every recipient. Please contact IPT One before submitting again.',
+          salesSent,
+          customerSent,
+        });
+      }
+      response.json({ sent: true, salesSent, customerSent });
+    } catch {
+      console.warn(`Order email delivery failed for ${input.formKey}.`);
+      response.status(502).json({ code: 'email_delivery_failed', error: 'The order could not be emailed. Please try again or contact IPT One.' });
+    } finally {
+      transporter?.close();
+    }
+  });
+
+  const adminRouter = Router();
+  adminRouter.use(requireAdmin);
+  adminRouter.get('/', async (_request, response) => {
+    try {
+      const saved = await pool.query<{
+        form_key: string;
+        recipient_type: OrderEmailRecipient;
+        subject: string;
+        html_body: string;
+        updated_at: string;
+      }>('SELECT form_key, recipient_type, subject, html_body, updated_at FROM order_email_templates');
+      const byKey = new Map(saved.rows.map((row) => [`${row.form_key}:${row.recipient_type}`, row]));
+      const templates = orderEmailCatalog.flatMap((entry) => (['sales', 'customer'] as const).map((recipient) => {
+        const row = byKey.get(`${entry.key}:${recipient}`);
+        const defaults = defaultOrderEmailTemplate(entry.key, recipient);
+        return {
+          formKey: entry.key,
+          formLabel: entry.label,
+          recipient,
+          subject: row?.subject ?? defaults.subject,
+          htmlBody: row?.html_body ?? defaults.htmlBody,
+          updatedAt: row?.updated_at ?? null,
+        };
+      }));
+      response.json({ forms: orderEmailCatalog, templates, smtpConfigured: Boolean(await resolveSmtpConfig(pool)) });
+    } catch {
+      response.status(500).json({ error: 'Unable to load order email templates.' });
+    }
+  });
+
+  adminRouter.put('/:formKey/:recipient', async (request, response) => {
+    const formKey = request.params.formKey;
+    const recipient = request.params.recipient;
+    if (!orderFormKeys.has(formKey) || (recipient !== 'sales' && recipient !== 'customer')) {
+      return response.status(400).json({ error: 'Choose a valid order form and email recipient.' });
+    }
+    const input = parseOrderTemplateInput(request.body || {});
+    if (!input) return response.status(400).json({ error: 'Provide an email subject and HTML body under 30,000 characters.' });
+    try {
+      const saved = await pool.query(
+        `INSERT INTO order_email_templates (form_key, recipient_type, subject, html_body, updated_by)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (form_key, recipient_type)
+         DO UPDATE SET subject = EXCLUDED.subject, html_body = EXCLUDED.html_body,
+                       updated_by = EXCLUDED.updated_by, updated_at = NOW()
+         RETURNING form_key, recipient_type, subject, html_body, updated_at`,
+        [formKey, recipient, input.subject, input.htmlBody, (request as AuthRequest).authUser!.id],
+      );
+      response.json({ template: saved.rows[0] });
+    } catch {
+      response.status(500).json({ error: 'Unable to save the order email template.' });
+    }
+  });
+
+  router.use('/admin', adminRouter);
+  return router;
+}
 
 export async function sendAffiliateWelcomeEmail(
   pool: Pool,

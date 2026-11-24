@@ -9,6 +9,7 @@ import { Label } from './components/Label';
 import { Card, CardContent, CardHeader, CardTitle } from './components/Card';
 import CtaSection from './components/CtaSection';
 import { FORMSPREE_ENDPOINT } from './config';
+import { submitOrderEmail } from './orderEmailSubmission';
 import Accordion from './Accordion';
 import { useNavigation } from './NavigationContext';
 import DropdownSelect from './components/DropdownSelect';
@@ -146,16 +147,12 @@ const LandlineNumbersPage: React.FC = () => {
         setStatus('submitting');
 
         try {
-            const response = await fetch(FORMSPREE_ENDPOINT, {
-                method: "POST",
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+            const response = await submitOrderEmail('landline-numbers', {
                     ...formData,
                     _subject: `New Landline Number Request: ${formData.areaCode} with ${formData.minuteBundle}`,
                     number_rental: formData.numberRental,
                     total_due_now: `R${totalDueNow}.00`
-                }),
-            });
+                }, FORMSPREE_ENDPOINT);
 
             if (response.ok) {
                 setStatus('success');

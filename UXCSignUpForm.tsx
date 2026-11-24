@@ -4,6 +4,7 @@ import { Button } from './components/Button';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
+import { submitOrderEmail } from './orderEmailSubmission';
 import { WhatsAppSolid } from './components/icons';
 
 interface UXCSignUpFormProps {
@@ -99,13 +100,7 @@ const UXCSignUpForm: React.FC<UXCSignUpFormProps> = ({ plan }) => {
         setStatus('submitting');
         
         try {
-            const response = await fetch(FORMSPREE_ENDPOINT, {
-                method: 'POST',
-                headers: { 
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify({
+            const response = await submitOrderEmail('uxc-pbx', {
                     ...formData,
                     plan_selection: `${plan.name} (${qty} Seats @ R${basePrice}/ea)`,
                     plan_cost: `R${planPrice}`,
@@ -113,8 +108,7 @@ const UXCSignUpForm: React.FC<UXCSignUpFormProps> = ({ plan }) => {
                     total_due_now: `R${totalDueNow}`,
                     monthly_recurring: `R${monthlyRecurring}`,
                     _subject: `New UXC PBX Sign-Up: ${plan.name}`
-                }),
-            });
+                }, FORMSPREE_ENDPOINT);
 
             if (response.ok) {
                 setStatus('success');

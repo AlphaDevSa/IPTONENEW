@@ -5,6 +5,7 @@ import { Input } from './components/Input';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT, PBX_SIGNUP_CONFIRMATION_PATH, PBX_SIGNUP_CONFIRMATION_URL } from './config';
 import { WhatsAppSolid } from './components/icons';
+import { submitOrderEmail } from './orderEmailSubmission';
 
 interface BicomSignUpFormProps {
     plan?: {
@@ -91,20 +92,13 @@ const BicomSignUpForm: React.FC<BicomSignUpFormProps> = ({ plan = { name: "Hoste
         setStatus('submitting');
         
         try {
-            const response = await fetch(FORMSPREE_ENDPOINT, {
-                method: 'POST',
-                headers: { 
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify({
+            const response = await submitOrderEmail('bicom-pbx', {
                     ...formData,
                     plan_selection: `${plan.name} (R${plan.price}/user)`,
                     total_extensions: formData.extensions,
                     number_rental: formData.numberRental,
                     _subject: `New Bicom PBX Sign-Up`
-                }),
-            });
+                }, FORMSPREE_ENDPOINT);
 
             if (response.ok) {
                 window.location.assign(PBX_SIGNUP_CONFIRMATION_PATH);

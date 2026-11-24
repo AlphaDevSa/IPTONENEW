@@ -8,6 +8,7 @@ import Modal from './Modal';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
+import { submitOrderEmail } from './orderEmailSubmission';
 import PackageRequestForm from './PackageRequestForm';
 
 interface Plan {
@@ -132,13 +133,7 @@ const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClos
         setStatus('submitting');
         
         try {
-            const response = await fetch(FORMSPREE_ENDPOINT, {
-                method: 'POST',
-                headers: { 
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify({
+            const response = await submitOrderEmail('mtn-data-sim', {
                     ...formData,
                     order_type: orderType === 'new_sim' ? 'New SIM Card' : 'Topup Existing SIM',
                     mtn_number_to_load: orderType === 'existing_sim' ? formData.mtnNumber : 'N/A',
@@ -146,8 +141,7 @@ const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClos
                     activation_fee: `R${activationFee}`,
                     total_signup_cost: `R${totalDue}`,
                     _subject: `New MTN Data Order: ${plan.name} (${orderType === 'new_sim' ? 'New SIM' : 'Existing'})`
-                }),
-            });
+                }, FORMSPREE_ENDPOINT);
 
             if (response.ok) {
                 setStatus('success');

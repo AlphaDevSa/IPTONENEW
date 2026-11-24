@@ -9,6 +9,7 @@ import Modal from './Modal';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
+import { submitOrderEmail } from './orderEmailSubmission';
 
 const southAfricanProvinces = [
     "Eastern Cape", "Free State", "Gauteng", "KwaZulu-Natal", 
@@ -68,20 +69,13 @@ const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClos
         setStatus('submitting');
         
         try {
-            const response = await fetch(FORMSPREE_ENDPOINT, {
-                method: 'POST',
-                headers: { 
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify({
+            const response = await submitOrderEmail('telkom-data-sim', {
                     ...formData,
                     plan_selection: `${plan.name} (R${plan.price}/month)`,
                     activation_fee: `R${activationFee}`,
                     total_signup_cost: `R${totalDue}`,
                     _subject: `New Telkom Data SIM Order: ${plan.name}`
-                }),
-            });
+                }, FORMSPREE_ENDPOINT);
             if (response.ok) { setStatus('success'); } 
             else { throw new Error('Form submission failed'); }
         } catch (error) {

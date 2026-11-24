@@ -8,6 +8,7 @@ import { Button } from './components/Button';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
+import { submitOrderEmail } from './orderEmailSubmission';
 
 interface FormData {
     name: string;
@@ -114,17 +115,13 @@ const IPTONEPBXPage: React.FC = () => {
         setStatus('submitting');
 
         try {
-            const response = await fetch(FORMSPREE_ENDPOINT, {
-                method: "POST",
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+            const response = await submitOrderEmail('ipt-pbx', {
                     ...formData,
                     _subject: `New IPT One PBX Sign-Up: ${formData.company}`,
                     extensions_cost: `R${extensionCount * 199}.00`,
                     rental_option: formData.numberRental,
                     total_due_now: `R${totalDueNow}.00`
-                }),
-            });
+                }, FORMSPREE_ENDPOINT);
 
             if (response.ok) {
                 setStatus('success');

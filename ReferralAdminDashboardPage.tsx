@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { BankDetails, ReferralCommission, ReferralProfile, dateLabel, referralApi, zar } from './referralApi';
 import { useAuth } from './AuthContext';
+import OrderEmailTemplateManager from './OrderEmailTemplateManager';
 
 interface AdminData {
   referrals: (ReferralProfile & {
@@ -672,6 +673,8 @@ const ReferralAdminDashboardPage: React.FC = () => {
             </form>
           </div>
         </section>
+
+        <OrderEmailTemplateManager />
       </div>
 
       {selectedProfile && <div role="dialog" aria-modal="true" aria-labelledby="edit-referral-title" className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4">

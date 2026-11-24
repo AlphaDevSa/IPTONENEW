@@ -4,6 +4,7 @@ import { Button } from './components/Button';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
+import { submitOrderEmail } from './orderEmailSubmission';
 
 interface CliRange {
     name: string;
@@ -82,18 +83,14 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
         setStatus('submitting');
 
         try {
-            const response = await fetch(FORMSPREE_ENDPOINT, {
-                method: "POST",
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+            const response = await submitOrderEmail('mobile-cli', {
                     ...formData,
                     _subject: `New Mobile CLI Request: ${formData.cliRange}`,
                     cli_range: formData.cliRange,
                     cli_quantity: formData.cliQty,
                     total_due_now: `R${totalDueNow}.00`,
                     monthly_recurring: `R${monthlyRecurring}.00`
-                }),
-            });
+                }, FORMSPREE_ENDPOINT);
 
             if (response.ok) {
                 setStatus('success');

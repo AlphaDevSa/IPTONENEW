@@ -8,6 +8,7 @@ import Modal from './Modal';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
+import { submitOrderEmail } from './orderEmailSubmission';
 import PackageRequestForm from './PackageRequestForm';
 
 const commonFeatures = [
@@ -76,20 +77,13 @@ const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClos
         setStatus('submitting');
         
         try {
-            const response = await fetch(FORMSPREE_ENDPOINT, {
-                method: 'POST',
-                headers: { 
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify({
+            const response = await submitOrderEmail('mtn-mobile-lte', {
                     ...formData,
                     plan_selection: `${plan.name} (R${plan.price}/month)`,
                     activation_fee: `R${activationFee}`,
                     total_signup_cost: `R${totalDue}`,
                     _subject: `New MTN Mobile LTE Order: ${plan.name}`
-                }),
-            });
+                }, FORMSPREE_ENDPOINT);
             if (response.ok) { setStatus('success'); } 
             else { throw new Error('Form submission failed'); }
         } catch (error) {

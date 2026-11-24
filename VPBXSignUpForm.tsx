@@ -4,6 +4,7 @@ import { Button } from './components/Button';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
+import { submitOrderEmail } from './orderEmailSubmission';
 import { WhatsAppSolid } from './components/icons';
 
 interface VPBXSignUpFormProps {
@@ -119,13 +120,7 @@ const VPBXSignUpForm: React.FC<VPBXSignUpFormProps> = ({ plan }) => {
         setStatus('submitting');
         
         try {
-            const response = await fetch(FORMSPREE_ENDPOINT, {
-                method: 'POST',
-                headers: { 
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify({
+            const response = await submitOrderEmail('vpbx', {
                     ...formData,
                     plan_selection: isPremium 
                         ? `${plan.name} Plan (${formData.extensionQty} Exts @ R65/ea)` 
@@ -135,8 +130,7 @@ const VPBXSignUpForm: React.FC<VPBXSignUpFormProps> = ({ plan }) => {
                     total_due_now: `R${totalDueNow}`,
                     monthly_recurring: `R${monthlyRecurring}`,
                     _subject: `New vPBX Sign-Up: ${plan.name} Plan`
-                }),
-            });
+                }, FORMSPREE_ENDPOINT);
 
             if (response.ok) {
                 setStatus('success');

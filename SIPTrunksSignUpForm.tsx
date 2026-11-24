@@ -4,6 +4,7 @@ import { Button } from './components/Button';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
+import { submitOrderEmail } from './orderEmailSubmission';
 import { WhatsAppSolid } from './components/icons';
 
 interface SIPTrunksSignUpFormProps {
@@ -81,18 +82,11 @@ const SIPTrunksSignUpForm: React.FC<SIPTrunksSignUpFormProps> = ({ plan }) => {
         setStatus('submitting');
         
         try {
-            const response = await fetch(FORMSPREE_ENDPOINT, {
-                method: 'POST',
-                headers: { 
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify({
+            const response = await submitOrderEmail('sip-trunks', {
                     ...formData,
                     plan_selection: `${plan.name} (R${plan.price})`,
                     _subject: `New SIP Trunks Sign-Up`
-                }),
-            });
+                }, FORMSPREE_ENDPOINT);
 
             if (response.ok) {
                 setStatus('success');

@@ -33,6 +33,7 @@ import Hero from './components/Hero';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
+import { submitOrderEmail } from './orderEmailSubmission';
 
 interface FormErrors {
     name?: string;
@@ -152,19 +153,12 @@ const HomePage: React.FC = () => {
       setStatus('submitting');
 
       try {
-          const response = await fetch(FORMSPREE_ENDPOINT, {
-              method: "POST",
-              headers: { 
-                  'Content-Type': 'application/json',
-                  'Accept': 'application/json'
-              },
-              body: JSON.stringify({
+          const response = await submitOrderEmail('landline-numbers', {
                   ...formData,
                   _subject: `New Landline Number Request (Home Page): ${formData.areaCode} with ${formData.minuteBundle}`,
                   number_rental: formData.numberRental,
                   total_due_now: `R${totalDueNow}.00`
-              }),
-          });
+              }, FORMSPREE_ENDPOINT);
 
           if (response.ok) {
               setStatus('success');

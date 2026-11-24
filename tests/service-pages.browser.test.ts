@@ -233,6 +233,16 @@ const chooseCustomOption = async (page: Page, control: import('playwright-core')
 
 const mockSuccessfulFormspree = async (page: Page) => {
   const submissions: Record<string, unknown>[] = [];
+  await page.route('**/api/order-emails/submit', async (route) => {
+    const body = route.request().postData();
+    const payload = body ? JSON.parse(body) as { fields?: Record<string, unknown> } : {};
+    submissions.push(payload.fields || payload as Record<string, unknown>);
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ sent: true, salesSent: true, customerSent: true }),
+    });
+  });
   await page.route(FORMSPREE_ENDPOINT, async (route) => {
     if (route.request().method() === 'OPTIONS') {
       await route.fulfill({
@@ -264,6 +274,17 @@ const mockDelayedFormspree = async (page: Page) => {
     releaseResponse = resolve;
   });
 
+  await page.route('**/api/order-emails/submit', async (route) => {
+    const body = route.request().postData();
+    const payload = body ? JSON.parse(body) as { fields?: Record<string, unknown> } : {};
+    submissions.push(payload.fields || payload as Record<string, unknown>);
+    await responseGate;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ sent: true, salesSent: true, customerSent: true }),
+    });
+  });
   await page.route(FORMSPREE_ENDPOINT, async (route) => {
     if (route.request().method() === 'OPTIONS') {
       await route.fulfill({
@@ -326,6 +347,16 @@ const fillRequiredHostedPbxForm = async (form: import('playwright-core').Locator
 
 const mockFailedFormspree = async (page: Page) => {
   const submissions: Record<string, unknown>[] = [];
+  await page.route('**/api/order-emails/submit', async (route) => {
+    const body = route.request().postData();
+    const payload = body ? JSON.parse(body) as { fields?: Record<string, unknown> } : {};
+    submissions.push(payload.fields || payload as Record<string, unknown>);
+    await route.fulfill({
+      status: 502,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'Test-only email delivery failure' }),
+    });
+  });
   await page.route(FORMSPREE_ENDPOINT, async (route) => {
     if (route.request().method() === 'OPTIONS') {
       await route.fulfill({
@@ -581,6 +612,13 @@ test('Telkom One order shows a failure and succeeds when the customer retries', 
     await dialog.locator('#terms').check();
 
     let attempts = 0;
+    await page.route('**/api/order-emails/submit', async (route) => {
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 'smtp_not_configured' }),
+      });
+    });
     await page.route(FORMSPREE_ENDPOINT, async (route) => {
       const request = route.request();
       submissions.push({

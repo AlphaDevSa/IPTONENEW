@@ -6,6 +6,7 @@ import { Label } from './components/Label';
 import DropdownSelect from './components/DropdownSelect';
 import { FORMSPREE_ENDPOINT, PBX_SIGNUP_CONFIRMATION_PATH, PBX_SIGNUP_CONFIRMATION_URL } from './config';
 import { WhatsAppSolid } from './components/icons';
+import { submitOrderEmail } from './orderEmailSubmission';
 
 interface IPTHostedExtensionsSignUpFormProps {
     plan: {
@@ -122,13 +123,7 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
         setStatus('submitting');
         
         try {
-            const response = await fetch(FORMSPREE_ENDPOINT, {
-                method: 'POST',
-                headers: { 
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify({
+            const response = await submitOrderEmail('hosted-extensions', {
                     ...formData,
                     plan_selection: `${plan.name} (${plan.extensions} Extensions) - ${plan.price}/month`,
                     number_rental: formData.numberRental,
@@ -136,8 +131,7 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
                     total_due_now: formatRand(totalDueNow),
                     monthly_recurring: formatRand(monthlyRecurring),
                     _subject: `New IPT Hosted Extension Order: ${plan.name}`
-                }),
-            });
+                }, FORMSPREE_ENDPOINT);
 
             if (response.ok) {
                 window.location.assign(PBX_SIGNUP_CONFIRMATION_PATH);

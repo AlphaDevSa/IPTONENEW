@@ -141,6 +141,19 @@ const attachSafeFormspreeMock = async (
     const request = route.request();
     const url = new URL(request.url());
 
+    if (url.origin === appOrigin && url.pathname === '/api/order-emails/submit') {
+      const submitted = request.postData() ? JSON.parse(request.postData()!) as { fields?: Record<string, unknown> } : {};
+      requests.push({ method: request.method(), payload: submitted.fields || submitted as Record<string, unknown> });
+      await route.fulfill({
+        status: result === 'success' ? 200 : 502,
+        contentType: 'application/json',
+        body: JSON.stringify(result === 'success'
+          ? { sent: true, salesSent: true, customerSent: true }
+          : { error: 'Test-only email delivery failure' }),
+      });
+      return;
+    }
+
     if (url.origin === formEndpoint.origin && url.pathname === formEndpoint.pathname) {
       if (request.method() === 'OPTIONS') {
         await route.fulfill({

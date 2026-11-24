@@ -4,6 +4,7 @@ import { Button } from './components/Button';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
+import { submitOrderEmail } from './orderEmailSubmission';
 import { WhatsAppSolid } from './components/icons';
 
 interface OpenServeFiberSignUpFormProps {
@@ -81,21 +82,14 @@ const OpenServeFiberSignUpForm: React.FC<OpenServeFiberSignUpFormProps> = ({ pla
         setStatus('submitting');
         
         try {
-            const response = await fetch(FORMSPREE_ENDPOINT, {
-                method: 'POST',
-                headers: { 
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify({
+            const response = await submitOrderEmail('openserve-fibre', {
                     ...formData,
                     plan_selection: plan.name,
                     monthly_cost: plan.price,
                     upfront_payment_due: `R${upfrontCost}.00`,
                     note: "Client aware of 14-day speed boost (50Mbps) and coverage dependency.",
                     _subject: `New OpenServe Fibre Order: ${plan.name}`
-                }),
-            });
+                }, FORMSPREE_ENDPOINT);
 
             if (response.ok) {
                 setStatus('success');
