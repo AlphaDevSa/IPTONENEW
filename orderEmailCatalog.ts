@@ -31,7 +31,35 @@ export interface OrderEmailTemplate {
   updatedAt?: string | null;
 }
 
-const emailShell = (content: string) => `<!doctype html>
+const defaultEmailFooter = `<tr><td style="padding:16px 28px;background:#f8fafc;color:#64748b;font-size:12px">IPT One Telecoms · <a href="https://iptone.co.za" style="color:#2052d5">iptone.co.za</a></td></tr>`;
+
+export const customerOrderEmailFooter = `<tr><td data-iptone-customer-footer="true" style="padding:20px 28px;background:#f8fafc;color:#475569;font-size:13px;line-height:1.7">
+  If you have questions, reply to this email or contact our team at
+  <a href="mailto:admin@iptone.co.za" style="color:#2052d5">admin@iptone.co.za</a> or WhatsApp us on:<br>
+  <a href="tel:+27735491101" style="color:#2052d5">0735491101</a><br>
+  <a href="tel:+27836000152" style="color:#2052d5">0836000152</a>
+</td></tr>`;
+
+const footerText = customerOrderEmailFooter.replace(/^<tr><td[^>]*>|<\/td><\/tr>$/g, '');
+const standaloneCustomerOrderEmailFooter = `<div data-iptone-customer-footer="true" style="margin:24px auto;max-width:600px;padding:20px 28px;background:#f8fafc;color:#475569;font-family:Arial,sans-serif;font-size:13px;line-height:1.7">${footerText}</div>`;
+
+export const ensureCustomerOrderEmailFooter = (html: string) => {
+  const markedFooter = /<tr><td[^>]*data-iptone-customer-footer=["']true["'][\s\S]*?<\/td><\/tr>/i;
+  if (markedFooter.test(html)) return html.replace(markedFooter, customerOrderEmailFooter);
+  const markedStandaloneFooter = /<div[^>]*data-iptone-customer-footer=["']true["'][\s\S]*?<\/div>/i;
+  if (markedStandaloneFooter.test(html)) return html.replace(markedStandaloneFooter, standaloneCustomerOrderEmailFooter);
+
+  const oldDefaultFooter = /<tr><td[^>]*>IPT One Telecoms\s*·\s*<a\b[^>]*href=["']https:\/\/iptone\.co\.za["'][^>]*>iptone\.co\.za<\/a><\/td><\/tr>/i;
+  if (oldDefaultFooter.test(html)) return html.replace(oldDefaultFooter, customerOrderEmailFooter);
+
+  const nestedTableEnd = /<\/table>(\s*<\/td>\s*<\/tr>\s*<\/table>)/i;
+  if (nestedTableEnd.test(html)) return html.replace(nestedTableEnd, `${customerOrderEmailFooter}</table>$1`);
+
+  if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, `${standaloneCustomerOrderEmailFooter}</body>`);
+  return `${html}${standaloneCustomerOrderEmailFooter}`;
+};
+
+const emailShell = (content: string, footer = defaultEmailFooter) => `<!doctype html>
 <html lang="en">
   <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
   <body style="margin:0;background:#f1f5f9;font-family:Arial,sans-serif;color:#172033">
@@ -40,7 +68,7 @@ const emailShell = (content: string) => `<!doctype html>
         <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden">
           <tr><td style="padding:22px 28px;border-bottom:1px solid #e2e8f0"><img src="https://iptone.co.za/images/Logo2.png" width="145" alt="IPT One"></td></tr>
           <tr><td style="padding:28px">${content}</td></tr>
-          <tr><td style="padding:16px 28px;background:#f8fafc;color:#64748b;font-size:12px">IPT One Telecoms · <a href="https://iptone.co.za" style="color:#2052d5">iptone.co.za</a></td></tr>
+          ${footer}
         </table>
       </td></tr>
     </table>
@@ -72,8 +100,7 @@ export const defaultOrderEmailTemplate = (
       <p style="margin:0 0 22px;color:#475569;line-height:1.6">We have received your ${formLabel.toLowerCase()}. Our team will review the details and contact you.</p>
       <h2 style="margin:0 0 12px;font-size:16px">Your submitted details</h2>
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">{{fields_html}}</table>
-      <p style="margin:22px 0 0;color:#475569;line-height:1.6">If you have questions, reply to this email or contact our team through <a href="https://iptone.co.za/contact" style="color:#2052d5">iptone.co.za/contact</a>.</p>
-    `),
+    `, customerOrderEmailFooter),
   };
 };
 

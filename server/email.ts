@@ -5,6 +5,7 @@ import type { Pool } from 'pg';
 import { requireAdmin, type AuthRequest, type AuthUser } from './auth';
 import {
   defaultOrderEmailTemplate,
+  ensureCustomerOrderEmailFooter,
   orderEmailCatalog,
   type OrderEmailFormKey,
   type OrderEmailRecipient,
@@ -259,13 +260,14 @@ const loadOrderEmailTemplate = async (
     [formKey, recipient],
   );
   const defaults = defaultOrderEmailTemplate(formKey, recipient);
+  const htmlBody = result.rows[0]?.html_body ?? defaults.htmlBody;
   return {
     ...defaults,
     ...(result.rows[0] ? {
       subject: result.rows[0].subject,
-      htmlBody: result.rows[0].html_body,
       updatedAt: result.rows[0].updated_at,
     } : {}),
+    htmlBody: recipient === 'customer' ? ensureCustomerOrderEmailFooter(htmlBody) : htmlBody,
   };
 };
 
@@ -349,7 +351,9 @@ export function createOrderEmailRouter(pool: Pool) {
           formLabel: entry.label,
           recipient,
           subject: row?.subject ?? defaults.subject,
-          htmlBody: row?.html_body ?? defaults.htmlBody,
+          htmlBody: recipient === 'customer'
+            ? ensureCustomerOrderEmailFooter(row?.html_body ?? defaults.htmlBody)
+            : row?.html_body ?? defaults.htmlBody,
           updatedAt: row?.updated_at ?? null,
         };
       }));
