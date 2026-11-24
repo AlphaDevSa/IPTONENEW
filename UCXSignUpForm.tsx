@@ -117,6 +117,8 @@ const UCXSignUpForm: React.FC<UCXSignUpFormProps> = ({ plan }) => {
                     plan_selection: `${plan.name} (${qty} Seats @ R${basePrice}/ea)`,
                     plan_cost: `R${planPrice}`,
                     rental_option: formData.numberRental,
+                    area_code: formData.areaCode,
+                    minute_bundle: formData.minuteBundle,
                     total_due_now: `R${totalDueNow}`,
                     monthly_recurring: `R${monthlyRecurring}`,
                     _subject: `New UCX PBX Sign-Up: ${plan.name}`

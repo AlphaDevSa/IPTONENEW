@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildCustomerOrderEmailSummary,
   customerOrderEmailFooter,
   defaultOrderEmailTemplate,
   ensureCustomerOrderEmailFooter,
+  ensureCustomerOrderEmailSummary,
   orderEmailCatalog,
+  orderEmailSampleFields,
 } from '../orderEmailCatalog';
 
 test('every default customer order email includes the requested contact footer', () => {
@@ -49,4 +52,40 @@ test('sales email defaults keep their existing site footer', () => {
   const template = defaultOrderEmailTemplate('vitalpbx', 'sales');
   assert.ok(template.htmlBody.includes('IPT One Telecoms ·'));
   assert.ok(!template.htmlBody.includes('0735491101'));
+});
+
+test('every default customer email includes an order summary placeholder', () => {
+  for (const form of orderEmailCatalog) {
+    const template = defaultOrderEmailTemplate(form.key, 'customer');
+    assert.ok(template.htmlBody.includes('{{order_summary_html}}'), form.key);
+    const summary = buildCustomerOrderEmailSummary(orderEmailSampleFields[form.key]);
+    assert.ok(summary.includes('Once-off fees'), form.key);
+    assert.ok(summary.includes('Amount due now'), form.key);
+    assert.ok(summary.includes('Monthly recurring fees'), form.key);
+    assert.ok(!summary.includes('To be confirmed'), form.key);
+  }
+});
+
+test('existing saved customer templates receive a summary before their footer', () => {
+  const savedTemplate = '<html><body><p>Custom confirmation</p><table><tr><td data-iptone-customer-footer="true">Footer</td></tr></table></body></html>';
+  const summary = buildCustomerOrderEmailSummary({
+    total_due_now: 'R248.00',
+    monthly_recurring: 'R248.00',
+    areaCode: '021',
+    minuteBundle: '500 minutes',
+  });
+  const updated = ensureCustomerOrderEmailSummary(savedTemplate, summary);
+  const repeated = ensureCustomerOrderEmailSummary(updated, summary);
+
+  assert.ok(updated.indexOf('Order cost summary') < updated.indexOf('data-iptone-customer-footer'));
+  assert.ok(updated.includes('Area code'));
+  assert.ok(updated.includes('Minute bundle'));
+  assert.equal((repeated.match(/data-iptone-order-summary="true"/g) || []).length, 1);
+});
+
+test('mobile CLI email sample uses a real selected mobile range', () => {
+  const sample = orderEmailSampleFields['mobile-cli'];
+  assert.equal(sample.cli_range, 'Vodacom - 082 / 076');
+  assert.ok(!sample.cli_range.includes('012 range'));
+  assert.ok(buildCustomerOrderEmailSummary(sample).includes('Vodacom - 082 / 076'));
 });

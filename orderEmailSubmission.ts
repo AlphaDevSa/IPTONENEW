@@ -18,9 +18,9 @@ export async function submitOrderEmail(
 
   if (response.status !== 503) return response;
 
-  let result: { code?: string } | null = null;
+  let result: { code?: string; captureToken?: string } | null = null;
   try {
-    result = await response.clone().json() as { code?: string };
+    result = await response.clone().json() as { code?: string; captureToken?: string };
   } catch {
     return response;
   }
@@ -33,6 +33,6 @@ export async function submitOrderEmail(
       'Content-Type': 'application/json',
       'Accept': 'application/json',
     },
-    body: JSON.stringify(fields),
+    body: JSON.stringify({ ...fields, ...(result.captureToken ? { _captureToken: result.captureToken } : {}) }),
   });
 }

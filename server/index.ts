@@ -7,8 +7,10 @@ import { Pool, type PoolClient } from 'pg';
 import { createServer as createViteServer } from 'vite';
 import { createAuthRouter, hashPassword, loadAuthUser, requireAdmin, requireUser, seedInitialAccounts, type AuthRequest, type AuthUser } from './auth';
 import { createAdminEmailRouter, createAdminSmtpSettingsRouter, createOrderEmailRouter, seedDefaultAffiliateWelcomeTemplate, sendAffiliateWelcomeEmail } from './email';
+import { sendSubmissionNotification } from './submissionEmail';
 import { createSeoMiddleware, createSitemapHandler } from './seo';
 import { isAffiliateLandingPath } from '../affiliateLandingPages';
+import { createAdminFormSubmissionRouter, createFormSubmissionRouter } from './formSubmissions';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -24,6 +26,7 @@ await seedInitialAccounts(pool, adminEmail, process.env.INITIAL_ADMIN_PASSWORD |
 await seedDefaultAffiliateWelcomeTemplate(pool);
 
 app.use(express.json({ limit: '32kb' }));
+app.use(express.urlencoded({ extended: true, limit: '32kb' }));
 app.use('/api', loadAuthUser(pool));
 
 const profileFor = async (user: AuthUser, client: Pool | PoolClient = pool) => {
@@ -60,11 +63,20 @@ app.use('/api/auth', createAuthRouter(
   },
   async (user) => {
     const profile = await profileFor(user);
-    return sendAffiliateWelcomeEmail(pool, user, profile);
+    const status = await sendAffiliateWelcomeEmail(pool, user, profile);
+    await sendSubmissionNotification(pool, {
+      first_name: user.first_name,
+      last_name: user.last_name,
+      email: user.email,
+      whatsapp_number: user.whatsapp_number,
+    }, '/sign-up', 'Affiliate account sign-up');
+    return status;
   },
 ));
 app.use('/api/admin/email-templates', createAdminEmailRouter(pool));
 app.use('/api/admin/smtp-settings', createAdminSmtpSettingsRouter(pool));
+app.use('/api/form-submissions', createFormSubmissionRouter(pool));
+app.use('/api/admin/form-submissions', createAdminFormSubmissionRouter(pool));
 app.use('/api/order-emails', createOrderEmailRouter(pool));
 
 const encryptionKey = () => crypto

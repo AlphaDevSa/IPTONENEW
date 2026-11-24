@@ -69,6 +69,61 @@ export const ensureCustomerOrderEmailFooter = (html: string) => {
   return `${html}${standaloneCustomerOrderEmailFooter}`;
 };
 
+const escapeEmailHtml = (value: string) => value
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
+const getOrderField = (fields: Record<string, string>, ...keys: string[]) => {
+  const normalized = new Map(Object.entries(fields).map(([key, value]) => [key.toLowerCase().replace(/[_\s-]/g, ''), value]));
+  for (const key of keys) {
+    const value = normalized.get(key.toLowerCase().replace(/[_\s-]/g, ''))?.trim();
+    if (value) return value;
+  }
+  return 'To be confirmed';
+};
+
+export const buildCustomerOrderEmailSummary = (fields: Record<string, string>) => {
+  const onceOffFees = getOrderField(fields, 'once_off_fee', 'activation_fee', 'upfront_payment_due');
+  const amountDueNow = getOrderField(fields, 'total_due_now', 'total_signup_cost', 'upfront_payment_due');
+  const monthlyFees = getOrderField(fields, 'monthly_recurring', 'monthly_cost');
+  const selectedRows = [
+    ['Area code', getOrderField(fields, 'area_code', 'areaCode')],
+    ['Minute bundle', getOrderField(fields, 'minute_bundle', 'minuteBundle')],
+    ['CLI range', getOrderField(fields, 'cli_range', 'cliRange')],
+  ].filter(([, value]) => value !== 'To be confirmed');
+  const selections = selectedRows.map(([label, value]) =>
+    `<tr><th align="left" style="width:38%;padding:8px;border-bottom:1px solid #e2e8f0;color:#475569;font-size:13px;font-weight:600">${label}</th><td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#172033;font-size:13px">${escapeEmailHtml(value)}</td></tr>`,
+  ).join('');
+
+  return `<div data-iptone-order-summary="true" style="margin:0 0 24px;padding:16px 18px;border:1px solid #dbeafe;border-radius:10px;background:#f8fbff">
+    <h2 style="margin:0 0 10px;font-size:16px;color:#172033">Order cost summary</h2>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">
+      <tr><th align="left" style="width:38%;padding:8px;border-bottom:1px solid #dbeafe;color:#475569;font-size:13px;font-weight:600">Once-off fees</th><td style="padding:8px;border-bottom:1px solid #dbeafe;color:#172033;font-size:13px;font-weight:bold">${escapeEmailHtml(onceOffFees === 'To be confirmed' ? 'No separate once-off fee' : onceOffFees)}</td></tr>
+      <tr><th align="left" style="width:38%;padding:8px;border-bottom:1px solid #dbeafe;color:#475569;font-size:13px;font-weight:600">Amount due now</th><td style="padding:8px;border-bottom:1px solid #dbeafe;color:#172033;font-size:13px;font-weight:bold">${escapeEmailHtml(amountDueNow)}</td></tr>
+      <tr><th align="left" style="width:38%;padding:8px;border-bottom:1px solid #dbeafe;color:#475569;font-size:13px;font-weight:600">Monthly recurring fees</th><td style="padding:8px;border-bottom:1px solid #dbeafe;color:#172033;font-size:13px;font-weight:bold">${escapeEmailHtml(monthlyFees)}</td></tr>
+      ${selections}
+    </table>
+  </div>`;
+};
+
+export const ensureCustomerOrderEmailSummary = (html: string, summaryHtml: string) => {
+  const markedSummary = /<div[^>]*data-iptone-order-summary=["']true["'][\s\S]*?<\/div>/i;
+  if (markedSummary.test(html)) return html.replace(markedSummary, summaryHtml);
+  if (html.includes('{{order_summary_html}}')) return html.replace('{{order_summary_html}}', summaryHtml);
+
+  const markedFooterRow = /<tr><td[^>]*data-iptone-customer-footer=["']true["']/i;
+  if (markedFooterRow.test(html)) {
+    return html.replace(markedFooterRow, `<tr><td style="padding:20px 28px">${summaryHtml}</td></tr>$&`);
+  }
+  const markedFooterDiv = /<div[^>]*data-iptone-customer-footer=["']true["']/i;
+  if (markedFooterDiv.test(html)) return html.replace(markedFooterDiv, `${summaryHtml}$&`);
+  if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, `${summaryHtml}</body>`);
+  return `${html}${summaryHtml}`;
+};
+
 const emailShell = (content: string, footer = defaultEmailFooter) => `<!doctype html>
 <html lang="en">
   <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
@@ -108,6 +163,7 @@ export const defaultOrderEmailTemplate = (
       <p style="margin:0 0 8px;color:#2052d5;font-size:12px;font-weight:bold;letter-spacing:.12em;text-transform:uppercase">Order confirmation</p>
       <h1 style="margin:0 0 12px;font-size:24px;line-height:1.3">Thank you, {{customer_name}}</h1>
       <p style="margin:0 0 22px;color:#475569;line-height:1.6">We have received your ${formLabel.toLowerCase()}. Our team will review the details and contact you.</p>
+      {{order_summary_html}}
       <h2 style="margin:0 0 12px;font-size:16px">Your submitted details</h2>
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">{{fields_html}}</table>
     `, customerOrderEmailFooter),
@@ -120,25 +176,26 @@ export const orderEmailPlaceholders = [
   '{{customer_email}}',
   '{{form_label}}',
   '{{fields_html}}',
+  '{{order_summary_html}}',
 ] as const;
 
 export const orderEmailSampleFields: Record<OrderEmailFormKey, Record<string, string>> = {
-  'openserve-fibre': { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', address: 'Pretoria', plan_selection: 'Home Fibre 100 Mbps', monthly_cost: 'R799.00' },
-  'ipt-pbx': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', extensions: '10', total_due_now: 'R1,990.00' },
-  'hosted-extensions': { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: 'Hosted PBX 10 (10 Extensions)', number_rental: 'Monthly', minute_bundle: '500 minutes', monthly_recurring: 'R1,250.00' },
-  'bicom-pbx': { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: 'Bicom PBX (10 users)', total_extensions: '10' },
-  'mobile-cli': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', cli_range: '012 range', cli_quantity: '5', monthly_recurring: 'R495.00' },
-  'vodia-pbx': { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: 'Vodia PBX (10 users)', total_extensions: '10' },
-  vitalpbx: { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: 'VitalPBX (10 users)', total_extensions: '10' },
-  'ucx-pbx': { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: 'UCX PBX (10 seats)', monthly_recurring: 'R1,250.00' },
-  'uxc-pbx': { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: 'UXC PBX (10 seats)', monthly_recurring: 'R1,250.00' },
-  'yeastar-pbx': { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: 'Yeastar PBX (10 seats)', monthly_recurring: 'R1,250.00' },
-  vpbx: { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: 'vPBX Business Plan', monthly_recurring: 'R1,250.00' },
-  'landline-numbers': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', areaCode: '012', minuteBundle: '500 minutes', numberRental: 'Monthly' },
-  'sip-trunks': { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: '10 SIP channels', monthly_recurring: 'R950.00' },
-  'telkom-one': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', plan_selection: 'Telkom One 100 GB', total_signup_cost: 'R199.00' },
-  'telkom-data-sim': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', plan_selection: 'Telkom Data 100 GB', total_signup_cost: 'R199.00' },
-  'mtn-data-sim': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', order_type: 'New SIM Card', plan_selection: 'MTN Data 100 GB', total_signup_cost: 'R199.00' },
-  'mtn-fixed-lte': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', plan_selection: 'MTN Fixed LTE 100 GB', total_signup_cost: 'R199.00' },
-  'mtn-mobile-lte': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', plan_selection: 'MTN Mobile LTE 100 GB', total_signup_cost: 'R199.00' },
+  'openserve-fibre': { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', address: 'Pretoria', plan_selection: 'Home Fibre 100 Mbps', upfront_payment_due: 'R299.00', monthly_cost: 'R799.00' },
+  'ipt-pbx': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', extensions: '10', areaCode: '021', total_due_now: 'R2,039.00', monthly_recurring: 'R2,039.00' },
+  'hosted-extensions': { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: 'Hosted PBX 10 (10 Extensions)', area_code: '021', number_rental: 'Monthly Line Rental', minute_bundle: '500 minutes - R199 pm', total_due_now: 'R1,448.00', monthly_recurring: 'R1,448.00' },
+  'bicom-pbx': { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: 'Bicom PBX (10 users)', areaCode: '021', minuteBundle: '500 minutes - R199 pm', total_due_now: 'R1,187.00', monthly_recurring: 'R1,187.00' },
+  'mobile-cli': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', cli_range: 'Vodacom - 082 / 076', cli_quantity: '5', minuteBundle: '500 minutes', total_due_now: 'R495.00', monthly_recurring: 'R495.00' },
+  'vodia-pbx': { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: 'Vodia PBX (10 users)', areaCode: '021', minuteBundle: '500 minutes - R199 pm', total_due_now: 'R1,187.00', monthly_recurring: 'R1,187.00' },
+  vitalpbx: { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: 'VitalPBX (10 users)', areaCode: '021', minuteBundle: '500 minutes - R199 pm', total_due_now: 'R1,187.00', monthly_recurring: 'R1,187.00' },
+  'ucx-pbx': { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: 'UCX PBX (10 seats)', areaCode: '021', minuteBundle: '500 minutes - R199 pm', total_due_now: 'R1,498.00', monthly_recurring: 'R1,498.00' },
+  'uxc-pbx': { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: 'UXC PBX (10 seats)', areaCode: '021', total_due_now: 'R1,299.00', monthly_recurring: 'R1,299.00' },
+  'yeastar-pbx': { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: 'Yeastar PBX (10 seats)', areaCode: '021', minuteBundle: '500 minutes - R199 pm', total_due_now: 'R1,498.00', monthly_recurring: 'R1,498.00' },
+  vpbx: { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: 'vPBX Business Plan', areaCode: '021', minuteBundle: '500 minutes - R199 pm', total_due_now: 'R1,498.00', monthly_recurring: 'R1,498.00' },
+  'landline-numbers': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', areaCode: '021', minuteBundle: '500 minutes', numberRental: 'Monthly Line Rental - R49 Per Month', total_due_now: 'R248.00', monthly_recurring: 'R248.00' },
+  'sip-trunks': { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: '10 SIP channels', minuteBundle: '500 minutes - R199 pm', total_due_now: 'R1,149.00', monthly_recurring: 'R1,149.00' },
+  'telkom-one': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', plan_selection: 'Telkom One 100 GB', activation_fee: 'R99.00', total_signup_cost: 'R1,828.00', monthly_recurring: 'R1,729.00' },
+  'telkom-data-sim': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', plan_selection: 'Telkom Data 100 GB', activation_fee: 'R99.00', total_signup_cost: 'R1,828.00', monthly_recurring: 'R1,729.00' },
+  'mtn-data-sim': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', order_type: 'New SIM Card', plan_selection: 'MTN Data 100 GB', activation_fee: 'R99.00', total_signup_cost: 'R1,828.00', monthly_recurring: 'R1,729.00' },
+  'mtn-fixed-lte': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', plan_selection: 'MTN Fixed LTE 100 GB', activation_fee: 'R99.00', total_signup_cost: 'R1,828.00', monthly_recurring: 'R1,729.00' },
+  'mtn-mobile-lte': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', plan_selection: 'MTN Mobile LTE 100 GB', activation_fee: 'R99.00', total_signup_cost: 'R1,828.00', monthly_recurring: 'R1,729.00' },
 };

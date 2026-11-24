@@ -99,6 +99,23 @@ const installApiMocks = async (
       await sendJson(route, 200, { referrals: [profile], commissions: [] });
       return;
     }
+    if (path === '/api/admin/form-submissions' && request.method() === 'GET') {
+      await sendJson(route, 200, {
+        submissions: [{
+          id: 1,
+          form_name: 'New Contact Enquiry',
+          source_path: '/contact',
+          submitted_email: 'customer@example.test',
+          fields: { name: 'Browser Customer', email: 'customer@example.test', message: 'Please call me.' },
+          channel: 'formspree',
+          delivery_status: 'sent',
+          created_at: '2026-11-24T09:00:00.000Z',
+        }],
+        total: 1,
+        forms: ['New Contact Enquiry'],
+      });
+      return;
+    }
     if (path === '/api/admin/email-templates' && request.method() === 'GET') {
       await sendJson(route, 200, { templates: [], smtpConfigured: false });
       return;
@@ -113,6 +130,7 @@ const installApiMocks = async (
         username: '',
         fromEmail: '',
         passwordSaved: false,
+        submissionRecipients: ['admin@iptone.co.za'],
       });
       return;
     }
@@ -126,6 +144,7 @@ const installApiMocks = async (
         username: parsedBody?.username || '',
         fromEmail: parsedBody?.fromEmail || '',
         passwordSaved: true,
+        submissionRecipients: parsedBody?.submissionRecipients || ['admin@iptone.co.za'],
       });
       return;
     }
@@ -214,8 +233,8 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
   await installApiMocks(page, adminUser, requests);
 
   try {
-    await page.goto(`${baseUrl}/admin/affiliate-dashboard`, { waitUntil: 'load', timeout: 30_000 });
-    await page.getByRole('heading', { name: 'Referral manager', exact: true }).waitFor({ state: 'visible' });
+    await page.goto(`${baseUrl}/admin/affiliate-dashboard/commissions`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByRole('heading', { name: 'Commissions', exact: true }).waitFor({ state: 'visible' });
 
     const commissionForm = page.locator('form').nth(0);
     const referralPartner = commissionForm.locator('select');
@@ -225,7 +244,9 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
     await commissionForm.getByRole('button', { name: 'Add commission', exact: true }).click();
     await page.getByRole('status').getByText('Commission added to the referral account.', { exact: true }).waitFor({ state: 'visible' });
 
-    const smtpForm = page.locator('form').nth(1);
+    await page.goto(`${baseUrl}/admin/affiliate-dashboard/smtp-settings`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByRole('heading', { name: 'SMTP Settings', exact: true }).waitFor({ state: 'visible' });
+    const smtpForm = page.locator('form').first();
     await smtpForm.getByLabel('SMTP server').fill('smtp.example.test');
     await smtpForm.getByRole('spinbutton', { name: 'Port', exact: true }).fill('465');
     const securitySelect = smtpForm.locator('select');
@@ -233,11 +254,14 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
     await smtpForm.getByLabel('SMTP username').fill('affiliate@example.test');
     await smtpForm.getByLabel('Sender email address').fill('affiliate@example.test');
     await smtpForm.locator('input[type="password"]').fill('browser-only-test-password');
+    await smtpForm.getByLabel('Submission recipient email addresses').fill('info@iptone.co.za\nadmin@iptone.co.za');
     await smtpForm.getByRole('button', { name: 'Save SMTP settings', exact: true }).click();
-    await page.getByRole('status').getByText('SMTP settings saved securely. Test the connection before relying on welcome email delivery.', { exact: true })
+    await page.getByRole('status').getByText('SMTP settings and submission recipients saved securely. Test the connection before relying on email delivery.', { exact: true })
       .waitFor({ state: 'visible' });
 
-    const templateForm = page.locator('form').nth(2);
+    await page.goto(`${baseUrl}/admin/affiliate-dashboard/affiliate-emails`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByRole('heading', { name: 'Affiliate Emails', exact: true }).waitFor({ state: 'visible' });
+    const templateForm = page.locator('form').first();
     await templateForm.getByLabel('Template name').fill('Browser test welcome');
     await templateForm.getByLabel('Email subject').fill('Welcome {{first_name}}');
     await templateForm.getByLabel('HTML email body').fill('<p>Welcome {{first_name}}</p>');
@@ -246,6 +270,8 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
     await templateForm.getByRole('button', { name: 'Create template', exact: true }).click();
     await page.getByRole('status').getByText('Email template created.', { exact: true }).waitFor({ state: 'visible' });
 
+    await page.goto(`${baseUrl}/admin/affiliate-dashboard/profiles`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByRole('heading', { name: 'Referral Profiles', exact: true }).waitFor({ state: 'visible' });
     await page.getByRole('button', { name: 'Manage', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Manage referral profile' });
     await dialog.waitFor({ state: 'visible' });
@@ -271,6 +297,7 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
     assert.equal(smtpRequest?.body?.secure, true);
     assert.equal(smtpRequest?.body?.port, 465);
     assert.equal(smtpRequest?.body?.password, 'browser-only-test-password');
+    assert.deepEqual(smtpRequest?.body?.submissionRecipients, ['info@iptone.co.za', 'admin@iptone.co.za']);
     const templateRequest = requests.find((request) => request.path === '/api/admin/email-templates' && request.method === 'POST');
     assert.equal(templateRequest?.body?.htmlBody, '<p>Welcome {{first_name}}</p>');
     assert.equal(templateRequest?.body?.sendOnSignup, true);
@@ -278,6 +305,24 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
     assert.equal(profileRequest?.body?.commissionPercent, '7.5');
     const passwordRequest = requests.find((request) => request.path === '/api/admin/referrals/1/password' && request.method === 'POST');
     assert.equal(passwordRequest?.body?.password, 'NewBrowserPass123!');
+  } finally {
+    await page.close();
+  }
+});
+
+test('admin submissions page lists entries and opens their details', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage();
+  const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];
+  await installApiMocks(page, adminUser, requests);
+
+  try {
+    await page.goto(`${baseUrl}/admin/affiliate-dashboard/submissions`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByRole('heading', { name: 'Form Submissions', exact: true }).waitFor({ state: 'visible' });
+    await page.locator('tbody').getByText('New Contact Enquiry', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'View submission: New Contact Enquiry', exact: true }).click();
+    await page.getByRole('dialog').getByText('Please call me.', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('dialog').getByText('Channel: formspree · Delivery: Sent', { exact: true }).waitFor({ state: 'visible' });
+    assert.ok(requests.some((request) => request.path === '/api/admin/form-submissions' && request.method === 'GET'));
   } finally {
     await page.close();
   }

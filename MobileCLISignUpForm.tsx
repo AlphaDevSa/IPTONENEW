@@ -85,8 +85,8 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
         try {
             const response = await submitOrderEmail('mobile-cli', {
                     ...formData,
-                    _subject: `New Mobile CLI Request: ${formData.cliRange}`,
-                    cli_range: formData.cliRange,
+                    _subject: `New Mobile CLI Request: ${selectedRange?.value || formData.cliRange}`,
+                    cli_range: selectedRange?.value || formData.cliRange,
                     cli_quantity: formData.cliQty,
                     total_due_now: `R${totalDueNow}.00`,
                     monthly_recurring: `R${monthlyRecurring}.00`

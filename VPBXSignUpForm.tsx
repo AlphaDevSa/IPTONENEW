@@ -127,6 +127,8 @@ const VPBXSignUpForm: React.FC<VPBXSignUpFormProps> = ({ plan }) => {
                         : `${plan.name} Plan (R ${plan.price}/month)`,
                     plan_cost: `R${planPrice}`,
                     rental_option: formData.numberRental,
+                    area_code: formData.areaCode,
+                    minute_bundle: formData.minuteBundle,
                     total_due_now: `R${totalDueNow}`,
                     monthly_recurring: `R${monthlyRecurring}`,
                     _subject: `New vPBX Sign-Up: ${plan.name} Plan`

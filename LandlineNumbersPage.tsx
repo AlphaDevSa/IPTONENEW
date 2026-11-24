@@ -151,7 +151,8 @@ const LandlineNumbersPage: React.FC = () => {
                     ...formData,
                     _subject: `New Landline Number Request: ${formData.areaCode} with ${formData.minuteBundle}`,
                     number_rental: formData.numberRental,
-                    total_due_now: `R${totalDueNow}.00`
+                    total_due_now: `R${totalDueNow}.00`,
+                    monthly_recurring: `R${monthlyRecurring}.00`
                 }, FORMSPREE_ENDPOINT);
 
             if (response.ok) {

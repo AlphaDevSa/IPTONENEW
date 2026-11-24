@@ -282,6 +282,21 @@ export function createAuthRouter(
         );
         createdUser = created.rows[0];
         await ensureAffiliateProfile(createdUser, client);
+        await client.query(
+          `INSERT INTO form_submissions
+             (capture_token, form_name, source_path, submitted_email, fields, channel, delivery_status)
+           VALUES ($1, 'Affiliate account sign-up', '/sign-up', $2, $3::jsonb, 'affiliate_signup', 'received')`,
+          [
+            crypto.randomUUID(),
+            email,
+            JSON.stringify({
+              first_name: firstName,
+              last_name: lastName,
+              whatsapp_number: whatsappNumber,
+              email,
+            }),
+          ],
+        );
         await client.query('COMMIT');
       } catch (error) {
         await client.query('ROLLBACK').catch(() => undefined);

@@ -74,6 +74,7 @@ const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClos
                     plan_selection: `${plan.name} (R${plan.price}/month)`,
                     activation_fee: `R${activationFee}`,
                     total_signup_cost: `R${totalDue}`,
+                    monthly_recurring: `R${planPrice}`,
                     _subject: `New Telkom Data SIM Order: ${plan.name}`
                 }, FORMSPREE_ENDPOINT);
             if (response.ok) { setStatus('success'); } 

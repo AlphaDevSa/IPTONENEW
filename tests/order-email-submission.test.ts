@@ -9,7 +9,7 @@ test('uses Formspree only when SMTP is explicitly not configured', async () => {
     const url = String(input);
     calls.push({ url, body: init?.body?.toString() });
     if (url === '/api/order-emails/submit') {
-      return new Response(JSON.stringify({ code: 'smtp_not_configured' }), {
+      return new Response(JSON.stringify({ code: 'smtp_not_configured', captureToken: 'b3919506-5aa8-422c-8a6e-f184f7ff0c5f' }), {
         status: 503,
         headers: { 'Content-Type': 'application/json' },
       });
@@ -21,13 +21,14 @@ test('uses Formspree only when SMTP is explicitly not configured', async () => {
     const result = await submitOrderEmail(
       'vitalpbx',
       { email: 'sample@example.com', _subject: 'Sample order' },
-      'https://formspree.io/f/example',
+      '/api/form-submissions/forward',
     );
     assert.equal(result.status, 200);
     assert.equal(calls.length, 2);
     assert.equal(calls[0].url, '/api/order-emails/submit');
-    assert.equal(calls[1].url, 'https://formspree.io/f/example');
+    assert.equal(calls[1].url, '/api/form-submissions/forward');
     assert.equal(JSON.parse(calls[1].body || '{}').email, 'sample@example.com');
+    assert.equal(JSON.parse(calls[1].body || '{}')._captureToken, 'b3919506-5aa8-422c-8a6e-f184f7ff0c5f');
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -45,7 +46,7 @@ test('does not fall back after an email delivery error', async () => {
   }) as typeof fetch;
 
   try {
-    const result = await submitOrderEmail('vitalpbx', { email: 'sample@example.com' }, 'https://formspree.io/f/example');
+    const result = await submitOrderEmail('vitalpbx', { email: 'sample@example.com' }, '/api/form-submissions/forward');
     assert.equal(result.status, 502);
     assert.deepEqual(calls, ['/api/order-emails/submit']);
   } finally {

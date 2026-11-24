@@ -128,6 +128,7 @@ const YeastarSignUpForm: React.FC<YeastarSignUpFormProps> = ({ plan }) => {
                     plan_selection: `${plan.name} (${qty} Seats @ R${basePrice}/ea)`,
                     plan_cost: `R${planPrice}`,
                     rental_option: formData.numberRental,
+                    area_code: formData.areaCode,
                     minute_bundle: formData.minuteBundle,
                     bundle_cost: `R${bundlePrice}`,
                     total_due_now: `R${totalDueNow}`,

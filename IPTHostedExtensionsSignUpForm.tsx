@@ -128,6 +128,7 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
                     plan_selection: `${plan.name} (${plan.extensions} Extensions) - ${plan.price}/month`,
                     number_rental: formData.numberRental,
                     minute_bundle: formData.minuteBundle,
+                    area_code: formData.areaCode,
                     total_due_now: formatRand(totalDueNow),
                     monthly_recurring: formatRand(monthlyRecurring),
                     _subject: `New IPT Hosted Extension Order: ${plan.name}`

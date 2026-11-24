@@ -5,11 +5,24 @@ import type { Pool } from 'pg';
 import { requireAdmin, type AuthRequest, type AuthUser } from './auth';
 import {
   defaultOrderEmailTemplate,
+  buildCustomerOrderEmailSummary,
   ensureCustomerOrderEmailFooter,
+  ensureCustomerOrderEmailSummary,
   orderEmailCatalog,
   type OrderEmailFormKey,
   type OrderEmailRecipient,
 } from '../orderEmailCatalog';
+import { recordFormSubmission, sourcePathFor, updateFormSubmissionStatus } from './formSubmissions';
+import {
+  createSmtpTransporter,
+  emailPattern,
+  encryptSmtpSettings,
+  getDefaultSubmissionRecipients,
+  getSmtpStatus,
+  normalizeSubmissionRecipients,
+  resolveSmtpConfig,
+  type SmtpSettingsPayload,
+} from './smtpSettings';
 
 const publicSiteOrigin = 'https://iptone.co.za';
 
@@ -24,57 +37,7 @@ type ReferralEmailProfile = {
   landing_path: string;
 };
 
-type SmtpSettingsPayload = {
-  host: string;
-  port: number;
-  secure: boolean;
-  username: string;
-  password: string;
-  fromEmail: string;
-};
-
-type ResolvedSmtpConfig = SmtpSettingsPayload & {
-  source: 'admin' | 'environment';
-};
-
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const orderFormKeys = new Set<string>(orderEmailCatalog.map((entry) => entry.key));
-const getOrderSalesEmail = () => process.env.ORDER_SALES_EMAIL?.trim() || 'admin@iptone.co.za';
-
-const smtpEncryptionKey = () => crypto
-  .createHash('sha256')
-  .update(`iptone-smtp-settings-v1:${process.env.SESSION_SECRET}`)
-  .digest();
-
-const encryptSmtpSettings = (settings: SmtpSettingsPayload) => {
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', smtpEncryptionKey(), iv);
-  const encrypted = Buffer.concat([
-    cipher.update(JSON.stringify(settings), 'utf8'),
-    cipher.final(),
-  ]);
-  return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64');
-};
-
-const decryptSmtpSettings = (payload: string): SmtpSettingsPayload => {
-  const value = Buffer.from(payload, 'base64');
-  if (value.length < 29) throw new Error('Stored SMTP settings are invalid.');
-  const decipher = crypto.createDecipheriv('aes-256-gcm', smtpEncryptionKey(), value.subarray(0, 12));
-  decipher.setAuthTag(value.subarray(12, 28));
-  const parsed = JSON.parse(Buffer.concat([
-    decipher.update(value.subarray(28)),
-    decipher.final(),
-  ]).toString('utf8')) as Partial<SmtpSettingsPayload>;
-  if (
-    typeof parsed.host !== 'string'
-    || typeof parsed.port !== 'number'
-    || typeof parsed.secure !== 'boolean'
-    || typeof parsed.username !== 'string'
-    || typeof parsed.password !== 'string'
-    || typeof parsed.fromEmail !== 'string'
-  ) throw new Error('Stored SMTP settings are invalid.');
-  return parsed as SmtpSettingsPayload;
-};
 
 export type AffiliateWelcomeEmailStatus = 'sent' | 'not_configured' | 'no_template' | 'failed';
 
@@ -104,66 +67,6 @@ const defaultWelcomeHtml = `<!doctype html>
   </body>
 </html>`;
 
-const getEnvironmentSmtpConfig = (): ResolvedSmtpConfig | null => {
-  const url = process.env.SMTP_URL?.trim();
-  if (!url) return null;
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'smtp:' && parsed.protocol !== 'smtps:') return null;
-    const username = decodeURIComponent(parsed.username);
-    const password = decodeURIComponent(parsed.password);
-    const fromEmail = process.env.SMTP_FROM?.trim() || username;
-    if (!parsed.hostname || !emailPattern.test(fromEmail) || Boolean(username) !== Boolean(password)) return null;
-    return {
-      host: parsed.hostname,
-      port: Number(parsed.port) || (parsed.protocol === 'smtps:' ? 465 : 587),
-      secure: parsed.protocol === 'smtps:',
-      username,
-      password,
-      fromEmail,
-      source: 'environment',
-    };
-  } catch {
-    return null;
-  }
-};
-
-const getStoredSmtpConfig = async (pool: Pool): Promise<ResolvedSmtpConfig | null> => {
-  const result = await pool.query<{ encrypted_payload: string }>(
-    'SELECT encrypted_payload FROM affiliate_smtp_settings WHERE id = 1',
-  );
-  const row = result.rows[0];
-  return row ? { ...decryptSmtpSettings(row.encrypted_payload), source: 'admin' } : null;
-};
-
-const resolveSmtpConfig = async (pool: Pool): Promise<ResolvedSmtpConfig | null> =>
-  (await getStoredSmtpConfig(pool)) || getEnvironmentSmtpConfig();
-
-const getSmtpStatus = async (pool: Pool) => {
-  const config = await resolveSmtpConfig(pool);
-  return {
-    configured: Boolean(config),
-    source: config?.source || 'none',
-    host: config?.host || '',
-    port: config?.port || 587,
-    secure: config?.secure || false,
-    username: config?.username || '',
-    fromEmail: config?.fromEmail || '',
-    passwordSaved: Boolean(config?.password),
-  };
-};
-
-const createSmtpTransporter = (smtp: ResolvedSmtpConfig) => nodemailer.createTransport({
-  host: smtp.host,
-  port: smtp.port,
-  secure: smtp.secure,
-  requireTLS: !smtp.secure,
-  ...(smtp.username && smtp.password ? { auth: { user: smtp.username, pass: smtp.password } } : {}),
-  connectionTimeout: 8000,
-  greetingTimeout: 8000,
-  socketTimeout: 12000,
-});
-
 export async function seedDefaultAffiliateWelcomeTemplate(pool: Pool) {
   await pool.query(
     `INSERT INTO affiliate_email_templates (name, slug, subject, html_body, is_active, send_on_signup)
@@ -190,14 +93,20 @@ const renderOrderTemplate = (value: string, variables: Record<string, string>, h
   value.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_match, rawKey: string) => {
     const key = rawKey.toLowerCase();
     const replacement = variables[key] || '';
-    if (html && key === 'fields_html') return replacement;
+    if (html && (key === 'fields_html' || key === 'order_summary_html')) return replacement;
     return html ? escapeHtml(replacement) : replacement.replace(/[\r\n]+/g, ' ');
   });
 
-const orderFieldLabel = (key: string) => key
-  .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-  .replace(/[_-]+/g, ' ')
-  .replace(/\b\w/g, (letter) => letter.toUpperCase());
+const orderFieldLabel = (key: string) => {
+  const normalized = key.toLowerCase().replace(/[_\s-]/g, '');
+  if (normalized === 'clirange') return 'CLI Range';
+  if (normalized === 'areacode') return 'Area Code';
+  if (normalized === 'minutebundle') return 'Minute Bundle';
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+};
 
 const buildOrderEmailVariables = (
   formLabel: string,
@@ -211,11 +120,34 @@ const buildOrderEmailVariables = (
     || fields.yourName
     || fields.customer_name
     || 'there';
-  const rows = Object.entries(fields)
-    .filter(([key, value]) => !key.startsWith('_') && value.trim())
-    .map(([key, value]) => `<tr><th align="left" style="width:38%;padding:10px 8px;border-bottom:1px solid #e2e8f0;color:#475569;font-size:13px;font-weight:600">${escapeHtml(orderFieldLabel(key))}</th><td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;color:#172033;font-size:13px;white-space:pre-wrap">${escapeHtml(value)}</td></tr>`)
+  const normalizedFieldNames: Record<string, string> = {
+    areacode: 'area_code',
+    areacodevalue: 'area_code',
+    minutebundle: 'minute_bundle',
+    clirange: 'cli_range',
+    numberrental: 'number_rental',
+  };
+  const selectedFields = new Map<string, { key: string; value: string; priority: number }>();
+  for (const [key, value] of Object.entries(fields)) {
+    if (key.startsWith('_') || !value.trim()) continue;
+    const normalizedName = key.toLowerCase().replace(/[_\s-]/g, '');
+    const canonicalKey = normalizedFieldNames[normalizedName] || key;
+    const priority = key.includes('_') ? 1 : 0;
+    const previous = selectedFields.get(canonicalKey);
+    if (!previous || priority >= previous.priority) selectedFields.set(canonicalKey, { key: canonicalKey, value, priority });
+  }
+  const rows = [...selectedFields.values()]
+    .map(({ key, value }) => `<tr><th align="left" style="width:38%;padding:10px 8px;border-bottom:1px solid #e2e8f0;color:#475569;font-size:13px;font-weight:600">${escapeHtml(orderFieldLabel(key))}</th><td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;color:#172033;font-size:13px;white-space:pre-wrap">${escapeHtml(value)}</td></tr>`)
     .join('');
   const variables = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key.toLowerCase(), value]));
+  const canonicalValue = (snakeCase: string, camelCase: string) => fields[snakeCase]
+    || fields[camelCase]
+    || fields[Object.keys(fields).find((key) => key.toLowerCase().replace(/[_\s-]/g, '') === snakeCase.replace(/[_\s-]/g, '')) || '']
+    || '';
+  variables.area_code = canonicalValue('area_code', 'areaCode');
+  variables.minute_bundle = canonicalValue('minute_bundle', 'minuteBundle');
+  variables.cli_range = canonicalValue('cli_range', 'cliRange');
+  const orderSummaryHtml = buildCustomerOrderEmailSummary(fields);
   return {
     ...variables,
     _subject: subject,
@@ -223,6 +155,7 @@ const buildOrderEmailVariables = (
     customer_email: emailKey ? fields[emailKey] : '',
     form_label: formLabel,
     fields_html: rows || '<tr><td style="padding:10px 8px;color:#64748b">No order details were provided.</td></tr>',
+    order_summary_html: orderSummaryHtml,
   };
 };
 
@@ -286,16 +219,29 @@ export function createOrderEmailRouter(pool: Pool) {
     if (!input) return response.status(400).json({ error: 'Check the order form details and email address before submitting.' });
 
     let transporter: ReturnType<typeof nodemailer.createTransport> | undefined;
+    let submission: Awaited<ReturnType<typeof recordFormSubmission>> | null = null;
     try {
+      const formLabel = orderEmailCatalog.find((entry) => entry.key === input.formKey)!.label;
+      submission = await recordFormSubmission(
+        pool,
+        { ...input.fields, _subject: input.subject || `New ${formLabel}` },
+        'order_email',
+        sourcePathFor(request),
+        'email_pending',
+      );
       const smtp = await resolveSmtpConfig(pool);
       if (!smtp) {
-        return response.status(503).json({ code: 'smtp_not_configured', error: 'Email delivery is not configured yet.' });
+        return response.status(503).json({
+          code: 'smtp_not_configured',
+          error: 'Email delivery is not configured yet.',
+          captureToken: submission.captureToken,
+        });
       }
-      const salesEmail = getOrderSalesEmail();
-      if (!emailPattern.test(salesEmail)) {
-        return response.status(500).json({ error: 'The order recipient email address is not configured correctly.' });
+      const salesRecipients = smtp.submissionRecipients;
+      if (!salesRecipients.length || salesRecipients.some((email) => !emailPattern.test(email))) {
+        await updateFormSubmissionStatus(pool, submission.id, 'delivery_failed');
+        return response.status(500).json({ error: 'The submission recipient email addresses are not configured correctly.' });
       }
-      const formLabel = orderEmailCatalog.find((entry) => entry.key === input.formKey)!.label;
       const variables = buildOrderEmailVariables(formLabel, input.fields, input.subject || `New ${formLabel}`);
       const [salesTemplate, customerTemplate] = await Promise.all([
         loadOrderEmailTemplate(pool, input.formKey, 'sales'),
@@ -304,16 +250,26 @@ export function createOrderEmailRouter(pool: Pool) {
       const salesSubject = renderOrderTemplate(salesTemplate.subject, variables, false).slice(0, 200);
       const salesHtml = renderOrderTemplate(salesTemplate.htmlBody, variables, true);
       const customerSubject = renderOrderTemplate(customerTemplate.subject, variables, false).slice(0, 200);
-      const customerHtml = renderOrderTemplate(customerTemplate.htmlBody, variables, true);
+      const customerHtml = ensureCustomerOrderEmailSummary(
+        renderOrderTemplate(customerTemplate.htmlBody, variables, true),
+        variables.order_summary_html,
+      );
 
       transporter = createSmtpTransporter(smtp);
-      const results = await Promise.allSettled([
-        transporter.sendMail({ from: smtp.fromEmail, to: salesEmail, replyTo: variables.customer_email, subject: salesSubject, html: salesHtml }),
+      const salesResults = await Promise.allSettled(salesRecipients.map((recipient) => transporter!.sendMail({
+        from: smtp.fromEmail,
+        to: recipient,
+        replyTo: variables.customer_email,
+        subject: salesSubject,
+        html: salesHtml,
+      })));
+      const customerResult = await Promise.allSettled([
         transporter.sendMail({ from: smtp.fromEmail, to: variables.customer_email, subject: customerSubject, html: customerHtml }),
       ]);
-      const salesSent = results[0].status === 'fulfilled';
-      const customerSent = results[1].status === 'fulfilled';
+      const salesSent = salesResults.length > 0 && salesResults.every((result) => result.status === 'fulfilled');
+      const customerSent = customerResult[0].status === 'fulfilled';
       if (!salesSent || !customerSent) {
+        await updateFormSubmissionStatus(pool, submission.id, 'delivery_failed');
         console.warn(`Order email delivery incomplete for ${input.formKey}.`);
         return response.status(502).json({
           code: 'email_delivery_incomplete',
@@ -322,8 +278,10 @@ export function createOrderEmailRouter(pool: Pool) {
           customerSent,
         });
       }
+      await updateFormSubmissionStatus(pool, submission.id, 'sent');
       response.json({ sent: true, salesSent, customerSent });
     } catch {
+      if (submission) await updateFormSubmissionStatus(pool, submission.id, 'delivery_failed').catch(() => undefined);
       console.warn(`Order email delivery failed for ${input.formKey}.`);
       response.status(502).json({ code: 'email_delivery_failed', error: 'The order could not be emailed. Please try again or contact IPT One.' });
     } finally {
@@ -357,11 +315,12 @@ export function createOrderEmailRouter(pool: Pool) {
           updatedAt: row?.updated_at ?? null,
         };
       }));
+      const smtpStatus = await getSmtpStatus(pool);
       response.json({
         forms: orderEmailCatalog,
         templates,
-        smtpConfigured: Boolean(await resolveSmtpConfig(pool)),
-        salesEmail: getOrderSalesEmail(),
+        smtpConfigured: smtpStatus.configured,
+        salesEmail: smtpStatus.submissionRecipients.join(', '),
       });
     } catch {
       response.status(500).json({ error: 'Unable to load order email templates.' });
@@ -616,6 +575,9 @@ export function createAdminSmtpSettingsRouter(pool: Pool) {
     const fromEmailInput = typeof body.fromEmail === 'string' ? body.fromEmail.trim() : '';
     const fromEmail = fromEmailInput || username;
     const submittedPassword = typeof body.password === 'string' ? body.password : '';
+    const requestedRecipients = body.submissionRecipients === undefined
+      ? null
+      : normalizeSubmissionRecipients(body.submissionRecipients);
 
     if (
       !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/i.test(host)
@@ -624,8 +586,9 @@ export function createAdminSmtpSettingsRouter(pool: Pool) {
       || !username || username.length > 254
       || !emailPattern.test(fromEmail)
       || submittedPassword.length > 512
+      || (body.submissionRecipients !== undefined && !requestedRecipients)
     ) {
-      return response.status(400).json({ error: 'Enter a valid SMTP host, port, username and sender email.' });
+      return response.status(400).json({ error: 'Enter valid SMTP details and at least one valid submission recipient email address.' });
     }
 
     let password = submittedPassword;
@@ -641,7 +604,16 @@ export function createAdminSmtpSettingsRouter(pool: Pool) {
       return response.status(400).json({ error: 'Enter the SMTP password, or leave it blank only when keeping a saved account.' });
     }
 
-    const settings: SmtpSettingsPayload = { host, port, secure, username, password, fromEmail };
+    let savedRecipients = getDefaultSubmissionRecipients();
+    if (!requestedRecipients) {
+      try {
+        savedRecipients = (await getSmtpStatus(pool)).submissionRecipients;
+      } catch {
+        // Keep the default recipients if the existing settings cannot be read.
+      }
+    }
+    const submissionRecipients = requestedRecipients || savedRecipients;
+    const settings: SmtpSettingsPayload = { host, port, secure, username, password, fromEmail, submissionRecipients };
     try {
       await pool.query(
         `INSERT INTO affiliate_smtp_settings (id, encrypted_payload, updated_by)

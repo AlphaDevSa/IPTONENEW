@@ -5,7 +5,7 @@ import { FORMSPREE_ENDPOINT } from '../config';
 
 const baseUrl = (process.env.SSR_TEST_BASE_URL || 'http://127.0.0.1:5000').replace(/\/+$/, '');
 const appOrigin = new URL(baseUrl).origin;
-const formEndpoint = new URL(FORMSPREE_ENDPOINT);
+const formEndpoint = new URL(FORMSPREE_ENDPOINT, baseUrl);
 
 type FormScenario = {
   label: string;
@@ -155,28 +155,17 @@ const attachSafeFormspreeMock = async (
     }
 
     if (url.origin === formEndpoint.origin && url.pathname === formEndpoint.pathname) {
-      if (request.method() === 'OPTIONS') {
-        await route.fulfill({
-          status: 204,
-          headers: {
-            'access-control-allow-origin': '*',
-            'access-control-allow-methods': 'POST, OPTIONS',
-            'access-control-allow-headers': 'Accept, Content-Type',
-          },
-        });
-        return;
+      const postData = request.postData() || '';
+      let payload: Record<string, unknown> | undefined;
+      try {
+        payload = JSON.parse(postData) as Record<string, unknown>;
+      } catch {
+        payload = Object.fromEntries(new URLSearchParams(postData).entries());
       }
-
-      const payload = request.postData() ? JSON.parse(request.postData()!) as Record<string, unknown> : undefined;
       requests.push({ method: request.method(), payload });
       await route.fulfill({
         status: result === 'success' ? 200 : 500,
         contentType: 'application/json',
-        headers: {
-          'access-control-allow-origin': '*',
-          'access-control-allow-methods': 'POST, OPTIONS',
-          'access-control-allow-headers': 'Accept, Content-Type',
-        },
         body: JSON.stringify(result === 'success' ? { ok: true } : { errors: [{ message: 'Test-only failure' }] }),
       });
       return;

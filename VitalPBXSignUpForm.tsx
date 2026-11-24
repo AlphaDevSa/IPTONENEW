@@ -96,6 +96,10 @@ const VitalPBXSignUpForm: React.FC<VitalPBXSignUpFormProps> = ({ plan }) => {
                     plan_selection: `${plan.name} (R${plan.price}/user)`,
                     total_extensions: formData.extensions,
                     number_rental: formData.numberRental,
+                    area_code: formData.areaCode,
+                    minute_bundle: formData.minuteBundle,
+                    total_due_now: `R${totalDueNow}.00`,
+                    monthly_recurring: `R${monthlyRecurring}.00`,
                     _subject: `New VitalPBX Sign-Up`
                 }, FORMSPREE_ENDPOINT);
 

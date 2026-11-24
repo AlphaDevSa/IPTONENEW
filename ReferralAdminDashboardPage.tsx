@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BankDetails, ReferralCommission, ReferralProfile, dateLabel, referralApi, zar } from './referralApi';
 import { useAuth } from './AuthContext';
 import OrderEmailTemplateManager from './OrderEmailTemplateManager';
+import AdminFormSubmissions from './AdminFormSubmissions';
 
 interface AdminData {
   referrals: (ReferralProfile & {
@@ -35,18 +36,20 @@ interface SmtpSettingsData {
   username: string;
   fromEmail: string;
   passwordSaved: boolean;
+  submissionRecipients: string[];
 }
 
 const newEmailTemplate = { name: '', subject: '', htmlBody: '', isActive: true, sendOnSignup: false };
-const newSmtpForm = { host: '', port: '587', secure: false, username: '', fromEmail: '', password: '' };
+const newSmtpForm = { host: '', port: '587', secure: false, username: '', fromEmail: '', password: '', submissionRecipients: '' };
 const inputStyle = 'w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const buttonStyle = 'rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50';
 const adminNavigation = [
-  { label: 'Overview', path: '/admin/affiliate-dashboard', description: 'Performance at a glance' },
+  { label: 'Admin Dashboard', path: '/admin/affiliate-dashboard', description: 'Admin overview at a glance' },
   { label: 'Referral Profiles', path: '/admin/affiliate-dashboard/profiles', description: 'Affiliate accounts and rates' },
   { label: 'Commissions', path: '/admin/affiliate-dashboard/commissions', description: 'Add and review payouts' },
   { label: 'Affiliate Emails', path: '/admin/affiliate-dashboard/affiliate-emails', description: 'Welcome and reusable templates' },
   { label: 'Order Emails', path: '/admin/affiliate-dashboard/order-emails', description: 'Sales and customer messages' },
+  { label: 'Form Submissions', path: '/admin/affiliate-dashboard/submissions', description: 'Orders and website enquiries' },
   { label: 'SMTP Settings', path: '/admin/affiliate-dashboard/smtp-settings', description: 'Email delivery configuration' },
 ];
 
@@ -125,6 +128,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
             username: smtpData.username,
             fromEmail: smtpData.fromEmail,
             password: '',
+            submissionRecipients: (smtpData.submissionRecipients || []).join('\n'),
           });
         }
       })
@@ -147,7 +151,11 @@ const ReferralAdminDashboardPage: React.FC = () => {
     try {
       const result = await referralApi<SmtpSettingsData>('/api/admin/smtp-settings', {
         method: 'PUT',
-        body: JSON.stringify({ ...smtpForm, port: Number(smtpForm.port) }),
+        body: JSON.stringify({
+          ...smtpForm,
+          port: Number(smtpForm.port),
+          submissionRecipients: smtpForm.submissionRecipients.split(/[\n,;]+/).map((email) => email.trim()).filter(Boolean),
+        }),
       });
       setSmtpConfigured(result.configured);
       setSmtpSettings(result);
@@ -158,9 +166,10 @@ const ReferralAdminDashboardPage: React.FC = () => {
         username: result.username,
         fromEmail: result.fromEmail,
         password: '',
+        submissionRecipients: (result.submissionRecipients || []).join('\n'),
       });
       smtpFormTouched.current = false;
-      setSmtpNotice('SMTP settings saved securely. Test the connection before relying on welcome email delivery.');
+      setSmtpNotice('SMTP settings and submission recipients saved securely. Test the connection before relying on email delivery.');
     } catch (err) {
       setSmtpError(err instanceof Error ? err.message : 'Unable to save SMTP settings.');
     } finally {
@@ -407,11 +416,12 @@ const ReferralAdminDashboardPage: React.FC = () => {
     ? Math.round(saleAmountCents * Math.round(selectedCommissionRate * 100) / 10000)
     : null;
   const activePage = adminNavigation.find((item) => item.path === location.pathname) || adminNavigation[0];
-  const isOverviewPage = activePage.label === 'Overview';
+  const isOverviewPage = activePage.label === 'Admin Dashboard';
   const isProfilesPage = activePage.label === 'Referral Profiles';
   const isCommissionsPage = activePage.label === 'Commissions';
   const isAffiliateEmailsPage = activePage.label === 'Affiliate Emails';
   const isOrderEmailsPage = activePage.label === 'Order Emails';
+  const isFormSubmissionsPage = activePage.label === 'Form Submissions';
   const isSmtpSettingsPage = activePage.label === 'SMTP Settings';
 
   return (
@@ -420,7 +430,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
         <div className="mx-auto flex max-w-[1600px] flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
           <div className="flex items-center gap-3">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-700 text-lg font-black text-white">IP</span>
-            <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">IPT One</p><p className="text-lg font-extrabold text-slate-950">Affiliate administration</p></div>
+            <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">IPT One</p><p className="text-lg font-extrabold text-slate-950">Admin Dashboard</p></div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="mr-2 hidden text-sm text-slate-500 sm:inline">{user?.email}</span>
@@ -445,7 +455,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
         </aside>
         <main className="min-w-0">
           <div className="mb-6">
-            <p className="text-sm font-semibold text-blue-700">Affiliate portal · Admin</p>
+            <p className="text-sm font-semibold text-blue-700">IPT One · Admin Dashboard</p>
             <h1 className="mt-1 text-3xl font-black tracking-tight text-slate-950">{activePage.label}</h1>
             <p className="mt-1 text-sm text-slate-500">{activePage.description}</p>
           </div>
@@ -639,6 +649,21 @@ const ReferralAdminDashboardPage: React.FC = () => {
                 />
                 <span className="mt-1 block text-xs font-normal text-slate-500">{smtpSettings?.passwordSaved ? 'Leave blank to keep the saved password.' : 'Enter the mailbox or app password.'}</span>
               </label>
+              <label className="block text-sm font-semibold text-slate-700 sm:col-span-2">Submission recipient email addresses
+                <textarea
+                  className={`${inputStyle} mt-2 min-h-28`}
+                  rows={4}
+                  maxLength={6000}
+                  required
+                  placeholder={'info@iptone.co.za\nadmin@iptone.co.za'}
+                  value={smtpForm.submissionRecipients}
+                  onChange={(event) => updateSmtpForm({ submissionRecipients: event.target.value })}
+                  aria-describedby="smtp-submission-recipients-help"
+                />
+                <span id="smtp-submission-recipients-help" className="mt-1 block text-xs font-normal text-slate-500">
+                  With SMTP configured, each address receives website submissions, affiliate sign-ups and order notices. Without SMTP, existing Formspree fallbacks remain. Customer confirmations are sent separately.
+                </span>
+              </label>
               <div className="flex flex-wrap items-end gap-3 sm:col-span-2">
                 <button type="submit" disabled={smtpSaving} className={buttonStyle}>{smtpSaving ? 'Saving…' : 'Save SMTP settings'}</button>
                 <button type="button" disabled={!smtpConfigured || smtpSaving || smtpTesting} onClick={() => void testSmtpConnection()} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
@@ -720,6 +745,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
         </section>}
 
         {isOrderEmailsPage && <OrderEmailTemplateManager />}
+        {isFormSubmissionsPage && <AdminFormSubmissions />}
         </main>
       </div>
 

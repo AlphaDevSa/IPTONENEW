@@ -316,9 +316,9 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     keywords: "Telecoms FAQ, VoIP Questions, Internet Help, Hosting Support, Frequently Asked Questions, Knowledge Base, Support Center",
   },
   '/admin/affiliate-dashboard': {
-    title: 'Affiliate Dashboard | IPT One',
-    description: 'Review affiliate and referral tracking performance for IPT One campaigns, agents and partner sources.',
-    keywords: 'affiliate dashboard, referral tracking, partner tracking, IPT One, campaign analytics',
+    title: 'Admin Dashboard | IPT One',
+    description: 'Manage IPT One submissions, email templates, affiliate profiles, commissions and email delivery settings.',
+    keywords: 'IPT One admin dashboard, submissions, email templates, affiliate profiles, commissions',
   },
   '/admin/affiliate-dashboard/profiles': {
     title: 'Referral Profiles | IPT One Admin',
@@ -339,6 +339,11 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     title: 'Order Email Templates | IPT One Admin',
     description: 'Preview and edit sales and customer emails for IPT One order forms.',
     keywords: 'IPT One order email templates',
+  },
+  '/admin/affiliate-dashboard/submissions': {
+    title: 'Form Submissions | IPT One Admin',
+    description: 'Review submitted IPT One website enquiries, orders and affiliate sign-ups.',
+    keywords: 'IPT One form submissions',
   },
   '/admin/affiliate-dashboard/smtp-settings': {
     title: 'SMTP Settings | IPT One Admin',
@@ -443,6 +448,7 @@ export const routeComponents: { [key: string]: React.LazyExoticComponent<React.C
   '/admin/affiliate-dashboard/commissions': ReferralAdminDashboardPage,
   '/admin/affiliate-dashboard/affiliate-emails': ReferralAdminDashboardPage,
   '/admin/affiliate-dashboard/order-emails': ReferralAdminDashboardPage,
+  '/admin/affiliate-dashboard/submissions': ReferralAdminDashboardPage,
   '/admin/affiliate-dashboard/smtp-settings': ReferralAdminDashboardPage,
   '/referral/dashboard': ReferralDashboardPage,
   '/sign-in': ReferralSignInPage,
@@ -655,7 +661,7 @@ export default function App() {
       traverse(navStructure);
       map.set('/about', 'About');
       map.set('/contact', 'Contact');
-      map.set('/admin/affiliate-dashboard', 'Affiliate Dashboard');
+      map.set('/admin/affiliate-dashboard', 'Admin Dashboard');
       map.set('/privacy-policy', 'Privacy Policy');
       map.set('/terms-and-conditions', 'Terms and Conditions');
       map.set('/faq', 'FAQ');

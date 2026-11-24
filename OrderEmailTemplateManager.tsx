@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   defaultOrderEmailTemplate,
+  buildCustomerOrderEmailSummary,
+  ensureCustomerOrderEmailSummary,
   orderEmailCatalog,
   orderEmailPlaceholders,
   orderEmailSampleFields,
@@ -42,15 +44,18 @@ const previewHtml = (template: OrderEmailTemplate) => {
     customer_email: email,
     form_label: template.formLabel,
     fields_html: rows,
+    order_summary_html: buildCustomerOrderEmailSummary(sample),
   };
   const render = (text: string, html: boolean) => text.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_match, rawKey: string) => {
     const key = rawKey.toLowerCase();
-    if (html && key === 'fields_html') return variables.fields_html;
+    if (html && (key === 'fields_html' || key === 'order_summary_html')) return variables[key];
     const value = variables[key] || '';
     return html ? escapeHtml(value) : value.replace(/[\r\n]+/g, ' ');
   });
   const renderedSubject = render(template.subject, false);
-  const renderedHtml = render(template.htmlBody, true);
+  const renderedHtml = template.recipient === 'customer'
+    ? ensureCustomerOrderEmailSummary(render(template.htmlBody, true), variables.order_summary_html)
+    : render(template.htmlBody, true);
   return { subject: renderedSubject, html: renderedHtml };
 };
 

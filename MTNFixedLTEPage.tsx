@@ -84,6 +84,7 @@ const OrderForm: React.FC<{ plan: { name: string; price: string }; onClose: () =
                     plan_selection: `${plan.name} (R${plan.price}/month)`,
                     activation_fee: `R${activationFee}`,
                     total_signup_cost: `R${totalDue}`,
+                    monthly_recurring: `R${planPrice}`,
                     _subject: `New MTN Fixed LTE Order: ${plan.name}`
                 }, FORMSPREE_ENDPOINT);
 

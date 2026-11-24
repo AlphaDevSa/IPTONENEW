@@ -120,7 +120,9 @@ const IPTONEPBXPage: React.FC = () => {
                     _subject: `New IPT One PBX Sign-Up: ${formData.company}`,
                     extensions_cost: `R${extensionCount * 199}.00`,
                     rental_option: formData.numberRental,
-                    total_due_now: `R${totalDueNow}.00`
+                    total_due_now: `R${totalDueNow}.00`,
+                    monthly_recurring: `R${monthlyRecurring}.00`,
+                    area_code: formData.areaCode
                 }, FORMSPREE_ENDPOINT);
 
             if (response.ok) {

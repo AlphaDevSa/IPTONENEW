@@ -86,6 +86,7 @@ const OpenServeFiberSignUpForm: React.FC<OpenServeFiberSignUpFormProps> = ({ pla
                     ...formData,
                     plan_selection: plan.name,
                     monthly_cost: plan.price,
+                    monthly_recurring: plan.price,
                     upfront_payment_due: `R${upfrontCost}.00`,
                     note: "Client aware of 14-day speed boost (50Mbps) and coverage dependency.",
                     _subject: `New OpenServe Fibre Order: ${plan.name}`

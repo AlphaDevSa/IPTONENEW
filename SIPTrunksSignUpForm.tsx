@@ -85,6 +85,8 @@ const SIPTrunksSignUpForm: React.FC<SIPTrunksSignUpFormProps> = ({ plan }) => {
             const response = await submitOrderEmail('sip-trunks', {
                     ...formData,
                     plan_selection: `${plan.name} (R${plan.price})`,
+                    total_due_now: `R${totalDueNow}.00`,
+                    monthly_recurring: `R${monthlyRecurring}.00`,
                     _subject: `New SIP Trunks Sign-Up`
                 }, FORMSPREE_ENDPOINT);
 

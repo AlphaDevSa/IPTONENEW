@@ -1,0 +1,237 @@
+import crypto from 'node:crypto';
+import { Router, type Request } from 'express';
+import type { Pool } from 'pg';
+import { FORMSPREE_FORWARD_URL } from '../config';
+import { requireAdmin } from './auth';
+import { sendSubmissionNotification } from './submissionEmail';
+
+export type FormSubmissionChannel = 'formspree' | 'order_email' | 'affiliate_signup';
+export type FormSubmissionStatus = 'received' | 'email_pending' | 'sent' | 'delivery_failed';
+
+type FormFields = Record<string, string>;
+
+const sensitiveFieldName = /(password|passcode|token|secret|authorization|bank|accountnumber|cardnumber|cvv|securitycode)/i;
+const MAX_FIELDS = 80;
+const MAX_FIELD_LENGTH = 4000;
+const MAX_TOTAL_LENGTH = 32000;
+
+export function sanitizeSubmissionFields(value: unknown): FormFields {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Submission fields are required.');
+  }
+  const fields: FormFields = {};
+  let totalLength = 0;
+  for (const [rawKey, rawValue] of Object.entries(value as Record<string, unknown>).slice(0, MAX_FIELDS)) {
+    const key = rawKey.trim().slice(0, 100);
+    const normalizedKey = key.replace(/[^a-z0-9]/gi, '');
+    if (!key || sensitiveFieldName.test(normalizedKey)) continue;
+    if (rawValue === null || rawValue === undefined) continue;
+    if (typeof rawValue === 'object' && !Array.isArray(rawValue)) continue;
+    const text = (Array.isArray(rawValue) ? rawValue.filter((part) => typeof part === 'string' || typeof part === 'number' || typeof part === 'boolean').join(', ') : String(rawValue))
+      .trim()
+      .slice(0, MAX_FIELD_LENGTH);
+    totalLength += text.length;
+    if (totalLength > MAX_TOTAL_LENGTH) throw new Error('Submission is too large.');
+    fields[key] = text;
+  }
+  if (!Object.keys(fields).length) throw new Error('Submission fields are required.');
+  return fields;
+}
+
+const formNameFor = (fields: FormFields) =>
+  (fields._subject || fields.service || fields.interest || 'Website form').trim().slice(0, 180) || 'Website form';
+
+const emailFor = (fields: FormFields) => {
+  const entry = Object.entries(fields).find(([key, value]) => (
+    (key.replace(/[^a-z]/gi, '').toLowerCase().endsWith('email') || key.toLowerCase() === '_replyto')
+    && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+  ));
+  return entry?.[1].toLowerCase() || null;
+};
+
+export const sourcePathFor = (request: Request) => {
+  const referrer = request.get('referer');
+  if (!referrer) return '/';
+  try {
+    return new URL(referrer).pathname.slice(0, 300) || '/';
+  } catch {
+    return '/';
+  }
+};
+
+export async function recordFormSubmission(
+  pool: Pool,
+  fields: FormFields,
+  channel: FormSubmissionChannel,
+  sourcePath: string,
+  status: FormSubmissionStatus = 'received',
+) {
+  const captureToken = crypto.randomUUID();
+  const result = await pool.query<{ id: number }>(
+    `INSERT INTO form_submissions
+       (capture_token, form_name, source_path, submitted_email, fields, channel, delivery_status)
+     VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)
+     RETURNING id`,
+    [
+      captureToken,
+      formNameFor(fields),
+      sourcePath.slice(0, 300) || '/',
+      emailFor(fields),
+      JSON.stringify(fields),
+      channel,
+      status,
+    ],
+  );
+  return { id: result.rows[0].id, captureToken };
+}
+
+export async function updateFormSubmissionStatus(pool: Pool, id: number, status: FormSubmissionStatus) {
+  await pool.query('UPDATE form_submissions SET delivery_status = $1 WHERE id = $2', [status, id]);
+}
+
+const rateWindows = new Map<string, { count: number; resetAt: number }>();
+const isRateLimited = (request: Request) => {
+  const now = Date.now();
+  const key = request.ip || 'unknown';
+  const current = rateWindows.get(key);
+  if (!current || current.resetAt <= now) {
+    rateWindows.set(key, { count: 1, resetAt: now + 10 * 60 * 1000 });
+    return false;
+  }
+  current.count += 1;
+  return current.count > 30;
+};
+
+const nativeSuccessHtml = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Request received | IPT One</title><body style="font-family:Arial,sans-serif;margin:0;background:#f3f6fb;color:#172033"><main style="max-width:560px;margin:10vh auto;padding:32px;background:white;border:1px solid #dbe3ef;border-radius:16px"><h1>Thank you — we received your request.</h1><p>Our team will review it and contact you.</p><a href="https://iptone.co.za" style="color:#2052d5;font-weight:bold">Back to IPT One</a></main></body></html>`;
+
+const allowedNextUrl = (value: string | undefined) => {
+  if (!value) return null;
+  try {
+    const url = new URL(value, 'https://iptone.co.za');
+    return url.protocol === 'https:' && url.hostname === 'iptone.co.za' ? url.toString() : null;
+  } catch {
+    return null;
+  }
+};
+
+export function createFormSubmissionRouter(pool: Pool) {
+  const router = Router();
+
+  router.post('/forward', async (request, response) => {
+    if (isRateLimited(request)) return response.status(429).json({ error: 'Too many submissions. Please wait a few minutes and try again.' });
+    let fields: FormFields;
+    try {
+      fields = sanitizeSubmissionFields(request.body);
+    } catch (error) {
+      return response.status(400).json({ error: error instanceof Error ? error.message : 'Check the form details and try again.' });
+    }
+
+    let submission: { id: number; captureToken: string } | null = null;
+    const suppliedToken = typeof request.body?._captureToken === 'string' ? request.body._captureToken : '';
+    if (suppliedToken) {
+      try {
+        const existing = await pool.query<{ id: number }>(
+          'SELECT id FROM form_submissions WHERE capture_token = $1',
+          [suppliedToken],
+        );
+        if (!existing.rowCount) return response.status(400).json({ error: 'Unable to match this form submission.' });
+        submission = { id: existing.rows[0].id, captureToken: suppliedToken };
+      } catch {
+        return response.status(500).json({ error: 'Unable to prepare this submission for delivery.' });
+      }
+    } else {
+      try {
+        submission = await recordFormSubmission(pool, fields, 'formspree', sourcePathFor(request));
+      } catch {
+        return response.status(500).json({ error: 'Unable to securely save this submission. Please try again or contact IPT One.' });
+      }
+    }
+
+    const sourcePath = sourcePathFor(request);
+    const notification = await sendSubmissionNotification(pool, fields, sourcePath);
+    if (notification.configured) {
+      await updateFormSubmissionStatus(pool, submission.id, notification.sent ? 'sent' : 'delivery_failed');
+      if (!notification.sent) {
+        if (request.is('application/x-www-form-urlencoded') || request.is('multipart/form-data')) {
+          return response.status(502).type('html').send('<!doctype html><title>Unable to send request</title><p>We could not deliver your request to the configured IPT One inboxes. Please try again or contact <a href="mailto:admin@iptone.co.za">IPT One</a>.</p>');
+        }
+        return response.status(502).json({ error: 'We could not deliver your request to every configured IPT One inbox. Please try again or contact IPT One.' });
+      }
+      if (request.is('application/x-www-form-urlencoded') || request.is('multipart/form-data')) {
+        const nextUrl = allowedNextUrl(typeof request.body?._next === 'string' ? request.body._next : undefined);
+        if (nextUrl) return response.redirect(303, nextUrl);
+        return response.status(200).type('html').send(nativeSuccessHtml);
+      }
+      return response.status(200).json({ ok: true });
+    }
+
+    try {
+      const formspreeResponse = await fetch(FORMSPREE_FORWARD_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(fields),
+      });
+      const sent = formspreeResponse.ok;
+      await updateFormSubmissionStatus(pool, submission.id, sent ? 'sent' : 'delivery_failed');
+
+      if (request.is('application/x-www-form-urlencoded') || request.is('multipart/form-data')) {
+        if (sent) {
+          const nextUrl = allowedNextUrl(typeof request.body?._next === 'string' ? request.body._next : undefined);
+          if (nextUrl) return response.redirect(303, nextUrl);
+          return response.status(200).type('html').send(nativeSuccessHtml);
+        }
+        return response.status(502).type('html').send('<!doctype html><title>Unable to send request</title><p>We could not send your request. Please try again or contact <a href="mailto:admin@iptone.co.za">IPT One</a>.</p>');
+      }
+
+      const result = await formspreeResponse.json().catch(() => ({}));
+      return sent
+        ? response.status(200).json(result && typeof result === 'object' ? result : { ok: true })
+        : response.status(502).json({ error: 'We could not send your request. Please try again or contact IPT One.' });
+    } catch {
+      await updateFormSubmissionStatus(pool, submission.id, 'delivery_failed').catch(() => undefined);
+      if (request.is('application/x-www-form-urlencoded') || request.is('multipart/form-data')) {
+        return response.status(502).type('html').send('<!doctype html><title>Unable to send request</title><p>We could not send your request. Please try again or contact <a href="mailto:admin@iptone.co.za">IPT One</a>.</p>');
+      }
+      return response.status(502).json({ error: 'We could not send your request. Please try again or contact IPT One.' });
+    }
+  });
+
+  return router;
+}
+
+export function createAdminFormSubmissionRouter(pool: Pool) {
+  const router = Router();
+  router.use(requireAdmin);
+  router.get('/', async (request, response) => {
+    const query = typeof request.query.q === 'string' ? request.query.q.trim().slice(0, 120) : '';
+    const formName = typeof request.query.form === 'string' ? request.query.form.trim().slice(0, 180) : '';
+    const limit = Math.min(Math.max(Number(request.query.limit) || 50, 1), 100);
+    const offset = Math.max(Number(request.query.offset) || 0, 0);
+    const params: unknown[] = [];
+    const filters: string[] = [];
+    if (query) {
+      params.push(`%${query}%`);
+      filters.push(`(form_name ILIKE $${params.length} OR source_path ILIKE $${params.length} OR submitted_email ILIKE $${params.length} OR fields::text ILIKE $${params.length})`);
+    }
+    if (formName) {
+      params.push(formName);
+      filters.push(`form_name = $${params.length}`);
+    }
+    const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
+    try {
+      const count = await pool.query<{ total: number }>(`SELECT COUNT(*)::int AS total FROM form_submissions ${where}`, params);
+      const forms = await pool.query<{ form_name: string }>('SELECT DISTINCT form_name FROM form_submissions ORDER BY form_name');
+      const rows = await pool.query(
+        `SELECT id, form_name, source_path, submitted_email, fields, channel, delivery_status, created_at
+         FROM form_submissions ${where}
+         ORDER BY created_at DESC, id DESC
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset],
+      );
+      response.json({ submissions: rows.rows, total: count.rows[0].total, forms: forms.rows.map((row) => row.form_name) });
+    } catch {
+      response.status(500).json({ error: 'Unable to load form submissions.' });
+    }
+  });
+  return router;
+}

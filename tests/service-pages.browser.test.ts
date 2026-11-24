@@ -9,6 +9,8 @@ import {
 
 const baseUrl = (process.env.SSR_TEST_BASE_URL || 'http://127.0.0.1:5000').replace(/\/+$/, '');
 const appOrigin = new URL(baseUrl).origin;
+const formSubmissionUrl = new URL(FORMSPREE_ENDPOINT, baseUrl).href;
+const formSubmissionRoute = `**${new URL(FORMSPREE_ENDPOINT, baseUrl).pathname}`;
 
 const servicePages = [
   { path: '/services/sip-trunks', heading: 'Business SIP Trunking.', hasForm: false },
@@ -243,7 +245,7 @@ const mockSuccessfulFormspree = async (page: Page) => {
       body: JSON.stringify({ sent: true, salesSent: true, customerSent: true }),
     });
   });
-  await page.route(FORMSPREE_ENDPOINT, async (route) => {
+  await page.route(formSubmissionRoute, async (route) => {
     if (route.request().method() === 'OPTIONS') {
       await route.fulfill({
         status: 204,
@@ -285,7 +287,7 @@ const mockDelayedFormspree = async (page: Page) => {
       body: JSON.stringify({ sent: true, salesSent: true, customerSent: true }),
     });
   });
-  await page.route(FORMSPREE_ENDPOINT, async (route) => {
+  await page.route(formSubmissionRoute, async (route) => {
     if (route.request().method() === 'OPTIONS') {
       await route.fulfill({
         status: 204,
@@ -357,7 +359,7 @@ const mockFailedFormspree = async (page: Page) => {
       body: JSON.stringify({ error: 'Test-only email delivery failure' }),
     });
   });
-  await page.route(FORMSPREE_ENDPOINT, async (route) => {
+  await page.route(formSubmissionRoute, async (route) => {
     if (route.request().method() === 'OPTIONS') {
       await route.fulfill({
         status: 204,
@@ -422,9 +424,9 @@ for (const request of noJavaScriptPackageRequests) {
       const form = page.locator('[data-package-request]');
       await form.waitFor({ state: 'visible' });
       assert.equal(await form.getAttribute('method'), 'POST');
-      assert.equal(await new URL(await form.getAttribute('action') || '', baseUrl).href, FORMSPREE_ENDPOINT);
+      assert.equal(await new URL(await form.getAttribute('action') || '', baseUrl).href, formSubmissionUrl);
 
-      await page.route(FORMSPREE_ENDPOINT, async (route) => {
+      await page.route(formSubmissionRoute, async (route) => {
         const request = route.request();
         submissions.push({
           method: request.method(),
@@ -449,7 +451,7 @@ for (const request of noJavaScriptPackageRequests) {
 
       await Promise.all([
         page.waitForRequest((sentRequest) => (
-          sentRequest.url() === FORMSPREE_ENDPOINT && sentRequest.method() === 'POST'
+          sentRequest.url() === formSubmissionUrl && sentRequest.method() === 'POST'
         )),
         form.getByRole('button', { name: 'Send package request', exact: true }).click(),
       ]);
@@ -619,7 +621,7 @@ test('Telkom One order shows a failure and succeeds when the customer retries', 
         body: JSON.stringify({ code: 'smtp_not_configured' }),
       });
     });
-    await page.route(FORMSPREE_ENDPOINT, async (route) => {
+    await page.route(formSubmissionRoute, async (route) => {
       const request = route.request();
       submissions.push({
         method: request.method(),
@@ -635,7 +637,7 @@ test('Telkom One order shows a failure and succeeds when the customer retries', 
 
     await Promise.all([
       page.waitForRequest((request) => (
-        request.url() === FORMSPREE_ENDPOINT && request.method() === 'POST'
+        request.url() === formSubmissionUrl && request.method() === 'POST'
       )),
       form.getByRole('button', { name: 'Submit Order', exact: true }).click(),
     ]);
@@ -650,7 +652,7 @@ test('Telkom One order shows a failure and succeeds when the customer retries', 
 
     await Promise.all([
       page.waitForResponse((response) => (
-        response.url() === FORMSPREE_ENDPOINT && response.request().method() === 'POST'
+        response.url() === formSubmissionUrl && response.request().method() === 'POST'
       )),
       submitButton.click(),
     ]);
@@ -888,7 +890,7 @@ for (const product of hostedPbxPages) {
     const page = await openPage(product.path);
     const submissions: Record<string, unknown>[] = [];
 
-    await page.route(FORMSPREE_ENDPOINT, async (route) => {
+    await page.route(formSubmissionRoute, async (route) => {
       if (route.request().method() === 'OPTIONS') {
         await route.fulfill({
           status: 204,
@@ -1173,7 +1175,7 @@ for (const product of hostedPbxPages) {
   test(`${product.path} exposes its signup form without JavaScript`, { timeout: 45_000 }, async () => {
     const page = await openPage(product.path, [], false);
     let submissionBody = '';
-    await page.route(FORMSPREE_ENDPOINT, async (route) => {
+    await page.route(formSubmissionRoute, async (route) => {
       submissionBody = route.request().postData() ?? '';
       const submittedFields = new URLSearchParams(submissionBody);
       const redirectPath = new URL(PBX_SIGNUP_CONFIRMATION_URL).pathname;
@@ -1223,7 +1225,7 @@ for (const product of hostedPbxPages) {
       }
 
       const submission = page.waitForRequest(
-        (request) => request.url() === FORMSPREE_ENDPOINT && request.method() === 'POST',
+        (request) => request.url() === formSubmissionUrl && request.method() === 'POST',
       );
       await form.locator('button[type="submit"]').click();
       const request = await submission;
@@ -1257,7 +1259,7 @@ for (const product of hostedPbxPages) {
 
 test('a failed no-JavaScript PBX submission does not show the confirmation page', { timeout: 45_000 }, async () => {
   const page = await openPage('/services/hosted-pbx/vitalpbx', [], false);
-  await page.route(FORMSPREE_ENDPOINT, async (route) => {
+  await page.route(formSubmissionRoute, async (route) => {
     await route.fulfill({
       status: 422,
       contentType: 'text/html',
