@@ -20,6 +20,9 @@ test('every default customer order email includes the requested contact footer',
     assert.ok(template.htmlBody.includes('Email Address:'), form.key);
     assert.ok(template.htmlBody.includes('Phone Number:'), form.key);
     assert.ok(template.htmlBody.includes('Please reply to this email with the above information.'), form.key);
+    assert.ok(template.htmlBody.includes('align="center"'), form.key);
+    assert.ok(template.htmlBody.includes('href="https://wa.me/27735491101"'), form.key);
+    assert.ok(template.htmlBody.includes('href="https://wa.me/27836000152"'), form.key);
   }
 });
 

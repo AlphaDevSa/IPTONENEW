@@ -33,17 +33,22 @@ export interface OrderEmailTemplate {
 
 const defaultEmailFooter = `<tr><td style="padding:16px 28px;background:#f8fafc;color:#64748b;font-size:12px">IPT One Telecoms · <a href="https://iptone.co.za" style="color:#2052d5">iptone.co.za</a></td></tr>`;
 
-export const customerOrderEmailFooter = `<tr><td data-iptone-customer-footer="true" style="padding:20px 28px;background:#f8fafc;color:#475569;font-size:13px;line-height:1.7">
+export const customerOrderEmailFooter = `<tr><td align="center" data-iptone-customer-footer="true" style="padding:22px 28px;background:#f8fafc;color:#475569;font-size:13px;line-height:1.7;text-align:center">
   <p style="margin:0 0 10px;font-weight:bold;color:#172033">We still require some additional information from you:</p>
   <p style="margin:0">Physical Address:</p>
   <p style="margin:0">ID Number/Passport Number:</p>
   <p style="margin:0">Email Address:</p>
   <p style="margin:0 0 12px">Phone Number:</p>
-  <p style="margin:0 0 18px">Please reply to this email with the above information.</p>
-  If you have questions, reply to this email or contact our team at
-  <a href="mailto:admin@iptone.co.za" style="color:#2052d5">admin@iptone.co.za</a> or WhatsApp us on:<br>
-  <a href="tel:+27735491101" style="color:#2052d5">0735491101</a><br>
-  <a href="tel:+27836000152" style="color:#2052d5">0836000152</a>
+  <p style="margin:0 0 20px">Please reply to this email with the above information.</p>
+  <p style="margin:0 0 8px">If you have questions, reply to this email or contact our team at
+    <a href="mailto:admin@iptone.co.za" style="color:#2052d5;font-weight:bold">admin@iptone.co.za</a>.
+  </p>
+  <p style="margin:0 0 6px">Or WhatsApp us on:</p>
+  <p style="margin:0">
+    <a href="https://wa.me/27735491101" style="color:#2052d5;font-weight:bold;text-decoration:underline">0735491101</a>
+    <span style="padding:0 8px;color:#94a3b8">·</span>
+    <a href="https://wa.me/27836000152" style="color:#2052d5;font-weight:bold;text-decoration:underline">0836000152</a>
+  </p>
 </td></tr>`;
 
 const footerText = customerOrderEmailFooter.replace(/^<tr><td[^>]*>|<\/td><\/tr>$/g, '');
