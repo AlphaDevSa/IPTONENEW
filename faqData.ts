@@ -124,4 +124,25 @@ export const serviceFaqData: Record<string, {
             },
         ],
     },
+    '/services/call-center/bpo': {
+        title: 'BPO and Outsourced Contact Centres',
+        questions: [
+            {
+                q: 'What services can support my contact centre?',
+                a: 'IPT One lists a cloud contact centre platform, mobile CLI numbers and number rotation. These can support inbound, outbound and blended contact centre operations.',
+            },
+            {
+                q: 'Can the platform support both inbound and outbound campaigns?',
+                a: 'The contact centre platform is described for inbound support, outbound sales and blended campaigns. Share your call flows and campaign needs so the team can discuss a suitable setup.',
+            },
+            {
+                q: 'Can I keep my current business numbers?',
+                a: 'Number porting may be possible depending on the number and provider. Include the numbers and current provider in your enquiry so IPT One can check eligibility and explain the process.',
+            },
+            {
+                q: 'Does IPT One provide outsourced agents?',
+                a: 'This page describes contact centre technology and telecom services. If you need staffed outsourcing, mention it in your enquiry so the team can confirm whether that service is available for your requirements.',
+            },
+        ],
+    },
 };

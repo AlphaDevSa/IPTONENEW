@@ -6,6 +6,7 @@ import { useNavigation } from './NavigationContext';
 import ServiceInquiryForm from './ServiceInquiryForm';
 import { Button } from './components/Button';
 import CtaSection from './components/CtaSection';
+import ServiceFaqSection from './ServiceFaqSection';
 
 const BpoContactCentresPage: React.FC = () => {
     const navigate = useNavigation();
@@ -236,6 +237,8 @@ const BpoContactCentresPage: React.FC = () => {
                     </div>
                 </div>
             </section>
+
+            <ServiceFaqSection path="/services/call-center/bpo" />
 
             <CtaSection />
         </>
