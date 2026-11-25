@@ -3,7 +3,8 @@ import { Router, type Request } from 'express';
 import type { Pool } from 'pg';
 import { FORMSPREE_FORWARD_URL, PBX_SIGNUP_CONFIRMATION_URL } from '../config';
 import { createRateLimiter, requireAdmin } from './auth';
-import { sendSubmissionNotification } from './submissionEmail';
+import { sendSubmissionConfirmation, sendSubmissionNotification } from './submissionEmail';
+import type { SubmissionConfirmationResult } from './submissionEmail';
 
 export type FormSubmissionChannel = 'formspree' | 'order_email' | 'affiliate_signup';
 export type FormSubmissionStatus = 'received' | 'email_pending' | 'sent' | 'delivery_failed';
@@ -128,7 +129,16 @@ export async function recordAttributedReferralLead(pool: Pool, fields: FormField
 
 const limitPublicSubmission = createRateLimiter('public-form-submission', 30, 10 * 60 * 1000);
 
-const nativeSuccessHtml = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Request received | IPT One</title><body style="font-family:Arial,sans-serif;margin:0;background:#f3f6fb;color:#172033"><main style="max-width:560px;margin:10vh auto;padding:32px;background:white;border:1px solid #dbe3ef;border-radius:16px"><h1>Thank you — we received your request.</h1><p>Our team will review it and contact you.</p><a href="https://iptone.co.za" style="color:#2052d5;font-weight:bold">Back to IPT One</a></main></body></html>`;
+const nativeSuccessHtml = (confirmationEmail?: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Request received | IPT One</title></head><body style="font-family:Arial,sans-serif;margin:0;background:#f3f6fb;color:#172033"><main style="max-width:560px;margin:10vh auto;padding:32px;background:white;border:1px solid #dbe3ef;border-radius:16px"><h1>Thank you — we received your request.</h1><p>${confirmationEmail ? `A copy was emailed to ${escapeHtmlAttribute(confirmationEmail)}. ` : ''}Our team will review it and contact you.</p><a href="https://iptone.co.za" style="color:#2052d5;font-weight:bold">Back to IPT One</a></main></body></html>`;
+
+const isWholesaleConfirmationRequired = (fields: FormFields) => {
+  const subject = fields._subject || '';
+  return subject.startsWith('New Wholesale Partner Application')
+    || subject === 'New Service Inquiry: VoIP Billing Platform Demo'
+    || subject === 'New Service Inquiry: Wholesale Rate Sheet Request';
+};
+
+const customerConfirmationFailureHtml = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Confirmation not sent | IPT One</title><body style="font-family:Arial,sans-serif;margin:0;background:#f3f6fb;color:#172033"><main style="max-width:600px;margin:10vh auto;padding:32px;background:white;border:1px solid #dbe3ef;border-radius:16px"><h1>We received your request, but couldn’t email your copy.</h1><p>Please do not submit the form again. Contact IPT One if you need confirmation of your request.</p><a href="mailto:info@iptone.co.za">Contact IPT One</a></main></body></html>';
 
 const wholesaleFormValidation = (fields: FormFields) => {
   const subject = fields._subject || '';
@@ -262,6 +272,7 @@ const allowedNextUrl = (value: string | undefined) => {
 export function createFormSubmissionRouter(
   pool: Pool,
   sendNotification: typeof sendSubmissionNotification = sendSubmissionNotification,
+  sendConfirmation: (pool: Pool, fields: Record<string, unknown>) => Promise<SubmissionConfirmationResult> = sendSubmissionConfirmation,
 ) {
   const router = Router();
 
@@ -308,20 +319,32 @@ export function createFormSubmissionRouter(
     const sourcePath = sourcePathFor(request);
     const notification = await sendNotification(pool, fields, sourcePath);
     if (notification.configured) {
-      await updateFormSubmissionStatus(pool, submission.id, notification.sent ? 'sent' : 'delivery_failed');
-      if (!notification.sent) {
+      let confirmationSent = true;
+      if (notification.sent && isWholesaleConfirmationRequired(fields)) {
+        confirmationSent = (await sendConfirmation(pool, fields).catch(() => ({ configured: true, sent: false }))).sent;
+      }
+      const delivered = notification.sent && confirmationSent;
+      await updateFormSubmissionStatus(pool, submission.id, delivered ? 'sent' : 'delivery_failed');
+      if (!delivered) {
+        const failureHtml = confirmationSent
+          ? '<!doctype html><title>Unable to send request</title><p>We could not deliver your request to the configured IPT One inboxes. Please try again or contact <a href="mailto:admin@iptone.co.za">IPT One</a>.</p>'
+          : customerConfirmationFailureHtml;
         if (sendNativeSubmissionFailure(
           request,
           response,
-          '<!doctype html><title>Unable to send request</title><p>We could not deliver your request to the configured IPT One inboxes. Please try again or contact <a href="mailto:admin@iptone.co.za">IPT One</a>.</p>',
+          failureHtml,
         )) return;
-        return response.status(502).json({ error: 'We could not deliver your request to every configured IPT One inbox. Please try again or contact IPT One.' });
+        return response.status(502).json({
+          error: confirmationSent
+            ? 'We could not deliver your request to every configured IPT One inbox. Please try again or contact IPT One.'
+            : 'We received your request, but could not email your confirmation copy. Please contact IPT One.',
+        });
       }
       await recordAttributedReferralLead(pool, fields, sourcePath).catch(() => undefined);
       if (request.is('application/x-www-form-urlencoded') || request.is('multipart/form-data')) {
         const nextUrl = allowedNextUrl(typeof request.body?._next === 'string' ? request.body._next : undefined);
         if (nextUrl) return response.redirect(303, nextUrl);
-        return response.status(200).type('html').send(nativeSuccessHtml);
+        return response.status(200).type('html').send(nativeSuccessHtml(isWholesaleConfirmationRequired(fields) ? fields.email : undefined));
       }
       return response.status(200).json({ ok: true });
     }
@@ -332,24 +355,36 @@ export function createFormSubmissionRouter(
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(fields),
       });
-      const sent = formspreeResponse.ok;
+      const forwarded = formspreeResponse.ok;
+      const confirmationSent = forwarded && isWholesaleConfirmationRequired(fields)
+        ? (await sendConfirmation(pool, fields).catch(() => ({ configured: false, sent: false }))).sent
+        : true;
+      const sent = forwarded && confirmationSent;
       await updateFormSubmissionStatus(pool, submission.id, sent ? 'sent' : 'delivery_failed');
-      if (sent) await recordAttributedReferralLead(pool, fields, sourcePath).catch(() => undefined);
+      if (forwarded) await recordAttributedReferralLead(pool, fields, sourcePath).catch(() => undefined);
 
       if (request.is('application/x-www-form-urlencoded') || request.is('multipart/form-data')) {
         if (sent) {
           const nextUrl = allowedNextUrl(typeof request.body?._next === 'string' ? request.body._next : undefined);
           if (nextUrl) return response.redirect(303, nextUrl);
-          return response.status(200).type('html').send(nativeSuccessHtml);
+          return response.status(200).type('html').send(nativeSuccessHtml(isWholesaleConfirmationRequired(fields) ? fields.email : undefined));
         }
-        sendNativeSubmissionFailure(request, response);
+        sendNativeSubmissionFailure(
+          request,
+          response,
+          forwarded && !confirmationSent ? customerConfirmationFailureHtml : undefined,
+        );
         return;
       }
 
       const result = await formspreeResponse.json().catch(() => ({}));
       return sent
         ? response.status(200).json(result && typeof result === 'object' ? result : { ok: true })
-        : response.status(502).json({ error: 'We could not send your request. Please try again or contact IPT One.' });
+        : response.status(502).json({
+          error: forwarded && !confirmationSent
+            ? 'We received your request, but could not email your confirmation copy. Please contact IPT One.'
+            : 'We could not send your request. Please try again or contact IPT One.',
+        });
     } catch {
       await updateFormSubmissionStatus(pool, submission.id, 'delivery_failed').catch(() => undefined);
       if (sendNativeSubmissionFailure(request, response)) return;

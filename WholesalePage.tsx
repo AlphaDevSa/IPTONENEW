@@ -40,6 +40,7 @@ const WholesalePage: React.FC = () => {
     const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
     const [errors, setErrors] = useState<FormErrors>({});
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+    const [submissionError, setSubmissionError] = useState('Something went wrong. Please try again or contact us directly.');
 
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
@@ -65,6 +66,7 @@ const WholesalePage: React.FC = () => {
             return;
         }
         setErrors({});
+        setSubmissionError('Something went wrong. Please try again or contact us directly.');
         setStatus('submitting');
 
         try {
@@ -81,9 +83,11 @@ const WholesalePage: React.FC = () => {
             if (response.ok) {
                 setStatus('success');
             } else {
-                throw new Error('Form submission failed');
+                const result = await response.json().catch(() => ({}));
+                throw new Error(typeof result.error === 'string' ? result.error : 'Something went wrong. Please try again or contact us directly.');
             }
         } catch (error) {
+            setSubmissionError(error instanceof Error ? error.message : 'Something went wrong. Please try again or contact us directly.');
             setStatus('error');
         }
     };
@@ -450,7 +454,7 @@ const WholesalePage: React.FC = () => {
                                     <CheckCircle className="w-10 h-10 text-green-600" />
                                 </div>
                                 <h3 className="font-bold text-2xl mb-4">Application Received!</h3>
-                                <p className="text-lg">Your partner application has been successfully submitted. Our wholesale team will review your information and contact you within 24 hours.</p>
+                                <p className="text-lg">Your partner application has been successfully submitted. A copy was emailed to {formData.email}. Our wholesale team will review your information and contact you within 24 hours.</p>
                             </div>
                         ) : (
                             <form action={FORMSPREE_ENDPOINT} method="POST" onSubmit={handleSubmit} className="space-y-8" noValidate>
@@ -460,7 +464,7 @@ const WholesalePage: React.FC = () => {
                                     <p className="text-gray-600 mt-2">Join our network of successful service providers.</p>
                                 </div>
                                 
-                                {status === 'error' && <p className="text-red-600 text-center bg-red-50 p-4 rounded-lg">Something went wrong. Please try again or contact us directly.</p>}
+                                {status === 'error' && <p className="text-red-600 text-center bg-red-50 p-4 rounded-lg">{submissionError}</p>}
                                 
                                 <div className="grid sm:grid-cols-2 gap-6">
                                     <div>

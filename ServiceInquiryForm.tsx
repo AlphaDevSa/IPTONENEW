@@ -77,6 +77,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+  const [submissionError, setSubmissionError] = useState('Something went wrong. Please try again or contact us directly.');
 
   const validate = (): FormErrors => {
     const newErrors: FormErrors = {};
@@ -131,6 +132,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
       return;
     }
     setErrors({});
+    setSubmissionError('Something went wrong. Please try again or contact us directly.');
     setStatus('submitting');
     
     try {
@@ -167,9 +169,16 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
               label: serviceName,
             });
         } else {
-            throw new Error('Form submission failed');
+            const result = await response.json().catch(() => ({}));
+            const isWholesaleRequest = ['Wholesale Rate Sheet Request', 'VoIP Billing Platform Demo'].includes(serviceName);
+            throw new Error(
+              isWholesaleRequest && typeof result.error === 'string'
+                ? result.error
+                : 'Something went wrong. Please try again or contact us directly.',
+            );
         }
     } catch (error) {
+        setSubmissionError(error instanceof Error ? error.message : 'Something went wrong. Please try again or contact us directly.');
         setStatus('error');
     }
   };
@@ -237,7 +246,12 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
       <div className="text-center p-6 bg-blue-100 text-brand-blue rounded-lg h-full flex items-center justify-center">
         <div>
             <h3 className="font-semibold text-lg">Thank you!</h3>
-            <p>Your inquiry about {serviceName} has been received. Our team will contact you shortly.</p>
+            <p>
+              Your inquiry about {serviceName} has been received. Our team will contact you shortly.
+              {['Wholesale Rate Sheet Request', 'VoIP Billing Platform Demo'].includes(serviceName)
+                ? ` A copy was emailed to ${formData.email}.`
+                : ''}
+            </p>
         </div>
       </div>
     );
@@ -255,7 +269,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
             noValidate
         >
             {nativeSubmission && <input type="hidden" name="_subject" value={`New Service Inquiry: ${serviceName}`} />}
-            {status === 'error' && <p className="text-red-600 text-center bg-red-50 p-3 rounded-md">Something went wrong. Please try again or contact us directly.</p>}
+            {status === 'error' && <p className="text-red-600 text-center bg-red-50 p-3 rounded-md">{submissionError}</p>}
             <div className="grid sm:grid-cols-2 gap-6">
                 <div>
                     <Label htmlFor="name">Full Name</Label>

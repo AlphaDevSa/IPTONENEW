@@ -178,6 +178,55 @@ test('Formspree enquiry is saved as pending before forwarding and delivery statu
   }
 });
 
+test('wholesale requests retain the Formspree sales fallback but fail without a customer copy', async () => {
+  const statuses: string[] = [];
+  const pool = {
+    query: async (sql: string, values: unknown[] = []) => {
+      if (sql.includes('INSERT INTO form_submissions')) return { rows: [{ id: 23 }], rowCount: 1 };
+      if (sql.includes('UPDATE form_submissions SET delivery_status')) {
+        statuses.push(String(values[0]));
+        return { rows: [], rowCount: 1 };
+      }
+      throw new Error(`Unexpected SQL in test: ${sql}`);
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/form-submissions', createFormSubmissionRouter(
+    pool,
+    async () => ({ configured: false, sent: false, recipientCount: 0 }),
+    async () => ({ configured: false, sent: false }),
+  ));
+
+  const previousFetch = globalThis.fetch;
+  const forwarded: string[] = [];
+  globalThis.fetch = async (input) => {
+    forwarded.push(String(input));
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  try {
+    await withServer(app, async (baseUrl) => {
+      const result = await postJson(`${baseUrl}/api/form-submissions/forward`, {
+        companyName: 'Example Telecoms',
+        contactName: 'Sample Applicant',
+        email: 'applicant@example.invalid',
+        phone: '+27120000000',
+        businessDescription: 'We provide internet and voice services to local businesses.',
+        monthlyMinutes: '50k-250k',
+        privacy: 'accepted',
+        _subject: 'New Wholesale Partner Application: Example Telecoms',
+      });
+      assert.equal(result.status, 502);
+      assert.match(String(result.body.error), /could not email your confirmation copy/i);
+    });
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+
+  assert.deepEqual(forwarded, [FORMSPREE_FORWARD_URL]);
+  assert.deepEqual(statuses, ['delivery_failed']);
+});
+
 test('only an authorized admin can immediately delete a Formspree enquiry copy', async () => {
   const previousAdminEmail = process.env.ADMIN_EMAIL;
   process.env.ADMIN_EMAIL = 'admin@example.invalid';

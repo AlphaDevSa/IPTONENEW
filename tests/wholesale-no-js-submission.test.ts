@@ -85,6 +85,9 @@ const createTestApp = (pool: Pool, received: Record<string, unknown>[]) => {
   app.use('/api/form-submissions', createFormSubmissionRouter(pool, async (_pool, fields, sourcePath) => {
     received.push({ ...fields, sourcePath });
     return { configured: true, sent: true, recipientCount: 1 };
+  }, async (_pool, fields) => {
+    received.push({ customerConfirmation: fields.email });
+    return { configured: true, sent: true };
   }));
   return app;
 };
@@ -117,9 +120,46 @@ test('all three wholesale forms can post without JavaScript and reach submission
   });
 
   assert.equal(inserts.length, 3);
-  assert.equal(received.length, 3);
-  assert.deepEqual(received.map(({ _subject }) => _subject), validForms.map(({ fields }) => fields._subject));
-  assert.deepEqual(received.map(({ sourcePath }) => sourcePath), validForms.map(({ path }) => path));
+  assert.equal(received.length, 6);
+  assert.deepEqual(received.filter(({ _subject }) => _subject).map(({ _subject }) => _subject), validForms.map(({ fields }) => fields._subject));
+  assert.deepEqual(received.filter(({ customerConfirmation }) => customerConfirmation).map(({ customerConfirmation }) => customerConfirmation), validForms.map(({ fields }) => fields.email));
+  assert.deepEqual(received.filter(({ sourcePath }) => sourcePath).map(({ sourcePath }) => sourcePath), validForms.map(({ path }) => path));
+});
+
+test('wholesale forms do not report success when the customer copy cannot be sent', async () => {
+  const statuses: string[] = [];
+  const pool = {
+    query: async (sql: string, values: unknown[] = []) => {
+      if (sql.includes('INSERT INTO form_submissions')) return { rows: [{ id: statuses.length + 1 }], rowCount: 1 };
+      if (sql.includes('UPDATE form_submissions SET delivery_status')) {
+        statuses.push(String(values[0]));
+        return { rows: [], rowCount: 1 };
+      }
+      throw new Error(`Unexpected SQL in test: ${sql}`);
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.urlencoded({ extended: true }));
+  app.use('/api/form-submissions', createFormSubmissionRouter(
+    pool,
+    async () => ({ configured: true, sent: true, recipientCount: 1 }),
+    async () => ({ configured: true, sent: false }),
+  ));
+
+  await withServer(app, async (baseUrl) => {
+    for (const form of validForms) {
+      const result = await postForm(
+        `${baseUrl}/api/form-submissions/forward`,
+        form.fields,
+        `${baseUrl}${form.path}`,
+      );
+      assert.equal(result.status, 502);
+      assert.match(result.body, /couldn’t email your copy/i);
+      assert.doesNotMatch(result.body, /Thank you — we received your request/);
+    }
+  });
+
+  assert.deepEqual(statuses, ['delivery_failed', 'delivery_failed', 'delivery_failed']);
 });
 
 test('invalid wholesale posts show specific feedback and are not delivered', async () => {
