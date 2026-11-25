@@ -3,4 +3,5 @@
 - [SEO canonical domain](seo-canonical-domain.md) — all SEO, AEO, and local/GEO URLs must use the public domain `https://iptone.co.za`, never a Replit preview URL.
 - [Hosted PBX confirmation routing](hosted-pbx-confirmation-routing.md) — use the relative confirmation path for JavaScript redirects; keep the absolute IPT One URL for native Formspree returns.
 - [SSR stylesheet loading](ssr-stylesheet-loading.md) — keep global CSS linked in the HTML head so server-rendered pages are styled before client JavaScript hydrates.
+- [Workflow restart leftovers](workflow-restart-leftovers.md) — duplicate dev servers can hold Vite’s HMR port after a restart; inspect listeners and clean up confirmed orphans before retrying.
 - [Browser test init scripts](browser-test-init-scripts.md) — use `addInitScript` with content strings for reliable tracker mocks in Playwright browser tests.
