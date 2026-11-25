@@ -6,6 +6,7 @@ import {
   PBX_SIGNUP_CONFIRMATION_PATH,
   PBX_SIGNUP_CONFIRMATION_URL,
 } from '../config';
+import { renderNativePbxFailureHtml } from '../server/formSubmissions';
 
 const baseUrl = (process.env.SSR_TEST_BASE_URL || 'http://127.0.0.1:5000').replace(/\/+$/, '');
 const appOrigin = new URL(baseUrl).origin;
@@ -1279,43 +1280,58 @@ for (const product of hostedPbxPages) {
   });
 }
 
-test('a failed no-JavaScript PBX submission does not show the confirmation page', { timeout: 45_000 }, async () => {
-  const page = await openPage('/services/hosted-pbx/vitalpbx', [], false);
-  await page.route(formSubmissionRoute, async (route) => {
-    await route.fulfill({
-      status: 422,
-      contentType: 'text/html',
-      body: '<!doctype html><title>Test failure</title><h1>Test failure</h1>',
+for (const product of hostedPbxPages) {
+  test(`${product.path} shows a branded retry page after a failed no-JavaScript signup`, { timeout: 45_000 }, async () => {
+    const page = await openPage(product.path, [], false);
+    let submissionBody = '';
+    await page.route(formSubmissionRoute, async (route) => {
+      submissionBody = route.request().postData() ?? '';
+      const referrerPath = new URL(route.request().headers().referer || baseUrl).pathname;
+      await route.fulfill({
+        status: 502,
+        contentType: 'text/html',
+        body: renderNativePbxFailureHtml(referrerPath),
+      });
     });
+
+    try {
+      await page.getByRole('link', { name: 'Open the sign-up form' }).click();
+      const form = page.locator(`#${product.modalId} form`).first();
+      for (const input of await form.locator('input[required]').all()) {
+        const type = await input.getAttribute('type');
+        if (type === 'checkbox') await input.check();
+        else if (type === 'number') await input.fill((await input.getAttribute('min')) || '1');
+        else if (type === 'email') await input.fill('pbx-failure@example.test');
+        else await input.fill('Failed Submission Check');
+      }
+      for (const select of await form.locator('select[required]').all()) {
+        await chooseFirstNativeOption(select);
+      }
+
+      const failedResponse = page.waitForNavigation({ waitUntil: 'domcontentloaded' });
+      await form.locator('button[type="submit"]').click();
+      await failedResponse;
+
+      const submittedFields = new URLSearchParams(submissionBody);
+      assert.equal(submittedFields.get('_next'), PBX_SIGNUP_CONFIRMATION_URL);
+      assert.equal(submittedFields.get('email'), 'pbx-failure@example.test');
+      assert.doesNotMatch(page.url(), /pbx-signup-confirmation/);
+      await page.getByRole('heading', { name: 'We couldn’t send your request.', exact: true }).waitFor({ state: 'visible' });
+      await page.getByText('Your request was not sent, so our team has not received it.', { exact: false }).waitFor({ state: 'visible' });
+      assert.equal(
+        await page.getByRole('link', { name: 'Return to your sign-up form' }).getAttribute('href'),
+        `${product.path}#${product.modalId}`,
+      );
+      assert.equal(
+        await page.getByRole('heading', { name: 'Thank you — we received your request.', exact: true }).count(),
+        0,
+        'a rejected request must not show the success confirmation',
+      );
+    } finally {
+      await page.close();
+    }
   });
-
-  try {
-    await page.getByRole('link', { name: 'Open the sign-up form' }).click();
-    const form = page.locator('#vitalpbx-signup-modal form').first();
-    for (const input of await form.locator('input[required]').all()) {
-      const type = await input.getAttribute('type');
-      if (type === 'checkbox') await input.check();
-      else if (type === 'number') await input.fill((await input.getAttribute('min')) || '1');
-      else if (type === 'email') await input.fill('pbx-failure@example.test');
-      else await input.fill('Failed Submission Check');
-    }
-    for (const select of await form.locator('select[required]').all()) {
-      await chooseFirstNativeOption(select);
-    }
-
-    const failedResponse = page.waitForNavigation({ waitUntil: 'domcontentloaded' });
-    await form.locator('button[type="submit"]').click();
-    await failedResponse;
-    assert.doesNotMatch(page.url(), /pbx-signup-confirmation/);
-    await page.getByRole('heading', { name: 'Test failure', exact: true }).waitFor({ state: 'visible' });
-    assert.equal(
-      await page.getByRole('heading', { name: 'Thank you — we received your request.', exact: true }).count(),
-      0,
-    );
-  } finally {
-    await page.close();
-  }
-});
+}
 
 for (const product of wholesalePbxPages) {
   test(`${product.path} hydrates with a usable wholesale enquiry form`, { timeout: 45_000 }, async () => {

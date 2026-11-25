@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import express, { type Express } from 'express';
 import { test } from 'node:test';
 import type { Pool } from 'pg';
-import { FORMSPREE_FORWARD_URL } from '../config';
+import { FORMSPREE_FORWARD_URL, PBX_SIGNUP_CONFIRMATION_URL } from '../config';
 import type { AuthRequest } from '../server/auth';
 import {
   createAdminFormSubmissionRouter,
@@ -43,6 +43,70 @@ const postJson = (url: string, body: Record<string, unknown>) =>
     request.on('error', reject);
     request.end(JSON.stringify(body));
   });
+
+const postUrlEncoded = (url: string, body: Record<string, string>, referer: string) =>
+  new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const encodedBody = new URLSearchParams(body).toString();
+    const request = sendHttpRequest(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Content-Length': Buffer.byteLength(encodedBody),
+        Referer: referer,
+      },
+    }, (response) => {
+      let responseBody = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk: string) => { responseBody += chunk; });
+      response.on('end', () => resolve({ status: response.statusCode || 0, body: responseBody }));
+    });
+    request.on('error', reject);
+    request.end(encodedBody);
+  });
+
+test('failed native PBX sign-ups get a branded retry page for all six products', async () => {
+  const products = [
+    { path: '/services/hosted-pbx/vitalpbx', modal: 'vitalpbx-signup-modal' },
+    { path: '/services/hosted-pbx/vodia', modal: 'vodia-signup-modal' },
+    { path: '/services/hosted-pbx/ucx', modal: 'ucx-signup-modal' },
+    { path: '/services/hosted-pbx/yeastar', modal: 'yeastar-signup-modal' },
+    { path: '/services/hosted-pbx/bicom-pbx', modal: 'bicom-pbx-signup-modal' },
+    { path: '/services/hosted-pbx/ipt-hosted-extensions', modal: 'ipt-hosted-extensions-signup-modal' },
+  ];
+  let nextId = 0;
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('INSERT INTO form_submissions')) return { rows: [{ id: ++nextId }], rowCount: 1 };
+      if (sql.includes('UPDATE form_submissions SET delivery_status')) return { rows: [], rowCount: 1 };
+      throw new Error(`Unexpected SQL in test: ${sql}`);
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.urlencoded({ extended: true }));
+  app.use('/api/form-submissions', createFormSubmissionRouter(pool, async () => ({
+    configured: true,
+    sent: false,
+    recipientCount: 1,
+  })));
+
+  await withServer(app, async (baseUrl) => {
+    for (const product of products) {
+      const result = await postUrlEncoded(`${baseUrl}/api/form-submissions/forward`, {
+        name: 'PBX failure test',
+        email: 'pbx-failure@example.invalid',
+        _subject: 'PBX failure test',
+        _next: PBX_SIGNUP_CONFIRMATION_URL,
+      }, `${baseUrl}${product.path}`);
+
+      assert.equal(result.status, 502);
+      assert.match(result.body, /IPT One/);
+      assert.match(result.body, /We couldn’t send your request\./);
+      assert.match(result.body, /Your request was not sent, so our team has not received it\./);
+      assert.match(result.body, new RegExp(`href="${product.path}#${product.modal}"`));
+      assert.doesNotMatch(result.body, /Thank you — we received your request/);
+    }
+  });
+});
 
 test('expired Formspree enquiry copies are deleted at the chosen 90-day limit', async () => {
   let query = '';

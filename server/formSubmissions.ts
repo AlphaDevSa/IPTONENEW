@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Router, type Request } from 'express';
 import type { Pool } from 'pg';
-import { FORMSPREE_FORWARD_URL } from '../config';
+import { FORMSPREE_FORWARD_URL, PBX_SIGNUP_CONFIRMATION_URL } from '../config';
 import { createRateLimiter, requireAdmin } from './auth';
 import { sendSubmissionNotification } from './submissionEmail';
 
@@ -130,6 +130,75 @@ const limitPublicSubmission = createRateLimiter('public-form-submission', 30, 10
 
 const nativeSuccessHtml = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Request received | IPT One</title><body style="font-family:Arial,sans-serif;margin:0;background:#f3f6fb;color:#172033"><main style="max-width:560px;margin:10vh auto;padding:32px;background:white;border:1px solid #dbe3ef;border-radius:16px"><h1>Thank you — we received your request.</h1><p>Our team will review it and contact you.</p><a href="https://iptone.co.za" style="color:#2052d5;font-weight:bold">Back to IPT One</a></main></body></html>`;
 
+const PBX_SIGNUP_RETRY_PATHS: Record<string, string> = {
+  '/services/hosted-pbx/vitalpbx': '#vitalpbx-signup-modal',
+  '/services/hosted-pbx/vodia': '#vodia-signup-modal',
+  '/services/hosted-pbx/ucx': '#ucx-signup-modal',
+  '/services/hosted-pbx/yeastar': '#yeastar-signup-modal',
+  '/services/hosted-pbx/bicom-pbx': '#bicom-pbx-signup-modal',
+  '/services/hosted-pbx/ipt-hosted-extensions': '#ipt-hosted-extensions-signup-modal',
+};
+
+const escapeHtmlAttribute = (value: string) => value
+  .replace(/&/g, '&amp;')
+  .replace(/"/g, '&quot;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;');
+
+export const renderNativePbxFailureHtml = (retryPath: string) => {
+  const safePath = Object.hasOwn(PBX_SIGNUP_RETRY_PATHS, retryPath)
+    ? retryPath
+    : '/services/hosted-pbx';
+  const retryUrl = `${safePath}${PBX_SIGNUP_RETRY_PATHS[safePath] || ''}`;
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Request not sent | IPT One</title>
+</head>
+<body style="font-family:Arial,sans-serif;margin:0;background:#f3f6fb;color:#172033">
+  <main style="max-width:600px;margin:10vh auto;padding:32px;background:#fff;border:1px solid #dbe3ef;border-radius:16px;box-shadow:0 16px 40px rgba(23,32,51,.08)">
+    <a href="/" aria-label="IPT One home" style="color:#2052d5;font-weight:bold;text-decoration:none">IPT One</a>
+    <p style="margin:28px 0 8px;color:#2052d5;font-size:13px;font-weight:bold;letter-spacing:.12em;text-transform:uppercase">Hosted PBX sign-up</p>
+    <h1 style="margin:0;font-size:30px;line-height:1.2">We couldn’t send your request.</h1>
+    <p style="margin:18px 0;color:#4b5563;line-height:1.6">Your request was not sent, so our team has not received it. Please return to your sign-up form and try again.</p>
+    <a href="${escapeHtmlAttribute(retryUrl)}" style="display:inline-block;margin-top:8px;padding:14px 20px;border-radius:8px;background:#2052d5;color:#fff;font-weight:bold;text-decoration:none">Return to your sign-up form</a>
+    <p style="margin:22px 0 0;color:#6b7280;font-size:14px;line-height:1.6">If the problem continues, call <a href="tel:+27120048444" style="color:#2052d5;font-weight:bold">012 004 8444</a> or email <a href="mailto:info@iptone.co.za" style="color:#2052d5;font-weight:bold">info@iptone.co.za</a>.</p>
+  </main>
+</body>
+</html>`;
+};
+
+const nativePbxRetryPathFor = (request: Request) => {
+  const referrer = request.get('referer');
+  if (!referrer) return '/services/hosted-pbx';
+  try {
+    const referrerUrl = new URL(referrer);
+    const requestOrigin = `${request.protocol}://${request.get('host')}`;
+    if (referrerUrl.origin !== new URL(requestOrigin).origin) return '/services/hosted-pbx';
+    return Object.hasOwn(PBX_SIGNUP_RETRY_PATHS, referrerUrl.pathname)
+      ? referrerUrl.pathname
+      : '/services/hosted-pbx';
+  } catch {
+    return '/services/hosted-pbx';
+  }
+};
+
+const sendNativeSubmissionFailure = (
+  request: Request,
+  response: import('express').Response,
+  fallbackHtml = '<!doctype html><title>Unable to send request</title><p>We could not send your request. Please try again or contact <a href="mailto:admin@iptone.co.za">IPT One</a>.</p>',
+) => {
+  if (!request.is('application/x-www-form-urlencoded') && !request.is('multipart/form-data')) return false;
+  const isPbxSignup = request.body?._next === PBX_SIGNUP_CONFIRMATION_URL;
+  const html = isPbxSignup
+    ? renderNativePbxFailureHtml(nativePbxRetryPathFor(request))
+    : fallbackHtml;
+  response.status(502).type('html').send(html);
+  return true;
+};
+
 const allowedNextUrl = (value: string | undefined) => {
   if (!value) return null;
   try {
@@ -180,9 +249,11 @@ export function createFormSubmissionRouter(
     if (notification.configured) {
       await updateFormSubmissionStatus(pool, submission.id, notification.sent ? 'sent' : 'delivery_failed');
       if (!notification.sent) {
-        if (request.is('application/x-www-form-urlencoded') || request.is('multipart/form-data')) {
-          return response.status(502).type('html').send('<!doctype html><title>Unable to send request</title><p>We could not deliver your request to the configured IPT One inboxes. Please try again or contact <a href="mailto:admin@iptone.co.za">IPT One</a>.</p>');
-        }
+        if (sendNativeSubmissionFailure(
+          request,
+          response,
+          '<!doctype html><title>Unable to send request</title><p>We could not deliver your request to the configured IPT One inboxes. Please try again or contact <a href="mailto:admin@iptone.co.za">IPT One</a>.</p>',
+        )) return;
         return response.status(502).json({ error: 'We could not deliver your request to every configured IPT One inbox. Please try again or contact IPT One.' });
       }
       await recordAttributedReferralLead(pool, fields, sourcePath).catch(() => undefined);
@@ -210,7 +281,8 @@ export function createFormSubmissionRouter(
           if (nextUrl) return response.redirect(303, nextUrl);
           return response.status(200).type('html').send(nativeSuccessHtml);
         }
-        return response.status(502).type('html').send('<!doctype html><title>Unable to send request</title><p>We could not send your request. Please try again or contact <a href="mailto:admin@iptone.co.za">IPT One</a>.</p>');
+        sendNativeSubmissionFailure(request, response);
+        return;
       }
 
       const result = await formspreeResponse.json().catch(() => ({}));
@@ -219,9 +291,7 @@ export function createFormSubmissionRouter(
         : response.status(502).json({ error: 'We could not send your request. Please try again or contact IPT One.' });
     } catch {
       await updateFormSubmissionStatus(pool, submission.id, 'delivery_failed').catch(() => undefined);
-      if (request.is('application/x-www-form-urlencoded') || request.is('multipart/form-data')) {
-        return response.status(502).type('html').send('<!doctype html><title>Unable to send request</title><p>We could not send your request. Please try again or contact <a href="mailto:admin@iptone.co.za">IPT One</a>.</p>');
-      }
+      if (sendNativeSubmissionFailure(request, response)) return;
       return response.status(502).json({ error: 'We could not send your request. Please try again or contact IPT One.' });
     }
   });
