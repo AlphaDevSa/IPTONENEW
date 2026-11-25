@@ -24,6 +24,7 @@ const ReferralForgotPasswordPage = lazy(() => import('./ReferralForgotPasswordPa
 const ReferralResetPasswordPage = lazy(() => import('./ReferralResetPasswordPage'));
 
 const HomePage = lazy(() => import('./HomePage'));
+const LocationsPage = lazy(() => import('./LocationsPage'));
 const PBXSignupConfirmationPage = lazy(() => import('./PBXSignupConfirmationPage'));
 const ServicesPage = lazy(() => import('./ServicesPage'));
 const HostedPBXPage = lazy(() => import('./HostedPBXPage'));
@@ -84,6 +85,11 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     title: 'About IPT One Telecoms | South African ICT Provider',
     description: 'Meet IPT One Telecoms, a Pretoria-based South African provider of business VoIP, hosted PBX, fibre, LTE/5G and managed communications support.',
     keywords: "about IPT One, telecoms company South Africa, ICT partner South Africa, business communications provider, VoIP provider in South Africa, business fibre provider, telecoms support South Africa, cloud PBX partner, VoIP provider Pretoria, telecoms provider Johannesburg",
+  },
+  '/locations': {
+    title: 'South Africa Cities and Towns Directory | IPT One',
+    description: 'Search cities and towns across all nine South African provinces. Find place names and alternate spellings, then explore relevant IPT One services.',
+    keywords: 'South Africa locations, cities and towns South Africa, South African provinces, geographic number area codes',
   },
   '/services': {
     title: 'Business ICT & Telecoms Services | IPT One South Africa',
@@ -396,6 +402,7 @@ export const routeComponents: { [key: string]: React.LazyExoticComponent<React.C
   '/': HomePage,
   '/pbx-signup-confirmation': PBXSignupConfirmationPage,
   '/services': ServicesPage,
+  '/locations': LocationsPage,
   '/connectivity': ConnectivityPage,
   '/connectivity/fiber-internet': FiberInternetPage,
   '/connectivity/fiber-internet/home': FTTHPage,
@@ -584,6 +591,19 @@ const updateStructuredData = (path: string, trail: { name: string; path: string 
                 }))
             )
         });
+    } else if (path === '/locations') {
+        schemas.push({
+            "@context": "https://schema.org",
+            "@type": "CollectionPage",
+            "@id": `${fullUrl}#collection`,
+            "url": fullUrl,
+            "name": metadata.title,
+            "description": metadata.description,
+            "inLanguage": "en-ZA",
+            "about": { "@type": "Country", "name": "South Africa" },
+            "isPartOf": { "@id": "https://iptone.co.za/#website" },
+            "publisher": { "@id": "https://iptone.co.za/#organization" }
+        });
     } else if (path.startsWith('/services/') || path.startsWith('/partners/')) {
         schemas.push({
             "@context": "https://schema.org",
@@ -670,6 +690,7 @@ export default function App() {
       };
       traverse(navStructure);
       map.set('/about', 'About');
+      map.set('/locations', 'Locations');
       map.set('/contact', 'Contact');
       map.set('/admin', 'Admin Dashboard');
       map.set('/admin/profiles', 'Referral Profiles');

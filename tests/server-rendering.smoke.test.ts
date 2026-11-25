@@ -17,6 +17,13 @@ const pages = [
     formCount: 1,
   },
   {
+    path: '/locations',
+    heading: 'Where does your business need to connect?',
+    copy: 'Look up a South African city or town and explore IPT One’s business communications and connectivity services.',
+    internalLink: '/services/landline-numbers/gqeberha',
+    formCount: 0,
+  },
+  {
     path: '/services/hosted-pbx',
     heading: 'Enterprise-Grade Hosted PBX',
     copy: 'Eliminate expensive on-premise hardware. Upgrade to a flexible, cloud-based phone system',
@@ -40,7 +47,7 @@ const pages = [
   {
     path: '/services/landline-numbers',
     heading: 'Virtual Landline Numbers.',
-    copy: 'Turn your smartphone into a powerful business phone system. Get a local 011, 021 or national 087 number instantly.',
+    copy: 'Turn your smartphone into a business phone system with a geographic 011 or 021 number',
     internalLink: '/services',
     formCount: 1,
   },
@@ -323,6 +330,9 @@ const assertPageMarkup = (markup: string, page: (typeof pages)[number]) => {
       markup.includes(`href="${page.internalLink}"`),
       `${page.path} should render the internal link ${page.internalLink}`,
     );
+  }
+  if (page.path === '/services/landline-numbers') {
+    assert.ok(markup.includes('href="/locations"'), 'landline numbers should link to the locations directory');
   }
 
   const forms = markup.match(/<form\b/gi) || [];

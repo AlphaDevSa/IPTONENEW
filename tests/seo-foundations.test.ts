@@ -3,6 +3,7 @@ import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { before, test } from 'node:test';
 import { pageMetadata, routeComponents } from '../App';
+import { locationEntries, locationSource, provinces } from '../locationDirectoryData';
 
 const baseUrl = (process.env.SSR_TEST_BASE_URL || 'http://127.0.0.1:5000').replace(/\/+$/, '');
 const canonicalOrigin = 'https://iptone.co.za';
@@ -78,6 +79,24 @@ before(async () => {
   assert.equal(response.status, 200);
 });
 
+test('location data covers all provinces and links only verified city pages', () => {
+  assert.equal(provinces.length, 9, 'the directory should include every South African province');
+  assert.ok(locationEntries.length >= 900, 'the directory should contain a broad populated-place dataset');
+  assert.equal(new Set(locationEntries.map((entry) => entry.geonameId)).size, locationEntries.length);
+  assert.deepEqual(
+    new Set(locationEntries.map((entry) => entry.provinceCode)),
+    new Set(provinces.map((province) => province.code)),
+  );
+  assert.match(locationSource.dataLicense, /Creative Commons Attribution 4\.0/i);
+  assert.ok(locationSource.retrievedAt);
+  assert.ok(locationEntries.find((entry) => entry.name === 'Gqeberha')?.aliases.includes('Port Elizabeth'));
+  assert.ok(locationEntries.find((entry) => entry.name === 'Mbombela')?.aliases.includes('Nelspruit'));
+
+  const linkedPages = new Set(locationEntries.flatMap((entry) => entry.landlinePath ? [entry.landlinePath] : []));
+  assert.equal(linkedPages.size, 10, 'only the existing ten city landline pages should receive directory links');
+  assert.ok([...linkedPages].every((pathname) => pathname.startsWith('/services/landline-numbers/')));
+});
+
 test('dynamic sitemap contains unique canonical URLs and no stale dates', async () => {
   const { paths, xml } = await getSitemapPaths();
   const cityFiles = (await readdir(new URL('../public/services/landline-numbers/', import.meta.url)))
@@ -139,6 +158,9 @@ test('dynamic sitemap contains unique canonical URLs and no stale dates', async 
       assert.match(html, /hreflang="x-default"[^>]*href=["']https:\/\/iptone\.co\.za/i, `${pathname} should have a page-specific x-default alternate`);
     } else {
       assert.match(html, /<main\b[\s\S]*?<h1\b/i, `${pathname} should include server-rendered city content`);
+      assert.match(html, /href="\/locations"/, `${pathname} should link to the location directory`);
+      assert.match(html, /Source: ICASA Numbering Plan Amendment Regulations/, `${pathname} should cite its local number-range facts`);
+      assert.doesNotMatch(html, /Why .* businesses trust IPT One|load-shedding resilient|Popular with teams|Ideal for teams|Trusted by teams/i);
     }
 
     const schemaScripts = [...html.matchAll(/<script\b(?=[^>]*\btype=["']application\/ld\+json["'])[^>]*>([\s\S]*?)<\/script>/gi)];
@@ -146,8 +168,34 @@ test('dynamic sitemap contains unique canonical URLs and no stale dates', async 
     for (const script of schemaScripts) {
       const schema = JSON.parse(script[1]);
       assert.equal(schema['@context'], 'https://schema.org', `${pathname} schema should use Schema.org`);
+      if (staticCityPage) {
+        const cityService = schema['@graph']?.find((item: { '@type'?: string }) => item['@type'] === 'Service');
+        assert.ok(cityService?.about, `${pathname} service schema should identify its subject city`);
+        assert.equal(cityService?.areaServed, undefined, `${pathname} should not assert city-wide service availability`);
+      }
     }
   }
+});
+
+test('locations page renders searchable place data, canonical schema and safe invalid paths', async () => {
+  const [page, missingLocation] = await Promise.all([
+    fetchResponse('/locations'),
+    fetchResponse('/locations/not-a-real-place'),
+  ]);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  const rootMarkup = extractRootMarkup(html);
+  assert.match(rootMarkup, /Browse places by province/);
+  assert.match(rootMarkup, /Search place names and alternate names/);
+  assert.match(rootMarkup, /South Africa · Place directory/);
+  assert.match(rootMarkup, /Gqeberha/);
+  assert.match(rootMarkup, /KwaZulu-Natal/);
+  assert.match(rootMarkup, /does not confirm IPT One service availability/);
+  assert.match(html, /"@type":"CollectionPage"/);
+  assert.match(html, /https:\/\/iptone\.co\.za\/locations#breadcrumb/);
+  assert.match(html, /https:\/\/download\.geonames\.org\/export\/dump\/ZA\.zip/);
+  assert.equal(missingLocation.status, 404, 'the directory should not create individual pages for unsupported locations');
+  assert.match(missingLocation.headers.get('x-robots-tag') || '', /noindex, nofollow/i);
 });
 
 test('robots and llms.txt point only to live canonical content', async () => {
@@ -169,6 +217,8 @@ test('robots and llms.txt point only to live canonical content', async () => {
   assert.match(llmsResponse.headers.get('content-type') || '', /text\/plain/i);
   const llms = await llmsResponse.text();
   assert.match(llms, /https:\/\/iptone\.co\.za/);
+  assert.match(llms, /South Africa locations directory/);
+  assert.match(llms, /does not confirm service availability/);
   assert.doesNotMatch(llms, /replit\.dev|www\.iptone\.co\.za/i);
 
   const references = [...new Set(

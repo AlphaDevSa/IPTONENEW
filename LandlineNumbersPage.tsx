@@ -11,7 +11,6 @@ import CtaSection from './components/CtaSection';
 import { FORMSPREE_ENDPOINT } from './config';
 import { submitOrderEmail } from './orderEmailSubmission';
 import Accordion from './Accordion';
-import { useNavigation } from './NavigationContext';
 import DropdownSelect from './components/DropdownSelect';
 
 interface FormErrors {
@@ -27,7 +26,6 @@ interface FormErrors {
 }
 
 const LandlineNumbersPage: React.FC = () => {
-    const navigate = useNavigation();
     const areaCodes = "010,012,013,014,015,016,017,018,021,022,023,027,028,031,032,033,034,035,036,039,041,042,043,044,045,046,047,048,049,051,053,054,056,057,058,086,087".split(',');
 
     const minuteBundles = [
@@ -220,7 +218,7 @@ const LandlineNumbersPage: React.FC = () => {
                         <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-green to-teal-400">Numbers.</span>
                     </>
                 }
-                subtitle="Turn your smartphone into a powerful business phone system. Get a local 011, 021 or national 087 number instantly. No contracts, no hardware, just an app."
+                subtitle="Turn your smartphone into a business phone system with a geographic 011 or 021 number, or a national 087 number. Availability and number eligibility are confirmed before an order is accepted."
                 badge={
                     <>
                         <Smartphone className="w-4 h-4" />
@@ -303,7 +301,7 @@ const LandlineNumbersPage: React.FC = () => {
                         <div className="flex flex-col items-center text-center">
                             <div className="w-16 h-16 bg-blue-50 text-brand-blue rounded-2xl flex items-center justify-center mb-4 text-2xl font-bold">1</div>
                             <h3 className="font-bold text-gray-900 mb-2">Choose Your Number</h3>
-                            <p className="text-sm text-gray-600 max-w-xs">Select any local area code (011, 021, 031) or a national 087 number.</p>
+                            <p className="text-sm text-gray-600 max-w-xs">Choose a preferred geographic area code or national 087 number, subject to current number availability and eligibility.</p>
                         </div>
                         <div className="flex flex-col items-center text-center">
                             <div className="w-16 h-16 bg-blue-50 text-brand-blue rounded-2xl flex items-center justify-center mb-4 text-2xl font-bold">2</div>
@@ -316,6 +314,12 @@ const LandlineNumbersPage: React.FC = () => {
                             <p className="text-sm text-gray-600 max-w-xs">Make and receive calls instantly. Your landline rings wherever you are.</p>
                         </div>
                     </div>
+                    <p className="mt-8 text-center text-sm text-gray-600">
+                        Looking for a city or town?{' '}
+                        <a href="/locations" className="font-semibold text-brand-blue underline underline-offset-4">
+                            Browse South African locations
+                        </a>
+                    </p>
                 </div>
             </section>
 

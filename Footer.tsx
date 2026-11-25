@@ -59,6 +59,7 @@ const Footer: React.FC = () => {
                         <ul className="mt-4 space-y-2">
                              <li><button onClick={() => navigate('/partners')} className="text-base text-gray-400 hover:text-brand-green transition-colors">Partners</button></li>
                             <li><button onClick={() => navigate('/about')} className="text-base text-gray-400 hover:text-brand-green transition-colors">About</button></li>
+                             <li><a href="/locations" className="text-base text-gray-400 hover:text-brand-green transition-colors">South Africa Locations</a></li>
                             <li><button onClick={() => navigate('/faq')} className="text-base text-gray-400 hover:text-brand-green transition-colors">FAQ</button></li>
                             <li><button onClick={() => navigate('/contact')} className="text-base text-gray-400 hover:text-brand-green transition-colors">Contact Us</button></li>
                             <li><button onClick={() => navigate('/privacy-policy')} className="text-base text-gray-400 hover:text-brand-green transition-colors">Privacy Policy</button></li>

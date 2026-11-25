@@ -179,6 +179,19 @@ const getPageSchemas = (pathname: string, metadata: { title: string; description
         acceptedAnswer: { '@type': 'Answer', text: item.a },
       }))),
     });
+  } else if (pathname === '/locations') {
+    schemas.push({
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      '@id': `${url}#collection`,
+      url,
+      name: metadata.title,
+      description: metadata.description,
+      inLanguage: 'en-ZA',
+      about: { '@type': 'Country', name: 'South Africa' },
+      isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
+      publisher: { '@id': `${SITE_ORIGIN}/#organization` },
+    });
   } else if (pathname.startsWith('/services/') || pathname.startsWith('/connectivity/') || pathname.startsWith('/partners/')) {
     schemas.push({
       '@context': 'https://schema.org',

@@ -5,6 +5,7 @@ import App from '../App';
 import { AuthProvider } from '../AuthContext';
 import CrawlablePageContext from '../CrawlablePageContext';
 import HomePage from '../HomePage';
+import LocationsPage from '../LocationsPage';
 import HostedPBXPage from '../HostedPBXPage';
 import SIPTrunksPage from '../SIPTrunksPage';
 import VoIPSolutionsPage from '../VoIPSolutionsPage';
@@ -55,6 +56,7 @@ import ResellersPage from '../ResellersPage';
 
 const crawlablePages: Record<string, React.ComponentType<any>> = {
   '/': HomePage,
+  '/locations': LocationsPage,
   '/services': ServicesPage,
   '/connectivity': ConnectivityPage,
   '/connectivity/fiber-internet/home': FTTHPage,
