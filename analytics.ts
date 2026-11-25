@@ -4,8 +4,24 @@ declare global {
   interface Window {
     gtag: (...args: any[]) => void;
     dataLayer: any[];
+    umami?: {
+      track: (name: string, data?: Record<string, string | number | boolean>) => void;
+    };
   }
 }
+
+export const trackEvent = (
+  name: string,
+  data?: Record<string, string | number | boolean>,
+): void => {
+  if (typeof window === 'undefined') return;
+
+  try {
+    window.umami?.track(name, data);
+  } catch {
+    // Analytics must never break the app.
+  }
+};
 
 // Log the page view with a specific URL
 export const pageview = (url: string) => {

@@ -179,6 +179,7 @@ const openPage = async (
   viewportWidth = 1280,
   viewportHeight = 900,
   mobile = false,
+  beforeLoad?: (page: Page) => Promise<void>,
 ) => {
   const page = await browser.newPage({
     viewport: { width: viewportWidth, height: viewportHeight },
@@ -202,8 +203,22 @@ const openPage = async (
       await route.abort();
     }
   });
+  await beforeLoad?.(page);
   await page.goto(`${baseUrl}${pathname}`, { waitUntil: 'load', timeout: 30_000 });
   return page;
+};
+
+const captureUmamiEvents = async (page: Page) => {
+  await page.addInitScript({
+    content: `
+      window.__umamiEvents = [];
+      window.umami = {
+        track(name, data) {
+          window.__umamiEvents.push({ name, data: data ?? null });
+        },
+      };
+    `,
+  });
 };
 
 const chooseNativeOptionByLabel = async (select: import('playwright-core').Locator, label: string) => {
@@ -902,7 +917,7 @@ for (const product of hostedPbxPages) {
 
 for (const product of hostedPbxPages) {
   test(`${product.path} dropdowns open and its order submits`, { timeout: 60_000 }, async () => {
-    const page = await openPage(product.path);
+    const page = await openPage(product.path, [], true, 1280, 900, false, captureUmamiEvents);
     const submissions: Record<string, unknown>[] = [];
 
     await page.route(formSubmissionRoute, async (route) => {
@@ -999,6 +1014,12 @@ for (const product of hostedPbxPages) {
         'Your details have been sent to IPT One. Our team will review your request and contact you shortly.',
         { exact: true },
       ).waitFor({ state: 'visible' });
+      await page.waitForFunction('window.__umamiEvents?.length >= 1');
+      assert.deepEqual(
+        await page.evaluate(() => (window as any).__umamiEvents),
+        [{ name: 'pbx_signup_completed', data: null }],
+        'successful sign-ups should send one event without customer or form data',
+      );
       assert.equal(submissions.length, 1, 'the test order should be sent once');
       assert.ok(submissions[0].name, 'the submitted order should include the customer name');
       assert.equal(submissions[0].email, 'pbx-browser@example.test');
@@ -1057,7 +1078,7 @@ for (const product of hostedPbxPages) {
 
 for (const product of hostedPbxPages) {
   test(`${product.path} keeps failed JavaScript signup on the form`, { timeout: 60_000 }, async () => {
-    const page = await openPage(product.path);
+    const page = await openPage(product.path, [], true, 1280, 900, false, captureUmamiEvents);
     const submissions = await mockFailedFormspree(page);
     try {
       await page.getByRole('button', { name: product.orderButton }).first().click();
@@ -1075,6 +1096,11 @@ for (const product of hostedPbxPages) {
         await page.getByRole('heading', { name: 'Thank you — we received your request.', exact: true }).count(),
         0,
         'a rejected request must not show the branded success confirmation',
+      );
+      assert.deepEqual(
+        await page.evaluate(() => (window as any).__umamiEvents),
+        [],
+        'failed sign-ups must not send a completion event',
       );
     } finally {
       await page.close();
