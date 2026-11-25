@@ -184,6 +184,21 @@ const chooseNativeOptionByLabel = async (select: import('playwright-core').Locat
   return value ?? '';
 };
 
+test('signed-in admins can stay on the public home page', { timeout: 30_000 }, async () => {
+  const page = await browser.newPage();
+  const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];
+  await installApiMocks(page, adminUser, requests);
+
+  try {
+    await page.goto(`${baseUrl}/`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByRole('heading', { name: 'Business VoIP, Hosted PBX & Fibre Solutions in South Africa' })
+      .waitFor({ state: 'visible' });
+    assert.equal(new URL(page.url()).pathname, '/');
+  } finally {
+    await page.close();
+  }
+});
+
 test('affiliate dashboard profile, link, and bank forms submit their values', { timeout: 60_000 }, async () => {
   const page = await browser.newPage();
   const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];

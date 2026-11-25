@@ -12,7 +12,6 @@ import { faqData, serviceFaqData } from "./faqData";
 import * as analytics from './analytics';
 import { initializeAffiliateTracking, saveAffiliateLead } from './affiliateTracking';
 import { useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from './AuthContext';
 import { Navigate } from 'react-router-dom';
 import CrawlablePageContext from './CrawlablePageContext';
 import SiteWideDropdownLayer from './components/SiteWideDropdownLayer';
@@ -652,8 +651,6 @@ const updateStructuredData = (path: string, trail: { name: string; path: string 
 }
 
 export default function App() {
-  const { isLoaded: authLoaded, user } = useAuth();
-  const isSignedIn = Boolean(user);
   const location = useLocation();
   const routerNavigate = useNavigate();
   const currentPath = location.pathname || '/';
@@ -703,12 +700,6 @@ export default function App() {
     routerNavigate(path);
     window.scrollTo(0, 0);
   }, [routerNavigate]);
-
-  useEffect(() => {
-    if (currentPath === '/' && authLoaded && isSignedIn) {
-      routerNavigate('/referral/dashboard', { replace: true });
-    }
-  }, [currentPath, authLoaded, isSignedIn, routerNavigate]);
 
   useEffect(() => {
     const referralParams = new URLSearchParams(location.search);
