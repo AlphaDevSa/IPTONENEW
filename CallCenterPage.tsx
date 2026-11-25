@@ -205,7 +205,7 @@ const CallCenterPage: React.FC = () => {
       >
         <div className="flex flex-col sm:flex-row gap-4">
             <Button size="lg" onClick={() => document.getElementById('inquiry')?.scrollIntoView({ behavior: 'smooth' })} className="font-bold shadow-lg shadow-brand-green/20">
-                Request Demo
+                Inquire
             </Button>
             <Button 
                 size="lg" 
