@@ -38,9 +38,37 @@ import PBXSignupConfirmationPage from '../PBXSignupConfirmationPage';
 import WholesalePage from '../WholesalePage';
 import VoIPBillingPlatformPage from '../VoIPBillingPlatformPage';
 import WholesaleVoiceRatesPage from '../WholesaleVoiceRatesPage';
+import ServicesPage from '../ServicesPage';
+import ConnectivityPage from '../ConnectivityPage';
+import FTTHPage from '../FTTHPage';
+import FTTBPage from '../FTTBPage';
+import CorporateFiberPage from '../CorporateFiberPage';
+import AboutPage from '../AboutPage';
+import ContactPage from '../ContactPage';
+import PrivacyPolicyPage from '../PrivacyPolicyPage';
+import TermsAndConditionsPage from '../TermsAndConditionsPage';
+import LandlineLandingPage from '../LandlineLandingPage';
+import FAQPage from '../FAQPage';
+import PartnersPage from '../PartnersPage';
+import AgentsPage from '../AgentsPage';
+import ResellersPage from '../ResellersPage';
 
 const crawlablePages: Record<string, React.ComponentType<any>> = {
   '/': HomePage,
+  '/services': ServicesPage,
+  '/connectivity': ConnectivityPage,
+  '/connectivity/fiber-internet/home': FTTHPage,
+  '/connectivity/fiber-internet/business': FTTBPage,
+  '/connectivity/fiber-internet/corporate': CorporateFiberPage,
+  '/about': AboutPage,
+  '/contact': ContactPage,
+  '/privacy-policy': PrivacyPolicyPage,
+  '/terms-and-conditions': TermsAndConditionsPage,
+  '/landline-deal': LandlineLandingPage,
+  '/faq': FAQPage,
+  '/partners': PartnersPage,
+  '/partners/agents': AgentsPage,
+  '/partners/resellers': ResellersPage,
   '/pbx-signup-confirmation': PBXSignupConfirmationPage,
   '/services/hosted-pbx': HostedPBXPage,
   '/services/sip-trunks': SIPTrunksPage,

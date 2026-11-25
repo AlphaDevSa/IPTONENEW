@@ -125,6 +125,18 @@ const updateTag = (
   return html.replace('</head>', `  <${tagName} ${tagAttributes} />\n</head>`);
 };
 
+const updateHreflangTags = (html: string, canonicalUrl: string) => {
+  const withoutOldTags = html.replace(
+    /<link\b(?=[^>]*\brel=["']alternate["'])(?=[^>]*\bhreflang=["'][^"']+["'])[^>]*>\s*/gi,
+    '',
+  );
+  const tags = [
+    `<link rel="alternate" hreflang="en-ZA" href="${escapeHtml(canonicalUrl)}" />`,
+    `<link rel="alternate" hreflang="x-default" href="${escapeHtml(canonicalUrl)}" />`,
+  ].join('\n  ');
+  return withoutOldTags.replace('</head>', `  ${tags}\n</head>`);
+};
+
 const humanizePath = (segment: string) => segment
   .split('-')
   .map((word) => word ? word[0].toUpperCase() + word.slice(1) : '')
@@ -233,17 +245,22 @@ const renderSeoHtml = (
     result = updateTag(result, 'meta', 'name', 'keywords', { content: pageMetadata.keywords });
   }
   result = updateTag(result, 'link', 'rel', 'canonical', { href: canonicalUrl });
+  result = updateHreflangTags(result, canonicalUrl);
 
-  const socialTags: Array<[string, string]> = [
+  const openGraphTags: Array<[string, string]> = [
     ['og:title', pageMetadata.title],
     ['og:description', pageMetadata.description],
     ['og:url', canonicalUrl],
+  ];
+  for (const [property, content] of openGraphTags) {
+    result = updateTag(result, 'meta', 'property', property, { content });
+  }
+  for (const [name, content] of [
     ['twitter:title', pageMetadata.title],
     ['twitter:description', pageMetadata.description],
     ['twitter:url', canonicalUrl],
-  ];
-  for (const [property, content] of socialTags) {
-    result = updateTag(result, 'meta', 'property', property, { content });
+  ]) {
+    result = updateTag(result, 'meta', 'name', name, { content });
   }
   result = updateTag(result, 'meta', 'name', 'twitter:card', { content: 'summary_large_image' });
 

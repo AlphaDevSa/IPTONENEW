@@ -1,0 +1,207 @@
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import path from 'node:path';
+import { before, test } from 'node:test';
+import { pageMetadata, routeComponents } from '../App';
+
+const baseUrl = (process.env.SSR_TEST_BASE_URL || 'http://127.0.0.1:5000').replace(/\/+$/, '');
+const canonicalOrigin = 'https://iptone.co.za';
+const nonIndexablePaths = new Set([
+  '/admin',
+  '/admin/profiles',
+  '/admin/commissions',
+  '/admin/affiliate-emails',
+  '/admin/order-emails',
+  '/admin/submissions',
+  '/admin/smtp-settings',
+  '/referral/dashboard',
+  '/sign-in',
+  '/sign-up',
+  '/forgot-password',
+  '/reset-password',
+  '/pbx-signup-confirmation',
+]);
+
+const fetchResponse = async (pathname: string) => {
+  try {
+    return await fetch(`${baseUrl}${pathname}`);
+  } catch (error) {
+    throw new Error(
+      `Could not reach ${baseUrl}. Start the application or set SSR_TEST_BASE_URL before running test:seo.`,
+      { cause: error },
+    );
+  }
+};
+
+const extractRootMarkup = (html: string) => {
+  const rootOpen = /<div\b(?=[^>]*\bid=["']root["'])[^>]*>/i.exec(html);
+  assert.ok(rootOpen, 'HTML response should contain the React root');
+
+  const contentStart = rootOpen.index + rootOpen[0].length;
+  const divTags = /<\/?div\b[^>]*>/gi;
+  divTags.lastIndex = contentStart;
+  let depth = 1;
+  let match: RegExpExecArray | null;
+
+  while ((match = divTags.exec(html))) {
+    if (/^<\/div/i.test(match[0])) depth -= 1;
+    else if (!/\/>$/.test(match[0])) depth += 1;
+    if (depth === 0) return html.slice(contentStart, match.index);
+  }
+
+  assert.fail('React root should have a closing div');
+};
+
+const getSitemapPaths = async () => {
+  const response = await fetchResponse('/sitemap.xml');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type') || '', /application\/xml/i);
+  const xml = await response.text();
+  assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+  const locations = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+  assert.ok(locations.length > 0, 'sitemap should list public pages');
+  assert.equal(new Set(locations).size, locations.length, 'sitemap should not contain duplicate URLs');
+
+  const paths = locations.map((location) => {
+    const url = new URL(location);
+    assert.equal(url.origin, canonicalOrigin, 'sitemap URLs should use the public canonical domain');
+    assert.equal(url.search, '', 'sitemap URLs should not include query strings');
+    assert.equal(url.hash, '', 'sitemap URLs should not include fragments');
+    return url.pathname;
+  });
+
+  return { paths, xml };
+};
+
+before(async () => {
+  const response = await fetchResponse('/');
+  assert.equal(response.status, 200);
+});
+
+test('dynamic sitemap contains unique canonical URLs and no stale dates', async () => {
+  const { paths, xml } = await getSitemapPaths();
+  const cityFiles = (await readdir(new URL('../public/services/landline-numbers/', import.meta.url)))
+    .filter((filename) => filename.endsWith('.html'))
+    .map((filename) => `/services/landline-numbers/${path.basename(filename, '.html')}`);
+  const expectedPaths = new Set([
+    ...Object.keys(routeComponents).filter((pathname) => (
+      Boolean(pageMetadata[pathname]) && !nonIndexablePaths.has(pathname)
+    )),
+    ...cityFiles,
+  ]);
+  assert.deepEqual(
+    [...paths].sort(),
+    [...expectedPaths].sort(),
+    'sitemap should include every indexable route and no private or unknown route',
+  );
+  assert.doesNotMatch(xml, /<lastmod>\s*202[0-4]-/i, 'sitemap should not publish stale modification dates');
+  assert.doesNotMatch(xml, /replit\.dev|www\.iptone\.co\.za/i);
+
+  const routeResponses = await Promise.all(paths.map(async (pathname) => {
+    const response = await fetchResponse(pathname);
+    assert.equal(response.status, 200, `${pathname} should be a live public page`);
+    assert.match(response.headers.get('content-type') || '', /text\/html/i);
+    return { pathname, html: await response.text() };
+  }));
+
+  const titles = new Map<string, string>();
+  const descriptions = new Map<string, string>();
+  for (const { pathname, html } of routeResponses) {
+    const title = html.match(/<title>([\s\S]*?)<\/title>/i)?.[1]?.trim();
+    const description = html.match(/<meta\b(?=[^>]*\bname=["']description["'])[^>]*\bcontent=["']([^"']*)["'][^>]*>/i)?.[1];
+    const canonical = html.match(/<link\b(?=[^>]*\brel=["']canonical["'])[^>]*\bhref=["']([^"']+)["'][^>]*>/i)?.[1];
+    const openGraphUrl = html.match(/<meta\b(?=[^>]*\bproperty=["']og:url["'])[^>]*\bcontent=["']([^"']+)["']/i)?.[1];
+    assert.ok(title, `${pathname} should have a title`);
+    assert.ok(description, `${pathname} should have a description`);
+    assert.ok(canonical, `${pathname} should have a canonical`);
+    assert.equal(canonical, `${canonicalOrigin}${pathname === '/' ? '/' : pathname}`, `${pathname} should canonicalize to itself`);
+    assert.equal(openGraphUrl, canonical, `${pathname} Open Graph URL should match its canonical`);
+    assert.match(html, /<meta\b(?=[^>]*\bname=["']robots["'])[^>]*\bcontent=["']index, follow/i, `${pathname} should be indexable`);
+    assert.match(html, /<meta\b(?=[^>]*\bproperty=["']og:title["'])/i, `${pathname} should have Open Graph title metadata`);
+    assert.match(html, /<meta\b(?=[^>]*\bproperty=["']og:description["'])/i, `${pathname} should have Open Graph description metadata`);
+    assert.match(html, /<meta\b(?=[^>]*\bproperty=["']og:url["'])[^>]*\bcontent=["']([^"']+)["']/i, `${pathname} should have an Open Graph URL`);
+    assert.match(html, /<meta\b(?=[^>]*\bname=["']twitter:title["'])/i, `${pathname} should have Twitter title metadata`);
+    assert.match(html, /<meta\b(?=[^>]*\bname=["']twitter:description["'])/i, `${pathname} should have Twitter description metadata`);
+
+    const priorTitle = titles.get(title);
+    assert.ok(!priorTitle, `title should be unique; duplicate on ${priorTitle} and ${pathname}`);
+    titles.set(title, pathname);
+    const priorDescription = descriptions.get(description);
+    assert.ok(!priorDescription, `description should be unique; duplicate on ${priorDescription} and ${pathname}`);
+    descriptions.set(description, pathname);
+
+    const staticCityPage = pathname.startsWith('/services/landline-numbers/') && !html.includes('id="root"');
+    if (!staticCityPage) {
+      const rootMarkup = extractRootMarkup(html);
+      assert.match(rootMarkup, /<h1\b/i, `${pathname} should server-render its page heading`);
+      assert.doesNotMatch(html, /<noscript><main>/i, `${pathname} should not fall back to generic noscript copy`);
+      assert.match(html, /hreflang="en-ZA"[^>]*href=["']https:\/\/iptone\.co\.za/i, `${pathname} should have a page-specific en-ZA alternate`);
+      assert.match(html, /hreflang="x-default"[^>]*href=["']https:\/\/iptone\.co\.za/i, `${pathname} should have a page-specific x-default alternate`);
+    } else {
+      assert.match(html, /<main\b[\s\S]*?<h1\b/i, `${pathname} should include server-rendered city content`);
+    }
+
+    const schemaScripts = [...html.matchAll(/<script\b(?=[^>]*\btype=["']application\/ld\+json["'])[^>]*>([\s\S]*?)<\/script>/gi)];
+    assert.ok(schemaScripts.length >= 1, `${pathname} should include structured data`);
+    for (const script of schemaScripts) {
+      const schema = JSON.parse(script[1]);
+      assert.equal(schema['@context'], 'https://schema.org', `${pathname} schema should use Schema.org`);
+    }
+  }
+});
+
+test('robots and llms.txt point only to live canonical content', async () => {
+  const [robotsResponse, llmsResponse, { paths }] = await Promise.all([
+    fetchResponse('/robots.txt'),
+    fetchResponse('/llms.txt'),
+    getSitemapPaths(),
+  ]);
+
+  assert.equal(robotsResponse.status, 200);
+  assert.match(robotsResponse.headers.get('content-type') || '', /text\/plain/i);
+  const robots = await robotsResponse.text();
+  assert.match(robots, /User-agent:\s*\*/i);
+  assert.match(robots, /Allow:\s*\//i);
+  assert.match(robots, /Sitemap:\s*https:\/\/iptone\.co\.za\/sitemap\.xml/i);
+  assert.doesNotMatch(robots, /replit\.dev|www\.iptone\.co\.za/i);
+
+  assert.equal(llmsResponse.status, 200);
+  assert.match(llmsResponse.headers.get('content-type') || '', /text\/plain/i);
+  const llms = await llmsResponse.text();
+  assert.match(llms, /https:\/\/iptone\.co\.za/);
+  assert.doesNotMatch(llms, /replit\.dev|www\.iptone\.co\.za/i);
+
+  const references = [...new Set(
+    [...llms.matchAll(/\]\((https:\/\/iptone\.co\.za[^)]+)\)/g)].map((match) => new URL(match[1]).pathname),
+  )];
+  assert.ok(references.length > 0, 'llms.txt should link to useful public resources');
+  const responses = await Promise.all(references.map(async (pathname) => ({
+    pathname,
+    response: await fetchResponse(pathname),
+  })));
+  for (const { pathname, response } of responses) {
+    assert.equal(response.status, 200, `${pathname} linked from llms.txt should be live`);
+    if (paths.includes(pathname)) {
+      const html = await response.text();
+      assert.match(html, new RegExp(`rel=["']canonical["'][^>]*href=["']https://iptone\\.co\\.za${pathname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']`, 'i'));
+    }
+  }
+});
+
+test('private pages stay noindex and legacy paths redirect', async () => {
+  const [admin, login, trailingSlash, missing] = await Promise.all([
+    fetchResponse('/admin'),
+    fetch(`${baseUrl}/login`, { redirect: 'manual' }),
+    fetch(`${baseUrl}/services/`, { redirect: 'manual' }),
+    fetchResponse('/this-page-does-not-exist'),
+  ]);
+  assert.equal(admin.status, 200);
+  assert.match(admin.headers.get('x-robots-tag') || '', /noindex, nofollow/i);
+  assert.match(await admin.text(), /name="robots" content="noindex, nofollow"/);
+  assert.equal(login.status, 308);
+  assert.equal(login.headers.get('location'), '/sign-in');
+  assert.equal(trailingSlash.status, 308);
+  assert.equal(trailingSlash.headers.get('location'), '/services');
+  assert.equal(missing.status, 404);
+  assert.match(missing.headers.get('x-robots-tag') || '', /noindex, nofollow/i);
+});

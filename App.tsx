@@ -496,6 +496,8 @@ const updateSeoTags = (metadata: { title: string; description: string; keywords:
     setAttr('meta[name="description"]', 'content', metadata.description);
     setAttr('meta[name="keywords"]', 'content', metadata.keywords);
     setAttr('#canonical-link', 'href', fullUrl);
+    setAttr('link[rel="alternate"][hreflang="en-ZA"]', 'href', fullUrl);
+    setAttr('link[rel="alternate"][hreflang="x-default"]', 'href', fullUrl);
     setAttr('#og-title', 'content', metadata.title);
     setAttr('#og-description', 'content', metadata.description);
     setAttr('#og-url', 'content', fullUrl);
@@ -508,6 +510,9 @@ const updateSeoTags = (metadata: { title: string; description: string; keywords:
     setAttr('#twitter-title', 'content', metadata.title);
     setAttr('#twitter-description', 'content', metadata.description);
     setAttr('#twitter-url', 'content', fullUrl);
+    setAttr('meta[name="twitter:title"]', 'content', metadata.title);
+    setAttr('meta[name="twitter:description"]', 'content', metadata.description);
+    setAttr('meta[name="twitter:url"]', 'content', fullUrl);
     setAttr('meta[name="twitter:image"]', 'content', socialImageUrl);
     setAttr('meta[name="twitter:image:alt"]', 'content', socialImageAlt);
     setAttr('meta[property="twitter:image"]', 'content', socialImageUrl);

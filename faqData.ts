@@ -38,11 +38,11 @@ export const faqData = [
         questions: [
             {
                 q: 'What are your contract terms?',
-                a: 'We offer flexible month-to-month contracts for most of our services, allowing you to scale your services up or down as your business needs change without being locked into a long-term commitment.'
+                a: 'Contract terms depend on the service and package. Contact IPT One with the service you are considering to confirm the available term, fees and cancellation conditions before you order.'
             },
             {
                 q: 'How can I get technical support?',
-                a: 'We offer 24/7 technical support for our clients. You can reach our support team via phone, email, or our online portal. We pride ourselves on our fast, friendly, and expert local support.'
+                a: 'Email support@iptone.co.za for technical support. IPT One lists current phone and WhatsApp contact details on its Contact page.'
             }
         ]
     }

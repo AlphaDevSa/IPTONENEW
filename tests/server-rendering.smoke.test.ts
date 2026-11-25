@@ -318,7 +318,7 @@ const assertPageMarkup = (markup: string, page: (typeof pages)[number]) => {
   const text = plainText(markup);
   assert.ok(text.includes(page.heading), `${page.path} should render its expected heading`);
   assert.ok(text.includes(page.copy), `${page.path} should render its expected page copy`);
-  if (page.internalLink) {
+  if ('internalLink' in page && page.internalLink) {
     assert.ok(
       markup.includes(`href="${page.internalLink}"`),
       `${page.path} should render the internal link ${page.internalLink}`,
@@ -431,11 +431,12 @@ for (const page of pages) {
   });
 }
 
-test('unselected routes keep their client-rendered response', async () => {
+test('service and category hubs render their content before JavaScript', async () => {
   for (const pathname of ['/services', '/connectivity', '/partners']) {
     const html = await fetchPage(pathname);
-    assert.equal(extractRootMarkup(html).trim(), '', `${pathname} should remain client-rendered`);
-    assert.match(html, /<script type="module" src="\/index\.tsx(?:\?[^"]*)?"><\/script>/);
+    const rootMarkup = extractRootMarkup(html);
+    assert.ok(rootMarkup.length > 500, `${pathname} should contain server-rendered page content`);
+    assert.match(rootMarkup, /<h1\b/i, `${pathname} should render a page heading before JavaScript`);
   }
 });
 
