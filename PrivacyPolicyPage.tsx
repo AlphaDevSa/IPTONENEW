@@ -120,7 +120,7 @@ const PrivacyPolicyPage: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
             <div className="flex items-center text-sm text-gray-500">
                 <Shield className="w-4 h-4 mr-2 text-brand-green" />
-                <span>Last Updated: <strong>October 27, 2024</strong></span>
+                <span>Last Updated: <strong>November 25, 2026</strong></span>
             </div>
         </div>
       </div>
@@ -256,7 +256,10 @@ const PrivacyPolicyPage: React.FC = () => {
                             <div>
                                 <h2 className="text-2xl font-bold text-gray-900 mb-4">5. How Long Do We Keep Your Information?</h2>
                                 <p className="text-gray-600">
-                                    We will only keep your personal information for as long as it is necessary for the purposes set out in this privacy notice, unless a longer retention period is required or permitted by law (such as tax, accounting or other legal requirements). No purpose in this notice will require us keeping your personal information for longer than the period of time in which users have an account with us.
+                                    We keep personal information only as long as needed for the purpose it was collected, unless a longer period is required or permitted by law. Retention depends on the type of record and the purpose for keeping it.
+                                </p>
+                                <p className="mt-4 text-gray-600">
+                                    Copies of website contact and service enquiries in IPT One’s internal recovery log are deleted automatically 90 days after submission. An authorized administrator may delete a copy earlier. This does not remove messages held by Formspree or email providers, which follow their own retention practices. Order and account records may have separate retention periods.
                                 </p>
                             </div>
                         </div>

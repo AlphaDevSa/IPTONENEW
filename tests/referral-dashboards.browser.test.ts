@@ -66,6 +66,7 @@ const installApiMocks = async (
   user: typeof affiliateUser | typeof adminUser,
   requests: { path: string; method: string; body?: Record<string, unknown> }[],
 ) => {
+  let submissionDeleted = false;
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin === appOrigin || url.protocol === 'data:' || url.protocol === 'blob:') {
@@ -101,19 +102,24 @@ const installApiMocks = async (
     }
     if (path === '/api/admin/form-submissions' && request.method() === 'GET') {
       await sendJson(route, 200, {
-        submissions: [{
+        submissions: submissionDeleted ? [] : [{
           id: 1,
           form_name: 'New Contact Enquiry',
           source_path: '/contact',
           submitted_email: 'customer@example.test',
           fields: { name: 'Browser Customer', email: 'customer@example.test', message: 'Please call me.' },
           channel: 'formspree',
-          delivery_status: 'sent',
+          delivery_status: 'email_pending',
           created_at: '2026-11-24T09:00:00.000Z',
         }],
-        total: 1,
+        total: submissionDeleted ? 0 : 1,
         forms: ['New Contact Enquiry'],
       });
+      return;
+    }
+    if (path === '/api/admin/form-submissions/1' && request.method() === 'DELETE') {
+      submissionDeleted = true;
+      await sendJson(route, 200, { deleted: true });
       return;
     }
     if (path === '/api/admin/email-templates' && request.method() === 'GET') {
@@ -379,7 +385,7 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
   }
 });
 
-test('admin submissions page lists entries and opens their details', { timeout: 60_000 }, async () => {
+test('admin submissions page shows retention, reviews details, and deletes an enquiry', { timeout: 60_000 }, async () => {
   const page = await browser.newPage();
   const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];
   await installApiMocks(page, adminUser, requests);
@@ -388,10 +394,16 @@ test('admin submissions page lists entries and opens their details', { timeout: 
     await page.goto(`${baseUrl}/admin/submissions`, { waitUntil: 'load', timeout: 30_000 });
     await page.getByRole('heading', { name: 'Form Submissions', exact: true }).waitFor({ state: 'visible' });
     await page.locator('tbody').getByText('New Contact Enquiry', { exact: true }).waitFor({ state: 'visible' });
+    await page.locator('tbody').getByText('Email pending', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByText(/automatically deleted 90 days after submission/).waitFor({ state: 'visible' });
     await page.getByRole('button', { name: 'View submission: New Contact Enquiry', exact: true }).click();
     await page.getByRole('dialog').getByText('Please call me.', { exact: true }).waitFor({ state: 'visible' });
-    await page.getByRole('dialog').getByText('Channel: formspree · Delivery: Sent', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('dialog').getByText('Record type: Website enquiry · Delivery: Email pending', { exact: true }).waitFor({ state: 'visible' });
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.getByRole('button', { name: 'Delete enquiry: New Contact Enquiry', exact: true }).click();
+    await page.getByText('No submissions found.', { exact: true }).waitFor({ state: 'visible' });
     assert.ok(requests.some((request) => request.path === '/api/admin/form-submissions' && request.method === 'GET'));
+    assert.ok(requests.some((request) => request.path === '/api/admin/form-submissions/1' && request.method === 'DELETE'));
   } finally {
     await page.close();
   }

@@ -10,6 +10,7 @@ export type FormSubmissionStatus = 'received' | 'email_pending' | 'sent' | 'deli
 
 type FormFields = Record<string, string>;
 
+export const FORM_SUBMISSION_RETENTION_DAYS = 90;
 const sensitiveFieldName = /(password|passcode|token|secret|authorization|bank|accountnumber|cardnumber|cvv|securitycode)/i;
 const MAX_FIELDS = 80;
 const MAX_FIELD_LENGTH = 4000;
@@ -89,6 +90,16 @@ export async function updateFormSubmissionStatus(pool: Pool, id: number, status:
   await pool.query('UPDATE form_submissions SET delivery_status = $1 WHERE id = $2', [status, id]);
 }
 
+export async function purgeExpiredEnquirySubmissions(pool: Pool) {
+  const result = await pool.query(
+    `DELETE FROM form_submissions
+     WHERE channel = 'formspree'
+       AND created_at <= NOW() - ($1::int * INTERVAL '1 day')`,
+    [FORM_SUBMISSION_RETENTION_DAYS],
+  );
+  return result.rowCount || 0;
+}
+
 export async function recordAttributedReferralLead(pool: Pool, fields: FormFields, sourcePath: string) {
   const referralCode = [
     fields.affiliate_ref,
@@ -129,7 +140,10 @@ const allowedNextUrl = (value: string | undefined) => {
   }
 };
 
-export function createFormSubmissionRouter(pool: Pool) {
+export function createFormSubmissionRouter(
+  pool: Pool,
+  sendNotification: typeof sendSubmissionNotification = sendSubmissionNotification,
+) {
   const router = Router();
 
   router.post('/forward', limitPublicSubmission, async (request, response) => {
@@ -155,14 +169,14 @@ export function createFormSubmissionRouter(pool: Pool) {
       }
     } else {
       try {
-        submission = await recordFormSubmission(pool, fields, 'formspree', sourcePathFor(request));
+        submission = await recordFormSubmission(pool, fields, 'formspree', sourcePathFor(request), 'email_pending');
       } catch {
         return response.status(500).json({ error: 'Unable to securely save this submission. Please try again or contact IPT One.' });
       }
     }
 
     const sourcePath = sourcePathFor(request);
-    const notification = await sendSubmissionNotification(pool, fields, sourcePath);
+    const notification = await sendNotification(pool, fields, sourcePath);
     if (notification.configured) {
       await updateFormSubmissionStatus(pool, submission.id, notification.sent ? 'sent' : 'delivery_failed');
       if (!notification.sent) {
@@ -235,6 +249,7 @@ export function createAdminFormSubmissionRouter(pool: Pool) {
     }
     const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
     try {
+      await purgeExpiredEnquirySubmissions(pool);
       const count = await pool.query<{ total: number }>(`SELECT COUNT(*)::int AS total FROM form_submissions ${where}`, params);
       const forms = await pool.query<{ form_name: string }>('SELECT DISTINCT form_name FROM form_submissions ORDER BY form_name');
       const rows = await pool.query(
@@ -247,6 +262,25 @@ export function createAdminFormSubmissionRouter(pool: Pool) {
       response.json({ submissions: rows.rows, total: count.rows[0].total, forms: forms.rows.map((row) => row.form_name) });
     } catch {
       response.status(500).json({ error: 'Unable to load form submissions.' });
+    }
+  });
+
+  router.delete('/:id', async (request, response) => {
+    const id = Number(request.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return response.status(400).json({ error: 'Invalid enquiry record.' });
+    }
+    try {
+      const result = await pool.query(
+        `DELETE FROM form_submissions
+         WHERE id = $1 AND channel = 'formspree'
+         RETURNING id`,
+        [id],
+      );
+      if (!result.rowCount) return response.status(404).json({ error: 'Enquiry record not found.' });
+      return response.json({ deleted: true });
+    } catch {
+      return response.status(500).json({ error: 'Unable to delete the enquiry record.' });
     }
   });
   return router;

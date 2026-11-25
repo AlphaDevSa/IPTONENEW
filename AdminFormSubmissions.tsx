@@ -7,7 +7,7 @@ interface FormSubmission {
   source_path: string;
   submitted_email: string | null;
   fields: Record<string, string>;
-  channel: string;
+  channel: 'formspree' | 'order_email' | 'affiliate_signup';
   delivery_status: 'received' | 'email_pending' | 'sent' | 'delivery_failed';
   created_at: string;
 }
@@ -34,6 +34,12 @@ const statusLabel: Record<FormSubmission['delivery_status'], string> = {
   delivery_failed: 'Delivery failed',
 };
 
+const channelLabel: Record<FormSubmission['channel'], string> = {
+  formspree: 'Website enquiry',
+  order_email: 'Order',
+  affiliate_signup: 'Affiliate sign-up',
+};
+
 const AdminFormSubmissions: React.FC = () => {
   const [result, setResult] = useState<SubmissionResponse>({ submissions: [], total: 0, forms: [] });
   const [searchInput, setSearchInput] = useState('');
@@ -43,6 +49,8 @@ const AdminFormSubmissions: React.FC = () => {
   const [selected, setSelected] = useState<FormSubmission | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -74,10 +82,34 @@ const AdminFormSubmissions: React.FC = () => {
     setOffset(0);
   };
 
+  const deleteSelected = async () => {
+    if (!selected || selected.channel !== 'formspree') return;
+    const confirmed = window.confirm(
+      'Delete this enquiry backup from IPT One now? This cannot be undone and does not delete copies held by email providers.',
+    );
+    if (!confirmed) return;
+
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await referralApi<{ deleted: boolean }>(`/api/admin/form-submissions/${selected.id}`, { method: 'DELETE' });
+      setSelected(null);
+      if (result.submissions.length === 1 && offset > 0) {
+        setOffset(Math.max(0, offset - PAGE_SIZE));
+      } else {
+        await load();
+      }
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Unable to delete this enquiry.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <section className="mt-8 space-y-5">
       <div className="rounded-2xl border border-blue-100 bg-blue-50 px-5 py-4 text-sm text-blue-900">
-        This log includes public order forms, enquiries, coverage checks, partner referrals and affiliate sign-ups. Passwords and bank details are not stored here. Records do not expire automatically.
+        Website enquiry copies are automatically deleted 90 days after submission, and an authorized admin can delete them sooner. Order and affiliate sign-up records follow their existing retention rules. Passwords and bank details are not stored here.
       </div>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -162,11 +194,25 @@ const AdminFormSubmissions: React.FC = () => {
                 {new Date(selected.created_at).toLocaleString('en-ZA', { dateStyle: 'full', timeStyle: 'short' })} · {selected.source_path}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Channel: {selected.channel} · Delivery: {statusLabel[selected.delivery_status]}
+                Record type: {channelLabel[selected.channel]} · Delivery: {statusLabel[selected.delivery_status]}
               </p>
             </div>
-            <button type="button" aria-label="Close details" onClick={() => setSelected(null)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-bold text-slate-600 hover:bg-slate-50">Close</button>
+            <div className="flex shrink-0 items-center gap-2">
+              {selected.channel === 'formspree' && (
+                <button
+                  type="button"
+                  aria-label={`Delete enquiry: ${selected.form_name}`}
+                  disabled={deleting}
+                  onClick={() => void deleteSelected()}
+                  className="rounded-lg border border-red-200 px-3 py-1.5 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                >
+                  {deleting ? 'Deleting…' : 'Delete enquiry'}
+                </button>
+              )}
+              <button type="button" aria-label="Close details" onClick={() => setSelected(null)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-bold text-slate-600 hover:bg-slate-50">Close</button>
+            </div>
           </header>
+          {deleteError && <p role="alert" className="mx-5 mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{deleteError}</p>}
           <div className="max-h-[70vh] space-y-3 overflow-y-auto p-5">
             {Object.entries(selected.fields || {}).map(([key, value]) => (
               <div key={key} className="grid gap-1 border-b border-slate-100 pb-3 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4">

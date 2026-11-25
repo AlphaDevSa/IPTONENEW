@@ -11,6 +11,7 @@
     "test:ssr": "node --import tsx --test tests/server-rendering.smoke.test.ts",
     "test:seo": "node --import tsx --test tests/seo-foundations.test.ts",
     "test:search": "node --import tsx --test tests/site-search.test.ts",
+    "test:submissions": "node --import tsx --test tests/form-submission-log.test.ts tests/form-submission-retention.test.ts",
     "locations:refresh": "node scripts/refresh-south-african-locations.mjs",
     "test:forms": "node --import tsx --test tests/enquiry-form.browser.test.ts",
     "test:service-pages": "node --import tsx --test tests/service-pages.browser.test.ts"

@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import { createServer, request as sendHttpRequest } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import express, { type Express } from 'express';
+import { test } from 'node:test';
+import type { Pool } from 'pg';
+import { FORMSPREE_FORWARD_URL } from '../config';
+import type { AuthRequest } from '../server/auth';
+import {
+  createAdminFormSubmissionRouter,
+  createFormSubmissionRouter,
+  FORM_SUBMISSION_RETENTION_DAYS,
+  purgeExpiredEnquirySubmissions,
+} from '../server/formSubmissions';
+
+const withServer = async (app: Express, run: (baseUrl: string) => Promise<void>) => {
+  const server = createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address() as AddressInfo;
+  try {
+    await run(`http://127.0.0.1:${address.port}`);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+};
+
+const postJson = (url: string, body: Record<string, unknown>) =>
+  new Promise<{ status: number; body: Record<string, unknown> }>((resolve, reject) => {
+    const request = sendHttpRequest(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    }, (response) => {
+      let responseBody = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk: string) => { responseBody += chunk; });
+      response.on('end', () => {
+        resolve({
+          status: response.statusCode || 0,
+          body: responseBody ? JSON.parse(responseBody) as Record<string, unknown> : {},
+        });
+      });
+    });
+    request.on('error', reject);
+    request.end(JSON.stringify(body));
+  });
+
+test('expired Formspree enquiry copies are deleted at the chosen 90-day limit', async () => {
+  let query = '';
+  let values: unknown[] = [];
+  const pool = {
+    query: async (statement: string, params: unknown[] = []) => {
+      query = statement;
+      values = params;
+      return { rows: [], rowCount: 4 };
+    },
+  } as unknown as Pool;
+
+  const deleted = await purgeExpiredEnquirySubmissions(pool);
+
+  assert.equal(FORM_SUBMISSION_RETENTION_DAYS, 90);
+  assert.equal(deleted, 4);
+  assert.match(query, /DELETE FROM form_submissions/);
+  assert.match(query, /channel = 'formspree'/);
+  assert.match(query, /created_at <= NOW\(\)/);
+  assert.deepEqual(values, [90]);
+});
+
+test('Formspree enquiry is saved as pending before forwarding and delivery status is retained', async () => {
+  for (const delivery of [{ status: 200, expected: 'sent', apiStatus: 200 }, { status: 503, expected: 'delivery_failed', apiStatus: 502 }]) {
+    const statements: { sql: string; values: unknown[] }[] = [];
+    const pool = {
+      query: async (sql: string, values: unknown[] = []) => {
+        statements.push({ sql, values });
+        if (sql.includes('INSERT INTO form_submissions')) return { rows: [{ id: 17 }], rowCount: 1 };
+        if (sql.includes('UPDATE form_submissions SET delivery_status')) return { rows: [], rowCount: 1 };
+        throw new Error(`Unexpected SQL in test: ${sql}`);
+      },
+    } as unknown as Pool;
+    const app = express();
+    app.use(express.json());
+    app.use('/api/form-submissions', createFormSubmissionRouter(pool, async () => ({
+      configured: false,
+      sent: false,
+      recipientCount: 0,
+    })));
+
+    const previousFetch = globalThis.fetch;
+    const forwarded: { url: string; payload: string }[] = [];
+    globalThis.fetch = async (input, init) => {
+      forwarded.push({ url: String(input), payload: String(init?.body || '') });
+      return new Response(JSON.stringify(delivery.status === 200 ? { ok: true } : { errors: ['delivery failed'] }), {
+        status: delivery.status,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    };
+    try {
+      await withServer(app, async (baseUrl) => {
+        const result = await postJson(`${baseUrl}/api/form-submissions/forward`, {
+          name: 'Example Enquiry',
+          email: 'example@example.invalid',
+          message: 'A sample service enquiry for delivery recovery.',
+          _subject: 'New Service Inquiry',
+        });
+        assert.equal(result.status, delivery.apiStatus);
+        assert.equal(forwarded.length, 1);
+        assert.equal(forwarded[0].url, FORMSPREE_FORWARD_URL);
+        assert.match(forwarded[0].payload, /sample service enquiry/);
+        assert.equal(statements[0].values[6], 'email_pending');
+        assert.equal(statements.at(-1)?.values[0], delivery.expected);
+      });
+    } finally {
+      globalThis.fetch = previousFetch;
+    }
+  }
+});
+
+test('only an authorized admin can immediately delete a Formspree enquiry copy', async () => {
+  const previousAdminEmail = process.env.ADMIN_EMAIL;
+  process.env.ADMIN_EMAIL = 'admin@example.invalid';
+  const deletedIds: number[] = [];
+  const pool = {
+    query: async (sql: string, values: unknown[] = []) => {
+      assert.match(sql, /DELETE FROM form_submissions/);
+      assert.match(sql, /id = \$1 AND channel = 'formspree'/);
+      const id = Number(values[0]);
+      if (id === 42) {
+        deletedIds.push(id);
+        return { rows: [{ id }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+
+  const unauthenticatedApp = express();
+  unauthenticatedApp.use(express.json());
+  unauthenticatedApp.use('/api/admin/form-submissions', createAdminFormSubmissionRouter(pool));
+
+  const adminApp = express();
+  adminApp.use(express.json());
+  adminApp.use((request, _response, next) => {
+    Object.assign(request as AuthRequest, {
+      authUser: {
+        id: 'admin-1',
+        email: process.env.ADMIN_EMAIL,
+        first_name: 'IPT One',
+        last_name: 'Admin',
+        whatsapp_number: '',
+        role: 'admin',
+        is_active: true,
+        email_verified_at: new Date().toISOString(),
+      },
+    });
+    next();
+  });
+  adminApp.use('/api/admin/form-submissions', createAdminFormSubmissionRouter(pool));
+
+  try {
+    await withServer(unauthenticatedApp, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/admin/form-submissions/42`, { method: 'DELETE' });
+      assert.equal(response.status, 401);
+    });
+
+    await withServer(adminApp, async (baseUrl) => {
+      const invalid = await fetch(`${baseUrl}/api/admin/form-submissions/not-an-id`, { method: 'DELETE' });
+      assert.equal(invalid.status, 400);
+      const missing = await fetch(`${baseUrl}/api/admin/form-submissions/43`, { method: 'DELETE' });
+      assert.equal(missing.status, 404);
+      const deleted = await fetch(`${baseUrl}/api/admin/form-submissions/42`, { method: 'DELETE' });
+      assert.equal(deleted.status, 200);
+      assert.deepEqual(await deleted.json(), { deleted: true });
+    });
+    assert.deepEqual(deletedIds, [42]);
+  } finally {
+    if (previousAdminEmail === undefined) delete process.env.ADMIN_EMAIL;
+    else process.env.ADMIN_EMAIL = previousAdminEmail;
+  }
+});

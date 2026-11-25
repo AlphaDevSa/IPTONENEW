@@ -11,7 +11,7 @@ import { createAdminEmailRouter, createAdminSmtpSettingsRouter, createOrderEmail
 import { sendSubmissionNotification } from './submissionEmail';
 import { createSeoMiddleware, createSitemapHandler } from './seo';
 import { isAffiliateLandingPath } from '../affiliateLandingPages';
-import { createAdminFormSubmissionRouter, createFormSubmissionRouter } from './formSubmissions';
+import { createAdminFormSubmissionRouter, createFormSubmissionRouter, purgeExpiredEnquirySubmissions } from './formSubmissions';
 import { blockCrossOriginApiMutations, protectApiAccess } from './apiSecurity';
 import { createKeywordClustersRouter } from './keywordClusters';
 import { createSiteSearchRouter } from './siteSearch';
@@ -84,6 +84,14 @@ app.use('/api/admin/email-templates', createAdminEmailRouter(pool));
 app.use('/api/admin/smtp-settings', createAdminSmtpSettingsRouter(pool));
 app.use('/api/form-submissions', createFormSubmissionRouter(pool));
 app.use('/api/admin/form-submissions', createAdminFormSubmissionRouter(pool));
+const purgeExpiredEnquiries = () => {
+  void purgeExpiredEnquirySubmissions(pool).catch(() => {
+    console.warn('Unable to purge expired enquiry records.');
+  });
+};
+purgeExpiredEnquiries();
+const enquiryRetentionTimer = setInterval(purgeExpiredEnquiries, 5 * 60 * 1000);
+enquiryRetentionTimer.unref();
 app.use('/api/order-emails', createOrderEmailRouter(pool));
 app.use('/api/admin/keyword-clusters', createKeywordClustersRouter(pool));
 app.use('/api/site-search', createRateLimiter('public-site-search', 45, 60 * 1000), createSiteSearchRouter());
