@@ -10,6 +10,7 @@
     "start": "NODE_ENV=production tsx server/index.ts",
     "test:ssr": "node --import tsx --test tests/server-rendering.smoke.test.ts",
     "test:seo": "node --import tsx --test tests/seo-foundations.test.ts",
+    "test:search": "node --import tsx --test tests/site-search.test.ts",
     "locations:refresh": "node scripts/refresh-south-african-locations.mjs",
     "test:forms": "node --import tsx --test tests/enquiry-form.browser.test.ts",
     "test:service-pages": "node --import tsx --test tests/service-pages.browser.test.ts"

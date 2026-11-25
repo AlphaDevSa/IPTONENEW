@@ -31,7 +31,7 @@ const LocationsPage: React.FC = () => {
   };
 
   const renderPlace = (entry: DirectoryLocation) => (
-    <li key={entry.geonameId} className="location-place">
+    <li id={`place-${entry.geonameId}`} key={entry.geonameId} className="location-place">
       <div>
         <span className="place-name">{entry.name}</span>
         {normalizedQuery && entry.aliases.some((alias) => normalize(alias).includes(normalizedQuery)) && (
@@ -97,7 +97,7 @@ const LocationsPage: React.FC = () => {
         .province-heading h3 { margin:0 0 7px; color:var(--ipt-blue); font-size:17px; letter-spacing:-.02em; }
         .province-heading span { color:var(--muted); font-size:12px; }
         .place-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 26px; margin:0; padding:0; list-style:none; }
-        .location-place { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; min-height:48px; padding:10px 0; border-bottom:1px solid #edf1f4; }
+        .location-place { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; min-height:48px; padding:10px 0; border-bottom:1px solid #edf1f4; scroll-margin-top:8rem; }
         .place-name { display:block; color:#203e56; font-size:14px; font-weight:650; }
         .place-aliases { display:block; margin-top:3px; color:#788b99; font-size:11px; line-height:1.45; }
         .landline-link { flex:none; border:0; padding:3px 0; background:transparent; color:var(--ipt-blue); font:inherit; font-size:11px; font-weight:750; cursor:pointer; }

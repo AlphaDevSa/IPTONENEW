@@ -15,6 +15,7 @@ const nonIndexablePaths = new Set([
   '/admin/order-emails',
   '/admin/submissions',
   '/admin/smtp-settings',
+  '/admin/keyword-explorer',
   '/referral/dashboard',
   '/sign-in',
   '/sign-up',
@@ -239,8 +240,9 @@ test('robots and llms.txt point only to live canonical content', async () => {
 });
 
 test('private pages stay noindex and legacy paths redirect', async () => {
-  const [admin, login, trailingSlash, missing] = await Promise.all([
+  const [admin, keywordExplorer, login, trailingSlash, missing] = await Promise.all([
     fetchResponse('/admin'),
+    fetchResponse('/admin/keyword-explorer'),
     fetch(`${baseUrl}/login`, { redirect: 'manual' }),
     fetch(`${baseUrl}/services/`, { redirect: 'manual' }),
     fetchResponse('/this-page-does-not-exist'),
@@ -248,6 +250,9 @@ test('private pages stay noindex and legacy paths redirect', async () => {
   assert.equal(admin.status, 200);
   assert.match(admin.headers.get('x-robots-tag') || '', /noindex, nofollow/i);
   assert.match(await admin.text(), /name="robots" content="noindex, nofollow"/);
+  assert.equal(keywordExplorer.status, 200);
+  assert.match(keywordExplorer.headers.get('x-robots-tag') || '', /noindex, nofollow/i);
+  assert.match(await keywordExplorer.text(), /name="robots" content="noindex, nofollow"/);
   assert.equal(login.status, 308);
   assert.equal(login.headers.get('location'), '/sign-in');
   assert.equal(trailingSlash.status, 308);

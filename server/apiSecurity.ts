@@ -8,6 +8,7 @@ const publicApiRoutes = new Set([
   'POST /auth/login',
   'POST /auth/reset-password',
   'POST /referrals/track',
+  'POST /site-search',
   'POST /form-submissions/forward',
   'POST /order-emails/submit',
 ]);

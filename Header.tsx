@@ -1,10 +1,11 @@
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigation } from './NavigationContext';
 import { navStructure, NavItem } from './servicesData';
 import { Menu, X, ChevronDown, ChevronRight } from './components/icons';
 import { Button } from './components/Button';
 import { Logo } from './components/Logo';
+import SiteSearchDialog from './components/SiteSearchDialog';
 
 interface HeaderProps {
     currentPath: string;
@@ -16,9 +17,19 @@ const Header: React.FC<HeaderProps> = ({ currentPath }) => {
     const [openDesktopSubMenu, setOpenDesktopSubMenu] = useState<string | null>(null);
     const [openMobileMenus, setOpenMobileMenus] = useState<Record<string, boolean>>({});
     const [isScrolled, setIsScrolled] = useState(false);
+    const [isSearchOpen, setIsSearchOpen] = useState(false);
     const headerRef = useRef<HTMLElement>(null);
+    const searchTriggerRef = useRef<HTMLButtonElement | null>(null);
     
     const navigate = useNavigation();
+    const closeSearch = useCallback(() => {
+        setIsSearchOpen(false);
+        window.requestAnimationFrame(() => searchTriggerRef.current?.focus());
+    }, []);
+    const openSearch = (event: React.MouseEvent<HTMLButtonElement>) => {
+        searchTriggerRef.current = event.currentTarget;
+        setIsSearchOpen(true);
+    };
 
     const handleMobileNavClose = () => {
         setIsMenuOpen(false);
@@ -178,6 +189,16 @@ const Header: React.FC<HeaderProps> = ({ currentPath }) => {
                             )
                         })}
                         <button
+                            type="button"
+                            onClick={openSearch}
+                            aria-haspopup="dialog"
+                            aria-expanded={isSearchOpen}
+                            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-brand-blue hover:text-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue xl:text-sm"
+                        >
+                            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" strokeLinecap="round" /></svg>
+                            Search
+                        </button>
+                        <button
                             onClick={() => handleNavLinkClick('/referral/dashboard')}
                             className="rounded-lg border border-brand-blue px-3 py-2 text-xs font-semibold text-brand-blue transition-colors hover:bg-blue-50 xl:text-sm"
                         >
@@ -193,6 +214,17 @@ const Header: React.FC<HeaderProps> = ({ currentPath }) => {
                         </a>
                     </div>
                     <div className="xl:hidden flex items-center">
+                        <button
+                            type="button"
+                            onClick={openSearch}
+                            aria-label="Search IPT One"
+                            aria-haspopup="dialog"
+                            aria-expanded={isSearchOpen}
+                            className="mr-2 inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-sm font-semibold text-slate-700 transition hover:border-brand-blue hover:text-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue"
+                        >
+                            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" strokeLinecap="round" /></svg>
+                            <span>Search</span>
+                        </button>
                         <button
                             onClick={() => setIsMenuOpen(!isMenuOpen)}
                             aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
@@ -253,6 +285,7 @@ const Header: React.FC<HeaderProps> = ({ currentPath }) => {
                     </div>
                 </nav>
             )}
+            <SiteSearchDialog isOpen={isSearchOpen} onClose={closeSearch} currentPath={currentPath} />
         </header>
     )
 }

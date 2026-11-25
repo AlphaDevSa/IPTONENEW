@@ -13,6 +13,8 @@ import { createSeoMiddleware, createSitemapHandler } from './seo';
 import { isAffiliateLandingPath } from '../affiliateLandingPages';
 import { createAdminFormSubmissionRouter, createFormSubmissionRouter } from './formSubmissions';
 import { blockCrossOriginApiMutations, protectApiAccess } from './apiSecurity';
+import { createKeywordClustersRouter } from './keywordClusters';
+import { createSiteSearchRouter } from './siteSearch';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -83,6 +85,8 @@ app.use('/api/admin/smtp-settings', createAdminSmtpSettingsRouter(pool));
 app.use('/api/form-submissions', createFormSubmissionRouter(pool));
 app.use('/api/admin/form-submissions', createAdminFormSubmissionRouter(pool));
 app.use('/api/order-emails', createOrderEmailRouter(pool));
+app.use('/api/admin/keyword-clusters', createKeywordClustersRouter(pool));
+app.use('/api/site-search', createRateLimiter('public-site-search', 45, 60 * 1000), createSiteSearchRouter());
 
 const encryptionKey = () => crypto
   .createHash('sha256')

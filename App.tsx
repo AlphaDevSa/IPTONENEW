@@ -356,6 +356,11 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     description: 'Configure email delivery for IPT One affiliate and order notifications.',
     keywords: 'IPT One SMTP settings',
   },
+  '/admin/keyword-explorer': {
+    title: 'Keyword Explorer | IPT One Admin',
+    description: 'Organise search terms by topic, intent and relevant public destination page.',
+    keywords: 'IPT One keyword explorer',
+  },
   '/referral/dashboard': {
     title: 'Affiliate Dashboard Sign In | IPT One Telecoms',
     description: 'Sign in to manage your IPT One affiliate profile, referral links and commission activity.',
@@ -457,6 +462,7 @@ export const routeComponents: { [key: string]: React.LazyExoticComponent<React.C
   '/admin/order-emails': ReferralAdminDashboardPage,
   '/admin/submissions': ReferralAdminDashboardPage,
   '/admin/smtp-settings': ReferralAdminDashboardPage,
+  '/admin/keyword-explorer': ReferralAdminDashboardPage,
   '/admin/affiliate-dashboard': () => <Navigate to="/admin" replace />,
   '/admin/affiliate-dashboard/profiles': () => <Navigate to="/admin/profiles" replace />,
   '/admin/affiliate-dashboard/commissions': () => <Navigate to="/admin/commissions" replace />,

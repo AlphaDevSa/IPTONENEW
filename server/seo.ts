@@ -27,6 +27,7 @@ const PRIVATE_PATHS = new Set([
   '/admin/order-emails',
   '/admin/submissions',
   '/admin/smtp-settings',
+  '/admin/keyword-explorer',
   '/admin/affiliate-dashboard',
   '/admin/affiliate-dashboard/profiles',
   '/admin/affiliate-dashboard/commissions',

@@ -5,6 +5,7 @@ import { useAuth } from './AuthContext';
 import OrderEmailTemplateManager from './OrderEmailTemplateManager';
 import AdminFormSubmissions from './AdminFormSubmissions';
 import AffiliateEmailTemplateManager from './AffiliateEmailTemplateManager';
+import KeywordExplorerPanel from './components/KeywordExplorerPanel';
 
 interface AdminData {
   referrals: (ReferralProfile & {
@@ -39,6 +40,7 @@ const adminNavigation = [
   { label: 'Order Emails', path: '/admin/order-emails', description: 'Sales and customer messages' },
   { label: 'Form Submissions', path: '/admin/submissions', description: 'Orders and website enquiries' },
   { label: 'SMTP Settings', path: '/admin/smtp-settings', description: 'Email delivery configuration' },
+  { label: 'Keyword Explorer', path: '/admin/keyword-explorer', description: 'Organise search phrases and page mappings' },
 ];
 
 const zarInputToCents = (value: string): number | null => {
@@ -340,6 +342,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const isOrderEmailsPage = activePage.label === 'Order Emails';
   const isFormSubmissionsPage = activePage.label === 'Form Submissions';
   const isSmtpSettingsPage = activePage.label === 'SMTP Settings';
+  const isKeywordExplorerPage = activePage.label === 'Keyword Explorer';
 
   return (
     <section className="min-h-screen bg-[#f3f6fb] text-slate-900">
@@ -356,7 +359,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
           </div>
         </div>
       </header>
-      <div className="mx-auto grid max-w-[1600px] gap-6 px-4 py-5 sm:px-6 lg:grid-cols-[260px_minmax(0,1fr)] lg:px-8 lg:py-8">
+      <div className="mx-auto grid grid-cols-1 max-w-[1600px] gap-6 px-4 py-5 sm:px-6 lg:grid-cols-[260px_minmax(0,1fr)] lg:px-8 lg:py-8">
         <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-3 shadow-sm lg:sticky lg:top-6">
           <p className="px-3 pb-2 pt-2 text-xs font-bold uppercase tracking-wider text-slate-400">Manage</p>
           <nav aria-label="Admin sections" className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
@@ -588,6 +591,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
         {isAffiliateEmailsPage && <AffiliateEmailTemplateManager smtpConfigured={smtpConfigured} />}
         {isOrderEmailsPage && <OrderEmailTemplateManager />}
         {isFormSubmissionsPage && <AdminFormSubmissions />}
+        {isKeywordExplorerPage && <div className="mt-8"><KeywordExplorerPanel /></div>}
         </main>
       </div>
 
