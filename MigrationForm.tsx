@@ -3,6 +3,8 @@ import React, { useState } from 'react';
 import { Button } from './components/Button';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
+import { TelephoneInput } from './components/TelephoneInput';
+import { getTelephoneValidationError } from './telephoneValidation';
 import { FORMSPREE_ENDPOINT } from './config';
 import * as analytics from './analytics';
 
@@ -45,7 +47,8 @@ const MigrationForm: React.FC = () => {
         } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
             newErrors.email = "Email address is invalid.";
         }
-        if (!formData.phone.trim()) newErrors.phone = "Phone number is required.";
+        const phoneError = getTelephoneValidationError(formData.phone);
+        if (phoneError) newErrors.phone = phoneError;
         if (!formData.domain.trim()) newErrors.domain = "Domain name is required.";
         if (!formData.websiteCount || parseInt(formData.websiteCount) < 1) newErrors.websiteCount = "Please enter a valid number.";
         if (!acceptedPrivacy) newErrors.privacy = "You must accept the terms.";
@@ -125,7 +128,7 @@ const MigrationForm: React.FC = () => {
                 </div>
                 <div>
                     <Label htmlFor="phone">Phone Number</Label>
-                    <Input id="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} />
+                    <TelephoneInput id="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} />
                     {errors.phone && <p className="text-red-600 text-xs mt-1">{errors.phone}</p>}
                 </div>
             </div>

@@ -3,11 +3,13 @@ import React, { useState } from 'react';
 import { Button } from "./components/Button";
 import { CheckCircle, Smartphone, WhatsAppSolid, Globe, Phone, Shield, CreditCard, Zap, Check, Lock, Server } from "./components/icons";
 import { Input } from './components/Input';
+import { TelephoneInput } from './components/TelephoneInput';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
 import { Logo } from './components/Logo';
 import Accordion from './Accordion';
 import { useNavigation } from './NavigationContext';
+import { getTelephoneValidationError } from './telephoneValidation';
 
 interface FormErrors {
     name?: string;
@@ -61,7 +63,8 @@ const LandlineLandingPage: React.FC = () => {
       } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
           newErrors.email = "Email address is invalid.";
       }
-      if (!formData.contactNumber.trim()) newErrors.contactNumber = "Contact number is required.";
+      const contactNumberError = getTelephoneValidationError(formData.contactNumber, 'Contact number');
+      if (contactNumberError) newErrors.contactNumber = contactNumberError;
       if (!formData.areaCode) newErrors.areaCode = "Select an area code.";
       if (!acceptedTerms) newErrors.terms = "Please accept the terms.";
       return newErrors;
@@ -184,7 +187,7 @@ const LandlineLandingPage: React.FC = () => {
                                       </div>
                                       <div>
                                           <Label htmlFor="contactNumber" className="text-xs">Mobile Number</Label>
-                                          <Input id="contactNumber" value={formData.contactNumber} onChange={handleChange} className={`h-10 ${errors.contactNumber ? 'border-red-500' : ''}`} />
+                                          <TelephoneInput id="contactNumber" value={formData.contactNumber} onChange={handleChange} className={`h-10 ${errors.contactNumber ? 'border-red-500' : ''}`} />
                                           {errors.contactNumber && <span className="text-red-500 text-xs">{errors.contactNumber}</span>}
                                       </div>
                                   </div>

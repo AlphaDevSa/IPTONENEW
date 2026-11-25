@@ -210,7 +210,7 @@ test('wholesale requests retain the Formspree sales fallback but fail without a 
         companyName: 'Example Telecoms',
         contactName: 'Sample Applicant',
         email: 'applicant@example.invalid',
-        phone: '+27120000000',
+        phone: '0120000000',
         businessDescription: 'We provide internet and voice services to local businesses.',
         monthlyMinutes: '50k-250k',
         privacy: 'accepted',

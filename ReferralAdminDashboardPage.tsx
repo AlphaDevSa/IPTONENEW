@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BankDetails, ReferralCommission, ReferralProfile, dateLabel, referralApi, zar } from './referralApi';
+import { TelephoneInput } from './components/TelephoneInput';
+import { getTelephoneValidationError } from './telephoneValidation';
 import { useAuth } from './AuthContext';
 import OrderEmailTemplateManager from './OrderEmailTemplateManager';
 import AdminFormSubmissions from './AdminFormSubmissions';
@@ -229,6 +231,11 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const saveProfile = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!selectedProfile) return;
+    const telephoneError = getTelephoneValidationError(profileEdit.phone, 'Phone number');
+    if (telephoneError) {
+      setError(telephoneError);
+      return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -601,7 +608,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
           <form onSubmit={saveProfile} className="mt-5 space-y-4">
             {[
               ['Full name', 'displayName'], ['Business name', 'companyName'], ['Phone', 'phone'],
-            ].map(([label, key]) => <label key={key} className="block text-sm font-semibold text-slate-700">{label}<input className={`${inputStyle} mt-2`} maxLength={120} value={profileEdit[key as keyof typeof profileEdit] as string} onChange={(e) => setProfileEdit({ ...profileEdit, [key]: e.target.value })} /></label>)}
+            ].map(([label, key]) => <label key={key} className="block text-sm font-semibold text-slate-700">{label}{key === 'phone' ? <TelephoneInput className={`${inputStyle} mt-2`} value={profileEdit.phone} onChange={(e) => setProfileEdit({ ...profileEdit, phone: e.target.value })} /> : <input className={`${inputStyle} mt-2`} maxLength={120} value={profileEdit[key as keyof typeof profileEdit] as string} onChange={(e) => setProfileEdit({ ...profileEdit, [key]: e.target.value })} />}</label>)}
             <label className="block text-sm font-semibold text-slate-700">Commission rate (%)
               <input
                 className={`${inputStyle} mt-2`}

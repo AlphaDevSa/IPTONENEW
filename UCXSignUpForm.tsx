@@ -6,6 +6,8 @@ import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT, PBX_SIGNUP_CONFIRMATION_PATH, PBX_SIGNUP_CONFIRMATION_URL } from './config';
 import { submitOrderEmail } from './orderEmailSubmission';
 import { WhatsAppSolid } from './components/icons';
+import { TelephoneInput } from './components/TelephoneInput';
+import { getTelephoneValidationError } from './telephoneValidation';
 
 interface UCXSignUpFormProps {
     plan: {
@@ -74,7 +76,8 @@ const UCXSignUpForm: React.FC<UCXSignUpFormProps> = ({ plan }) => {
         } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
             newErrors.email = "Email address is invalid.";
         }
-        if (!formData.phone.trim()) newErrors.phone = "Phone number is required.";
+        const phoneError = getTelephoneValidationError(formData.phone);
+        if (phoneError) newErrors.phone = phoneError;
         if (!formData.areaCode) newErrors.areaCode = "Please select an area code.";
         if (!formData.numberRental) newErrors.numberRental = "Please select a rental option.";
         if (!formData.minuteBundle) newErrors.minuteBundle = "Please select a bundle option.";
@@ -198,7 +201,7 @@ const UCXSignUpForm: React.FC<UCXSignUpFormProps> = ({ plan }) => {
                         </div>
                         <div>
                             <Label htmlFor="phone">Phone Number</Label>
-                            <Input id="phone" name="phone" required value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'ucx-phone-error' : undefined} />
+                            <TelephoneInput id="phone" name="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'ucx-phone-error' : undefined} />
                             {errors.phone && <p id="ucx-phone-error" className="text-red-600 text-sm mt-1">{errors.phone}</p>}
                         </div>
                     </div>

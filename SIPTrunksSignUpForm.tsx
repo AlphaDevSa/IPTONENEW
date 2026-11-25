@@ -6,6 +6,8 @@ import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
 import { submitOrderEmail } from './orderEmailSubmission';
 import { WhatsAppSolid } from './components/icons';
+import { TelephoneInput } from './components/TelephoneInput';
+import { getTelephoneValidationError } from './telephoneValidation';
 
 interface SIPTrunksSignUpFormProps {
     plan: {
@@ -64,7 +66,8 @@ const SIPTrunksSignUpForm: React.FC<SIPTrunksSignUpFormProps> = ({ plan }) => {
         } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
             newErrors.email = "Email address is invalid.";
         }
-        if (!formData.phone.trim()) newErrors.phone = "Phone number is required.";
+        const phoneError = getTelephoneValidationError(formData.phone);
+        if (phoneError) newErrors.phone = phoneError;
         if (!formData.channels) newErrors.channels = "Please select the number of channels.";
         if (!formData.minuteBundle) newErrors.minuteBundle = "Please select a bundle option.";
         if (!acceptedTerms) newErrors.terms = "You must accept the terms and conditions.";
@@ -177,7 +180,7 @@ const SIPTrunksSignUpForm: React.FC<SIPTrunksSignUpFormProps> = ({ plan }) => {
                         </div>
                         <div>
                             <Label htmlFor="phone">Phone Number</Label>
-                            <Input id="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} aria-invalid={!!errors.phone} />
+                            <TelephoneInput id="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} aria-invalid={!!errors.phone} />
                             {errors.phone && <p className="text-red-600 text-sm mt-1">{errors.phone}</p>}
                         </div>
                     </div>

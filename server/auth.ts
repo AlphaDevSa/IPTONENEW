@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { Pool, PoolClient } from 'pg';
+import { isValidTenDigitTelephone } from '../telephoneValidation';
 
 const SESSION_COOKIE = 'iptone_affiliate_session';
 const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -261,8 +262,8 @@ export function createAuthRouter(
     const whatsappNumber = typeof request.body?.whatsappNumber === 'string' ? request.body.whatsappNumber.trim().slice(0, 24) : '';
     const email = normalizeEmail(request.body?.email);
     const password = typeof request.body?.password === 'string' ? request.body.password : '';
-    if (!firstName || !lastName || !whatsappNumber || !validEmail(email) || password.length < PASSWORD_MIN_LENGTH || password.length > 128) {
-      return response.status(400).json({ error: 'Enter your name, WhatsApp number, valid email, and a password of at least 12 characters.' });
+    if (!firstName || !lastName || !isValidTenDigitTelephone(whatsappNumber) || !validEmail(email) || password.length < PASSWORD_MIN_LENGTH || password.length > 128) {
+      return response.status(400).json({ error: 'Enter your name, a valid 10-digit WhatsApp number, valid email, and a password of at least 12 characters.' });
     }
     if (email === adminEmail) {
       return response.status(403).json({ error: 'The administrator account is provisioned separately.' });

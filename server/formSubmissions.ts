@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Router, type Request } from 'express';
 import type { Pool } from 'pg';
 import { FORMSPREE_FORWARD_URL, PBX_SIGNUP_CONFIRMATION_URL } from '../config';
+import { isValidTenDigitTelephone } from '../telephoneValidation';
 import { createRateLimiter, requireAdmin } from './auth';
 import { sendSubmissionConfirmation, sendSubmissionNotification } from './submissionEmail';
 import type { SubmissionConfirmationResult } from './submissionEmail';
@@ -152,6 +153,7 @@ const wholesaleFormValidation = (fields: FormFields) => {
     required('companyName', 'Company name');
     required('contactName', 'Contact name');
     required('phone', 'Phone number');
+    if (fields.phone?.trim() && !isValidTenDigitTelephone(fields.phone)) errors.push('Phone number must contain exactly 10 digits.');
     required('businessDescription', 'Business description');
     if (!fields.email?.trim()) errors.push('Email address is required.');
     else if (!validEmail(fields.email)) errors.push('Enter a valid email address.');
@@ -163,6 +165,7 @@ const wholesaleFormValidation = (fields: FormFields) => {
     required('name', 'Full name');
     required('company', 'Company name');
     required('phone', 'Phone number');
+    if (fields.phone?.trim() && !isValidTenDigitTelephone(fields.phone)) errors.push('Phone number must contain exactly 10 digits.');
     if (!fields.email?.trim()) errors.push('Email address is required.');
     else if (!validEmail(fields.email)) errors.push('Enter a valid email address.');
     if (subject === 'New Service Inquiry: Wholesale Rate Sheet Request'
@@ -178,6 +181,17 @@ const wholesaleFormValidation = (fields: FormFields) => {
 
   if (fields.privacy !== 'accepted') errors.push('Accept the privacy policy to continue.');
   return errors;
+};
+
+const telephoneSubmissionValidation = (fields: FormFields) => {
+  const telephoneFieldNames = Object.keys(fields).filter((key) =>
+    /(?:phone|telephone|mobile|whatsapp|cell|contactnumber)(?:number|no)?$/.test(key.toLowerCase().replace(/[_\s-]/g, '')),
+  );
+  return telephoneFieldNames.flatMap((key) => {
+    const value = fields[key]?.trim() || '';
+    if (!value) return [`${key} is required.`];
+    return isValidTenDigitTelephone(value) ? [] : [`${key} must contain exactly 10 digits.`];
+  });
 };
 
 const nativeWholesaleValidationHtml = (errors: string[], subject: string) => {
@@ -292,6 +306,13 @@ export function createFormSubmissionRouter(
       return response.status(400).json({
         error: 'Please correct the form details and submit again.',
         errors: validationErrors,
+      });
+    }
+    const telephoneErrors = telephoneSubmissionValidation(fields);
+    if (telephoneErrors.length) {
+      return response.status(400).json({
+        error: 'Enter a valid 10-digit telephone number for every phone field.',
+        errors: telephoneErrors,
       });
     }
 

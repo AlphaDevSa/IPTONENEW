@@ -50,7 +50,7 @@ const affiliateUser = {
   email: 'affiliate-browser@example.test',
   firstName: 'Browser',
   lastName: 'Affiliate',
-  whatsappNumber: '+27825550100',
+  whatsappNumber: '0825550100',
   role: 'affiliate',
   isActive: false,
   emailVerified: false,
@@ -74,7 +74,10 @@ test('affiliate sign-up validates and sends the entered profile to the account A
     assert.equal(await form.evaluate((element) => (element as HTMLFormElement).checkValidity()), false);
     await form.getByLabel('Name', { exact: true }).fill('Browser');
     await form.getByLabel('Last name', { exact: true }).fill('Affiliate');
-    await form.getByLabel('WhatsApp Number').fill('+27 82 555 0100');
+    const whatsappInput = form.getByLabel('WhatsApp Number');
+    await whatsappInput.fill('+27 82 555 0100');
+    assert.equal(await whatsappInput.evaluate((element) => (element as HTMLInputElement).checkValidity()), false);
+    await whatsappInput.fill('0825550100');
     await form.getByLabel('Email address').fill('affiliate-browser@example.test');
     await form.locator('input[type="password"]').fill('BrowserTestPass123!');
     await form.getByRole('button', { name: 'Create account', exact: true }).click();
@@ -83,7 +86,7 @@ test('affiliate sign-up validates and sends the entered profile to the account A
     assert.deepEqual(submitted, {
       name: 'Browser',
       lastName: 'Affiliate',
-      whatsappNumber: '+27 82 555 0100',
+      whatsappNumber: '0825550100',
       email: 'affiliate-browser@example.test',
       password: 'BrowserTestPass123!',
     });

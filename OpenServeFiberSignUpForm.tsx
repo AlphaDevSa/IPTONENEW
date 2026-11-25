@@ -6,6 +6,8 @@ import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
 import { submitOrderEmail } from './orderEmailSubmission';
 import { WhatsAppSolid } from './components/icons';
+import { TelephoneInput } from './components/TelephoneInput';
+import { getTelephoneValidationError } from './telephoneValidation';
 
 interface OpenServeFiberSignUpFormProps {
     plan: {
@@ -62,7 +64,8 @@ const OpenServeFiberSignUpForm: React.FC<OpenServeFiberSignUpFormProps> = ({ pla
         } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
             newErrors.email = "Email address is invalid.";
         }
-        if (!formData.phone.trim()) newErrors.phone = "Phone number is required.";
+        const phoneError = getTelephoneValidationError(formData.phone);
+        if (phoneError) newErrors.phone = phoneError;
         if (!formData.streetAddress.trim()) newErrors.streetAddress = "Street address is required.";
         if (!formData.city.trim()) newErrors.city = "City is required.";
         if (!formData.postalCode.trim()) newErrors.postalCode = "Postal code is required.";
@@ -158,7 +161,7 @@ const OpenServeFiberSignUpForm: React.FC<OpenServeFiberSignUpFormProps> = ({ pla
                         </div>
                         <div>
                             <Label htmlFor="phone" className="text-xs">Phone Number</Label>
-                            <Input id="phone" value={formData.phone} onChange={handleChange} className={`h-10 ${errors.phone ? 'border-red-500' : ''}`} />
+                            <TelephoneInput id="phone" value={formData.phone} onChange={handleChange} className={`h-10 ${errors.phone ? 'border-red-500' : ''}`} />
                             {errors.phone && <p className="text-red-600 text-xs mt-1">{errors.phone}</p>}
                         </div>
                     </div>

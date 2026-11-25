@@ -1,9 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { Button } from './components/Button';
 import { Input } from './components/Input';
+import { TelephoneInput } from './components/TelephoneInput';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
 import { submitOrderEmail } from './orderEmailSubmission';
+import { getTelephoneValidationError, isValidTenDigitTelephone } from './telephoneValidation';
 
 interface NumberEntry {
   id: number;
@@ -75,10 +77,13 @@ const NumberPortingOrderForm: React.FC = () => {
     } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
       nextErrors.email = 'Email address is invalid.';
     }
-    if (!formData.contactNumber.trim()) nextErrors.contactNumber = 'Contact number is required.';
-    const normalizedNumbers = numbers.map(({ value }) => value.replace(/\D/g, ''));
-    if (normalizedNumbers.some((value) => value.length < 7 || value.length > 15)) {
-      nextErrors.numbers = 'Enter each number to port using 7 to 15 digits.';
+    const contactNumberError = getTelephoneValidationError(formData.contactNumber, 'Contact number');
+    if (contactNumberError) nextErrors.contactNumber = contactNumberError;
+    const normalizedNumbers = numbers.map(({ value }) => value.replace(/[\s().-]/g, ''));
+    if (numbers.some(({ value }) => !value.trim())) {
+      nextErrors.numbers = 'Every number to port is required.';
+    } else if (numbers.some(({ value }) => !isValidTenDigitTelephone(value))) {
+      nextErrors.numbers = 'Enter each number to port using exactly 10 digits.';
     } else if (new Set(normalizedNumbers).size !== normalizedNumbers.length) {
       nextErrors.numbers = 'Each number must be unique.';
     }
@@ -174,7 +179,7 @@ const NumberPortingOrderForm: React.FC = () => {
           </div>
           <div>
             <Label htmlFor="contactNumber">Contact number</Label>
-            <Input id="contactNumber" type="tel" value={formData.contactNumber} onChange={(event) => setFormData((current) => ({ ...current, contactNumber: event.target.value }))} aria-invalid={!!errors.contactNumber} />
+            <TelephoneInput id="contactNumber" value={formData.contactNumber} onChange={(event) => setFormData((current) => ({ ...current, contactNumber: event.target.value }))} aria-invalid={!!errors.contactNumber} />
             {errors.contactNumber && <p className="mt-1 text-xs text-red-600">{errors.contactNumber}</p>}
           </div>
         </div>
@@ -202,11 +207,8 @@ const NumberPortingOrderForm: React.FC = () => {
             <div key={entry.id} className="flex items-end gap-3">
               <div className="min-w-0 flex-1">
                 <Label htmlFor={`portedNumber-${entry.id}`}>Phone number to port {index + 1}</Label>
-                <Input
+                <TelephoneInput
                   id={`portedNumber-${entry.id}`}
-                  type="tel"
-                  inputMode="tel"
-                  maxLength={24}
                   value={entry.value}
                   onChange={(event) => updateNumber(entry.id, event.target.value)}
                   aria-invalid={!!errors.numbers}

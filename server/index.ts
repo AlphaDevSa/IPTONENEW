@@ -11,6 +11,7 @@ import { createAdminEmailRouter, createAdminSmtpSettingsRouter, createOrderEmail
 import { sendSubmissionNotification } from './submissionEmail';
 import { createSeoMiddleware, createSitemapHandler } from './seo';
 import { isAffiliateLandingPath } from '../affiliateLandingPages';
+import { isValidTenDigitTelephone } from '../telephoneValidation';
 import { createAdminFormSubmissionRouter, createFormSubmissionRouter, purgeExpiredEnquirySubmissions } from './formSubmissions';
 import { blockCrossOriginApiMutations, protectApiAccess } from './apiSecurity';
 import { createKeywordClustersRouter } from './keywordClusters';
@@ -198,7 +199,10 @@ app.put('/api/referrals/me/profile', requireUser, async (req, res) => {
   try {
     const profile = await profileFor((req as AuthRequest).authUser!);
     const displayName = validText(req.body?.displayName, 120);
-    if (!displayName) return res.status(400).json({ error: 'Name is required.' });
+    const phone = validText(req.body?.phone, 24);
+    if (!displayName || !isValidTenDigitTelephone(phone)) {
+      return res.status(400).json({ error: 'Provide a name and a valid 10-digit WhatsApp number.' });
+    }
     const updated = await pool.query(
       `UPDATE referral_profiles SET display_name = $1, company_name = $2, phone = $3, updated_at = NOW()
        WHERE id = $4
@@ -206,7 +210,7 @@ app.put('/api/referrals/me/profile', requireUser, async (req, res) => {
       [
         displayName,
         validText(req.body?.companyName, 120),
-        validText(req.body?.phone, 40),
+         phone,
         profile.id,
       ],
     );
@@ -300,12 +304,12 @@ app.patch('/api/admin/referrals/:id', requireAdmin, async (req, res) => {
   const updates = {
     displayName: validText(req.body?.displayName, 120),
     companyName: validText(req.body?.companyName, 120),
-    phone: validText(req.body?.phone, 40),
+    phone: validText(req.body?.phone, 24),
     commissionPercent: Number(commissionPercentText),
     isActive: req.body?.isActive,
   };
-  if (typeof updates.isActive !== 'boolean' || !updates.displayName) {
-    return res.status(400).json({ error: 'Provide a name and active status.' });
+  if (typeof updates.isActive !== 'boolean' || !updates.displayName || !isValidTenDigitTelephone(updates.phone)) {
+    return res.status(400).json({ error: 'Provide a name, active status, and a valid 10-digit phone number.' });
   }
   if (
     !/^\d{1,3}(?:\.\d{1,2})?$/.test(commissionPercentText)

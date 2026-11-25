@@ -6,7 +6,9 @@ import CtaSection from './components/CtaSection';
 import { Button } from './components/Button';
 import Modal from './Modal';
 import { Input } from './components/Input';
+import { TelephoneInput } from './components/TelephoneInput';
 import { Label } from './components/Label';
+import { getTelephoneValidationError } from './telephoneValidation';
 import { FORMSPREE_ENDPOINT } from './config';
 import { submitOrderEmail } from './orderEmailSubmission';
 import PackageRequestForm from './PackageRequestForm';
@@ -105,7 +107,8 @@ const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClos
         } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
             newErrors.email = "Email address is invalid.";
         }
-        if (!formData.phone.trim()) newErrors.phone = "Phone number is required.";
+        const phoneError = getTelephoneValidationError(formData.phone);
+        if (phoneError) newErrors.phone = phoneError;
         
         if (orderType === 'new_sim') {
             if (!formData.streetAddress.trim()) newErrors.streetAddress = "Street address is required.";
@@ -237,7 +240,7 @@ const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClos
                             </div>
                             <div>
                                 <Label htmlFor="phone" className="text-xs mb-1">Phone Number</Label>
-                                <Input id="phone" value={formData.phone} onChange={handleChange} className={`h-9 ${errors.phone ? 'border-red-500' : ''}`} aria-invalid={!!errors.phone} />
+                                <TelephoneInput id="phone" value={formData.phone} onChange={handleChange} className={`h-9 ${errors.phone ? 'border-red-500' : ''}`} aria-invalid={!!errors.phone} />
                                 {errors.phone && <p className="text-red-600 text-xs mt-0.5">{errors.phone}</p>}
                             </div>
                         </div>

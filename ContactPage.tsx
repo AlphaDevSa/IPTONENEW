@@ -6,9 +6,11 @@ import { Mail, Phone, Smartphone, WhatsApp, MapPin, Clock, MessageSquare, Headse
 import { Button } from './components/Button';
 import { useNavigation } from './NavigationContext';
 import { Input } from './components/Input';
+import { TelephoneInput } from './components/TelephoneInput';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
 import { getAffiliateTrackingFields, saveAffiliateLead } from './affiliateTracking';
+import { getTelephoneValidationError } from './telephoneValidation';
 
 const agents = [
   {
@@ -47,13 +49,22 @@ const ReferralForm: React.FC = () => {
         friendName: '', friendEmail: '', friendWhatsapp: ''
     });
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+    const [validationError, setValidationError] = useState('');
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         setFormData({ ...formData, [e.target.id]: e.target.value });
+        setValidationError('');
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        const yourWhatsappError = getTelephoneValidationError(formData.yourWhatsapp, 'Your WhatsApp number');
+        const friendWhatsappError = getTelephoneValidationError(formData.friendWhatsapp, "Friend's WhatsApp number");
+        if (yourWhatsappError || friendWhatsappError) {
+            setValidationError(yourWhatsappError || friendWhatsappError || '');
+            return;
+        }
+        setValidationError('');
         setStatus('submitting');
 
         const affiliateMeta = getAffiliateTrackingFields();
@@ -130,7 +141,8 @@ const ReferralForm: React.FC = () => {
     }
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleSubmit} noValidate className="space-y-6">
+            {validationError && <p role="alert" className="rounded-md bg-red-50 p-3 text-center text-red-600">{validationError}</p>}
             {status === 'error' && (
                 <p role="alert" className="rounded-md bg-red-50 p-3 text-center text-red-600">
                     We couldn't send your referral. Please try again.
@@ -150,7 +162,7 @@ const ReferralForm: React.FC = () => {
                     </div>
                     <div>
                         <Label htmlFor="yourWhatsapp">Your WhatsApp Number</Label>
-                        <Input id="yourWhatsapp" value={formData.yourWhatsapp} onChange={handleChange} required placeholder="082 123 4567" />
+                        <TelephoneInput id="yourWhatsapp" value={formData.yourWhatsapp} onChange={handleChange} placeholder="e.g. 0821234567" aria-invalid={!!validationError} />
                     </div>
                 </div>
 
@@ -167,7 +179,7 @@ const ReferralForm: React.FC = () => {
                     </div>
                     <div>
                         <Label htmlFor="friendWhatsapp">Friend's WhatsApp Number</Label>
-                        <Input id="friendWhatsapp" value={formData.friendWhatsapp} onChange={handleChange} required placeholder="083 987 6543" />
+                        <TelephoneInput id="friendWhatsapp" value={formData.friendWhatsapp} onChange={handleChange} placeholder="e.g. 0839876543" aria-invalid={!!validationError} />
                     </div>
                 </div>
             </div>

@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { CheckCircle, Clock, WhatsAppSolid } from './components/icons';
 import { Button } from './components/Button';
 import { Input } from './components/Input';
+import { TelephoneInput } from './components/TelephoneInput';
 import { Label } from './components/Label';
+import { getTelephoneValidationError } from './telephoneValidation';
 import { FORMSPREE_ENDPOINT } from './config';
 import { submitOrderEmail } from './orderEmailSubmission';
 import { MOBILE_CLI_DID_MONTHLY_PRICE } from './mobileCliPricing';
@@ -65,7 +67,8 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
         } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
             newErrors.email = "Email address is invalid.";
         }
-        if (!formData.contactNumber.trim()) newErrors.contactNumber = "Contact number is required.";
+        const contactNumberError = getTelephoneValidationError(formData.contactNumber, 'Contact number');
+        if (contactNumberError) newErrors.contactNumber = contactNumberError;
         if (!formData.cliRange) newErrors.cliRange = "Please select a CLI range.";
         if (isNaN(qty) || qty < 1) newErrors.cliQty = "At least 1 CLI is required.";
         if (!formData.minuteBundle) newErrors.minuteBundle = "Please select a minute bundle.";
@@ -178,7 +181,7 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
                             </div>
                             <div>
                                 <Label htmlFor="contactNumber">Mobile Number</Label>
-                                <Input id="contactNumber" value={formData.contactNumber} onChange={handleChange} className={errors.contactNumber ? 'border-red-500' : ''} aria-invalid={!!errors.contactNumber} />
+                                <TelephoneInput id="contactNumber" value={formData.contactNumber} onChange={handleChange} className={errors.contactNumber ? 'border-red-500' : ''} aria-invalid={!!errors.contactNumber} />
                                 {errors.contactNumber && <p className="text-red-600 text-xs mt-1">{errors.contactNumber}</p>}
                             </div>
                         </div>

@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import express from 'express';
+import type { Pool } from 'pg';
+import { test } from 'node:test';
+import { createOrderEmailRouter } from '../server/email';
+import { createFormSubmissionRouter } from '../server/formSubmissions';
+
+test('order-email API rejects invalid contact and ported telephone numbers before delivery', async () => {
+  const app = express();
+  app.use(express.json());
+  app.use('/api/order-emails', createOrderEmailRouter({} as Pool));
+  app.use('/api/form-submissions', createFormSubmissionRouter({} as Pool));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const url = `http://127.0.0.1:${address.port}/api/order-emails/submit`;
+
+  try {
+    const invalidContact = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        formKey: 'number-porting',
+        fields: { email: 'customer@example.test', contactNumber: '010555010', ported_numbers: '010 555 0123' },
+      }),
+    });
+    assert.equal(invalidContact.status, 400);
+
+    const invalidPortedNumber = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        formKey: 'number-porting',
+        fields: { email: 'customer@example.test', contactNumber: '0105550100', ported_numbers: '010555012' },
+      }),
+    });
+    assert.equal(invalidPortedNumber.status, 400);
+
+    const missingSecondTelephone = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        formKey: 'ipt-pbx',
+        fields: { email: 'customer@example.test', contactNumber: '0105550100' },
+      }),
+    });
+    assert.equal(missingSecondTelephone.status, 400);
+
+    const invalidForwardedTelephone = await fetch(`${address ? `http://127.0.0.1:${address.port}` : ''}/api/form-submissions/forward`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Test customer',
+        email: 'customer@example.test',
+        phone: '010555010',
+      }),
+    });
+    assert.equal(invalidForwardedTelephone.status, 400);
+  } finally {
+    server.close();
+    await once(server, 'close');
+  }
+});

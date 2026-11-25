@@ -31,9 +31,11 @@ import { useNavigation } from './NavigationContext';
 import CtaSection from './components/CtaSection';
 import Hero from './components/Hero';
 import { Input } from './components/Input';
+import { TelephoneInput } from './components/TelephoneInput';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
 import { submitOrderEmail } from './orderEmailSubmission';
+import { getTelephoneValidationError } from './telephoneValidation';
 
 interface FormErrors {
     name?: string;
@@ -134,7 +136,8 @@ const HomePage: React.FC = () => {
       } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
           newErrors.email = "Email address is invalid.";
       }
-      if (!formData.contactNumber.trim()) newErrors.contactNumber = "Contact number is required.";
+      const contactNumberError = getTelephoneValidationError(formData.contactNumber, 'Contact number');
+      if (contactNumberError) newErrors.contactNumber = contactNumberError;
       if (!formData.areaCode) newErrors.areaCode = "Please select an area code.";
       if (!formData.minuteBundle) newErrors.minuteBundle = "Please select a minute bundle.";
       if (!formData.numberRental) newErrors.numberRental = "Please select a rental option.";
@@ -391,7 +394,7 @@ const HomePage: React.FC = () => {
                                     </div>
                                     <div>
                                         <Label htmlFor="contactNumber">Phone Number</Label>
-                                        <Input id="contactNumber" value={formData.contactNumber} onChange={handleChange} className={errors.contactNumber ? 'border-red-500' : ''} aria-invalid={!!errors.contactNumber} />
+                                        <TelephoneInput id="contactNumber" value={formData.contactNumber} onChange={handleChange} className={errors.contactNumber ? 'border-red-500' : ''} aria-invalid={!!errors.contactNumber} />
                                         {errors.contactNumber && <p className="text-red-600 text-xs mt-1">{errors.contactNumber}</p>}
                                     </div>
                                 </div>

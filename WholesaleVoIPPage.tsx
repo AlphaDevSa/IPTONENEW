@@ -4,7 +4,9 @@ import Hero from './components/Hero';
 import { CheckCircle, ChevronRight, WhatsAppSolid } from './components/icons';
 import { Button } from './components/Button';
 import { Input } from './components/Input';
+import { TelephoneInput } from './components/TelephoneInput';
 import { Label } from './components/Label';
+import { getTelephoneValidationError } from './telephoneValidation';
 import { Textarea } from './components/Textarea';
 import { useNavigation } from './NavigationContext';
 import CtaSection from './components/CtaSection';
@@ -58,7 +60,8 @@ const WholesaleVoIPPage: React.FC = () => {
         } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
             newErrors.email = "Email address is invalid.";
         }
-        if (!formData.phone.trim()) newErrors.phone = "Phone number is required.";
+        const phoneError = getTelephoneValidationError(formData.phone);
+        if (phoneError) newErrors.phone = phoneError;
         if (!formData.businessDescription.trim()) newErrors.businessDescription = "Business description is required.";
         if (!formData.monthlyMinutes) newErrors.monthlyMinutes = "Please select an estimated volume.";
         if (!acceptedPrivacy) newErrors.privacy = "You must accept the privacy policy.";
@@ -209,7 +212,7 @@ const WholesaleVoIPPage: React.FC = () => {
                                     </div>
                                     <div>
                                         <Label htmlFor="phone">Phone Number</Label>
-                                        <Input id="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'ws-phone-error' : undefined} />
+                                        <TelephoneInput id="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'ws-phone-error' : undefined} />
                                         {errors.phone && <p id="ws-phone-error" className="text-red-600 text-sm mt-1">{errors.phone}</p>}
                                     </div>
                                 </div>

@@ -7,6 +7,8 @@ import { Textarea } from './components/Textarea';
 import DropdownSelect from './components/DropdownSelect';
 import { FORMSPREE_ENDPOINT } from './config';
 import { WhatsAppSolid } from './components/icons';
+import { TelephoneInput } from './components/TelephoneInput';
+import { getTelephoneValidationError } from './telephoneValidation';
 import * as analytics from './analytics';
 import { getAffiliateTrackingFields, saveAffiliateLead } from './affiliateTracking';
 
@@ -50,11 +52,8 @@ const ContactForm: React.FC = () => {
       newErrors.email = "Please enter a valid email address.";
     }
 
-    if (!formData.phone.trim()) {
-        newErrors.phone = "Phone number is required.";
-    } else if (!/^[0-9+\-\s()]{10,}$/.test(formData.phone.trim())) {
-        newErrors.phone = "Please enter a valid phone number.";
-    }
+    const phoneError = getTelephoneValidationError(formData.phone);
+    if (phoneError) newErrors.phone = phoneError;
     
     if (!formData.interest) {
       newErrors.interest = "Please select your interest.";
@@ -213,9 +212,8 @@ const ContactForm: React.FC = () => {
 
       <div>
         <Label htmlFor="phone">Phone Number <span className="text-red-500">*</span></Label>
-        <Input 
+        <TelephoneInput
           id="phone" 
-          type="tel" 
           value={formData.phone} 
           onChange={handleChange} 
           placeholder="+27 82 123 4567"

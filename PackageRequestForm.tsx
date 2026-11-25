@@ -1,5 +1,6 @@
 import React from 'react';
 import { FORMSPREE_ENDPOINT } from './config';
+import { TelephoneInput } from './components/TelephoneInput';
 
 interface PackageRequestFormProps {
   serviceName: string;
@@ -71,12 +72,9 @@ const PackageRequestForm: React.FC<PackageRequestFormProps> = ({
                 <label htmlFor={`${formId}-phone`} className="mb-1 block text-sm font-medium text-gray-700">
                   Phone number
                 </label>
-                <input
+                <TelephoneInput
                   id={`${formId}-phone`}
                   name="phone"
-                  type="tel"
-                  autoComplete="tel"
-                  required
                   className="h-11 w-full rounded-md border border-gray-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue"
                 />
               </div>

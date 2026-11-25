@@ -5,6 +5,8 @@ import { CheckCircle, Check, SimCard, Wifi, Signal } from './components/icons';
 import CtaSection from './components/CtaSection';
 import PackageRequestForm from './PackageRequestForm';
 import { Button } from './components/Button';
+import { TelephoneInput } from './components/TelephoneInput';
+import { getTelephoneValidationError } from './telephoneValidation';
 import Modal from './Modal';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
@@ -49,7 +51,8 @@ const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClos
         if (!formData.name.trim()) newErrors.name = "Name is required.";
         if (!formData.email.trim()) { newErrors.email = "Email is required."; } 
         else if (!/\S+@\S+\.\S+/.test(formData.email)) { newErrors.email = "Email address is invalid.";}
-        if (!formData.phone.trim()) newErrors.phone = "Phone number is required.";
+        const phoneError = getTelephoneValidationError(formData.phone);
+        if (phoneError) newErrors.phone = phoneError;
         if (!formData.streetAddress.trim()) newErrors.streetAddress = "Street address is required.";
         if (!formData.city.trim()) newErrors.city = "City is required.";
         if (!formData.postalCode.trim()) newErrors.postalCode = "Postal code is required.";
@@ -118,7 +121,7 @@ const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClos
                         </div>
                         <div>
                             <Label htmlFor="phone">Phone Number</Label>
-                            <Input id="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} aria-invalid={!!errors.phone} />
+                            <TelephoneInput id="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} aria-invalid={!!errors.phone} />
                             {errors.phone && <p className="text-red-600 text-sm mt-1">{errors.phone}</p>}
                         </div>
                     </div>

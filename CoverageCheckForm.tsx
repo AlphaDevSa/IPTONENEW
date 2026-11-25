@@ -2,11 +2,13 @@
 import React, { useId, useState } from 'react';
 import { Button } from './components/Button';
 import { Input } from './components/Input';
+import { TelephoneInput } from './components/TelephoneInput';
 import { Label } from './components/Label';
 import DropdownSelect from './components/DropdownSelect';
 import { FORMSPREE_ENDPOINT } from './config';
 import { WhatsAppSolid } from './components/icons';
 import * as analytics from './analytics';
+import { getTelephoneValidationError } from './telephoneValidation';
 
 interface CoverageCheckFormProps {
     serviceName: string;
@@ -28,6 +30,7 @@ interface FormData {
 interface FormErrors {
     name?: string;
     email?: string;
+    telephone?: string;
     streetAddress?: string;
     city?: string;
     province?: string;
@@ -67,6 +70,8 @@ const CoverageCheckForm: React.FC<CoverageCheckFormProps> = ({ serviceName }) =>
         } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
             newErrors.email = "Email address is invalid.";
         }
+        const telephoneError = getTelephoneValidationError(formData.telephone, 'Phone number');
+        if (telephoneError) newErrors.telephone = telephoneError;
         if (!formData.streetAddress.trim()) newErrors.streetAddress = "Street address is required.";
         if (!formData.city.trim()) newErrors.city = "City is required.";
         if (!formData.postalCode.trim()) newErrors.postalCode = "Postal code is required.";
@@ -199,8 +204,9 @@ const CoverageCheckForm: React.FC<CoverageCheckFormProps> = ({ serviceName }) =>
                         {errors.email && <p className="text-red-600 text-xs mt-1">{errors.email}</p>}
                     </div>
                     <div>
-                        <Label htmlFor="telephone">Phone / Mobile (Optional)</Label>
-                        <Input id="telephone" placeholder="+27 82 123 4567" value={formData.telephone} onChange={handleChange} />
+                        <Label htmlFor="telephone">Phone / Mobile</Label>
+                        <TelephoneInput id="telephone" placeholder="e.g. 0821234567" value={formData.telephone} onChange={handleChange} aria-invalid={!!errors.telephone} />
+                        {errors.telephone && <p className="text-red-600 text-xs mt-1">{errors.telephone}</p>}
                     </div>
                 </div>
             </div>

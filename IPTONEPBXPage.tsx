@@ -6,9 +6,11 @@ import ServiceInquiryForm from './ServiceInquiryForm';
 import CtaSection from './components/CtaSection';
 import { Button } from './components/Button';
 import { Input } from './components/Input';
+import { TelephoneInput } from './components/TelephoneInput';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
 import { submitOrderEmail } from './orderEmailSubmission';
+import { getTelephoneValidationError } from './telephoneValidation';
 
 interface FormData {
     name: string;
@@ -25,6 +27,7 @@ interface FormErrors {
     name?: string;
     email?: string;
     contactNumber?: string;
+    whatsappNumber?: string;
     company?: string;
     extensions?: string;
     areaCode?: string;
@@ -96,7 +99,10 @@ const IPTONEPBXPage: React.FC = () => {
         } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
             newErrors.email = "Email address is invalid.";
         }
-        if (!formData.contactNumber.trim()) newErrors.contactNumber = "Contact number is required.";
+        const contactNumberError = getTelephoneValidationError(formData.contactNumber, 'Contact number');
+        if (contactNumberError) newErrors.contactNumber = contactNumberError;
+        const whatsappNumberError = getTelephoneValidationError(formData.whatsappNumber, 'WhatsApp number');
+        if (whatsappNumberError) newErrors.whatsappNumber = whatsappNumberError;
         if (!formData.extensions || parseInt(formData.extensions) < 1) newErrors.extensions = "Please enter a valid number of extensions (minimum 1).";
         if (!formData.areaCode) newErrors.areaCode = "Please select an area code.";
         if (!formData.numberRental) newErrors.numberRental = "Please select a rental option.";
@@ -400,12 +406,13 @@ const IPTONEPBXPage: React.FC = () => {
                                       </div>
                                        <div>
                                           <Label htmlFor="contactNumber">Contact Number</Label>
-                                          <Input id="contactNumber" value={formData.contactNumber} onChange={handleChange} className={errors.contactNumber ? 'border-red-500' : 'bg-white'} aria-invalid={!!errors.contactNumber} />
+                                          <TelephoneInput id="contactNumber" value={formData.contactNumber} onChange={handleChange} className={errors.contactNumber ? 'border-red-500' : 'bg-white'} aria-invalid={!!errors.contactNumber} />
                                           {errors.contactNumber && <p className="text-red-600 text-sm mt-1">{errors.contactNumber}</p>}
                                       </div>
                                       <div>
-                                          <Label htmlFor="whatsappNumber">WhatsApp Number (Optional)</Label>
-                                          <Input id="whatsappNumber" value={formData.whatsappNumber} onChange={handleChange} className="bg-white" placeholder="+27..." />
+                                          <Label htmlFor="whatsappNumber">WhatsApp Number</Label>
+                                          <TelephoneInput id="whatsappNumber" value={formData.whatsappNumber} onChange={handleChange} className="bg-white" placeholder="e.g. 0821234567" aria-invalid={!!errors.whatsappNumber} />
+                                          {errors.whatsappNumber && <p className="text-red-600 text-sm mt-1">{errors.whatsappNumber}</p>}
                                       </div>
                                   </div>
                               </div>

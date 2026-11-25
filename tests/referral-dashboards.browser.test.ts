@@ -28,7 +28,7 @@ const affiliateUser = {
   email: 'affiliate-browser@example.test',
   firstName: 'Browser',
   lastName: 'Affiliate',
-  whatsappNumber: '+27825550100',
+  whatsappNumber: '0825550100',
   role: 'affiliate',
   isActive: true,
   emailVerified: true,

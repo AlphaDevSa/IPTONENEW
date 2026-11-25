@@ -465,6 +465,10 @@ for (const service of servicePages) {
       await page.getByRole('banner').waitFor({ state: 'visible' });
 
       if (service.hasForm) {
+        if (service.path === '/services/number-porting') {
+          await page.getByRole('button', { name: 'Build Your Port Order', exact: true }).click();
+          await page.getByRole('dialog', { name: 'Number Porting Order' }).waitFor({ state: 'visible' });
+        }
         const name = page.locator('form').first().locator('#name');
         await name.fill('SSR Browser Check');
         assert.equal(await name.inputValue(), 'SSR Browser Check');
@@ -820,13 +824,20 @@ test('number porting order supports multiple numbers, annual rental, and order-l
     await form.locator('#name').fill('Number Porting Browser Check');
     await form.locator('#company').fill('Automated Test Company');
     await form.locator('#email').fill('porting@example.test');
-    await form.locator('#contactNumber').fill('0105550100');
-    await form.locator('#portedNumber-1').fill('010 555 0123');
+    await form.locator('#contactNumber').fill('010555010');
+    await form.locator('#portedNumber-1').fill('010 555 012');
     await dialog.getByRole('button', { name: 'Add another number', exact: true }).click();
-    await form.locator('#portedNumber-2').fill('011 555 0124');
     await dialog.getByRole('radio', { name: /Yearly rental.*R199 per number/ }).check();
     await form.locator('#minuteBundle').selectOption('250 minutes');
     await form.locator('#terms').check();
+    await form.getByRole('button', { name: 'Submit Porting Order', exact: true }).click();
+    assert.match(await dialog.innerText(), /Contact number must contain exactly 10 digits/);
+    assert.match(await dialog.innerText(), /Every number to port is required/);
+    await form.locator('#contactNumber').fill('0105550100');
+    await form.locator('#portedNumber-2').fill('011 555 0124');
+    await form.getByRole('button', { name: 'Submit Porting Order', exact: true }).click();
+    assert.match(await dialog.innerText(), /Enter each number to port using exactly 10 digits/);
+    await form.locator('#portedNumber-1').fill('010 555 0123');
 
     const summary = await orderSummary.innerText();
     assert.match(summary, /Porting \(2 × R200\)\s+R400\.00/);

@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Logo } from './components/Logo';
+import { TelephoneInput } from './components/TelephoneInput';
 import { useAuth } from './AuthContext';
+import { getTelephoneValidationError } from './telephoneValidation';
 
 type FormValues = {
   name: string;
@@ -30,6 +32,11 @@ const ReferralSignUpPage: React.FC = () => {
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const telephoneError = getTelephoneValidationError(form.whatsappNumber, 'WhatsApp number');
+    if (telephoneError) {
+      setError(telephoneError);
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -71,16 +78,9 @@ const ReferralSignUpPage: React.FC = () => {
           </label>
           <label className={labelClass}>
             WhatsApp Number
-            <input
+            <TelephoneInput
               className={inputClass}
-              required
-              type="tel"
-              autoComplete="tel"
-              inputMode="tel"
-              pattern="\\+?[0-9\\s().-]{7,20}"
-              title="Enter a valid phone number, including country code if available."
-              placeholder="+27 82 123 4567"
-              maxLength={24}
+              placeholder="e.g. 0821234567"
               value={form.whatsappNumber}
               onChange={(event) => setForm({ ...form, whatsappNumber: event.target.value })}
             />

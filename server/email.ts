@@ -24,6 +24,7 @@ import {
   resolveSmtpConfig,
   type SmtpSettingsPayload,
 } from './smtpSettings';
+import { isValidTenDigitTelephone } from '../telephoneValidation';
 
 const publicSiteOrigin = 'https://iptone.co.za';
 
@@ -39,6 +40,27 @@ type ReferralEmailProfile = {
 };
 
 const orderFormKeys = new Set<string>(orderEmailCatalog.map((entry) => entry.key));
+const requiredTelephoneFieldsByForm: Record<OrderEmailFormKey, readonly string[]> = {
+  'openserve-fibre': ['phone'],
+  'ipt-pbx': ['contactNumber', 'whatsappNumber'],
+  'hosted-extensions': ['phone'],
+  'bicom-pbx': ['phone'],
+  'mobile-cli': ['contactNumber'],
+  'vodia-pbx': ['phone'],
+  vitalpbx: ['phone'],
+  'ucx-pbx': ['phone'],
+  'uxc-pbx': ['phone'],
+  'yeastar-pbx': ['phone'],
+  vpbx: ['phone'],
+  'landline-numbers': ['contactNumber'],
+  'number-porting': ['contactNumber'],
+  'sip-trunks': ['phone'],
+  'telkom-one': ['phone'],
+  'telkom-data-sim': ['phone'],
+  'mtn-data-sim': ['phone'],
+  'mtn-fixed-lte': ['phone'],
+  'mtn-mobile-lte': ['phone'],
+};
 
 export type AffiliateWelcomeEmailStatus = 'sent' | 'not_configured' | 'no_template' | 'failed';
 
@@ -189,6 +211,28 @@ const orderEmailInput = (body: Record<string, unknown>) => {
   }
   const emailKey = Object.keys(fields).find((key) => ['email', 'emailaddress', 'customeremail'].includes(key.toLowerCase().replace(/[_\s-]/g, '')));
   if (!emailKey || !emailPattern.test(fields[emailKey])) return null;
+  const telephoneFieldNames = new Set([
+    'phone', 'phonenumber', 'telephone', 'telephonenumber', 'contactnumber',
+    'contactphone', 'contacttelephone', 'mobilenumber', 'mobileno', 'cellnumber',
+    'whatsappnumber',
+  ]);
+  const telephoneFields = Object.entries(fields).filter(([key]) =>
+    telephoneFieldNames.has(key.toLowerCase().replace(/[_\s-]/g, '')),
+  );
+  const requiredTelephoneFields = requiredTelephoneFieldsByForm[formKey as OrderEmailFormKey];
+  if (
+    requiredTelephoneFields.some((key) => !isValidTenDigitTelephone(fields[key] || ''))
+    || telephoneFields.some(([, value]) => !isValidTenDigitTelephone(value))
+  ) return null;
+  if (formKey === 'number-porting') {
+    const portedNumbers = (fields.ported_numbers || '').split(/\r?\n/).map((value) => value.trim());
+    if (
+      portedNumbers.length < 1
+      || portedNumbers.length > 25
+      || portedNumbers.some((value) => !isValidTenDigitTelephone(value))
+      || new Set(portedNumbers.map((value) => value.replace(/[\s().-]/g, ''))).size !== portedNumbers.length
+    ) return null;
+  }
   const requestedSubject = fields._subject || '';
   const subject = requestedSubject.replace(/[\r\n]+/g, ' ').slice(0, 180);
   return { formKey: formKey as OrderEmailFormKey, fields, subject };

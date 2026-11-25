@@ -3,8 +3,10 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { BankDetails, ReferralCommission, ReferralProfile, dateLabel, referralApi, zar } from './referralApi';
 import ReferralPortalHeader from './components/ReferralPortalHeader';
 import { Logo } from './components/Logo';
+import { TelephoneInput } from './components/TelephoneInput';
 import { useAuth } from './AuthContext';
 import { affiliateLandingPages } from './affiliateLandingPages';
+import { getTelephoneValidationError } from './telephoneValidation';
 
 interface DashboardData {
   role: 'admin' | 'referral';
@@ -70,6 +72,11 @@ const ReferralDashboardPage: React.FC = () => {
 
   const saveProfile = async (event: React.FormEvent) => {
     event.preventDefault();
+    const telephoneError = getTelephoneValidationError(profileForm.phone, 'WhatsApp number');
+    if (telephoneError) {
+      setError(telephoneError);
+      return;
+    }
     setSaving(true);
     setError('');
     setNotice('');
@@ -271,7 +278,7 @@ const ReferralDashboardPage: React.FC = () => {
             <div className="mt-5 grid gap-4">
               <label className={labelClass}>Full name<input className={fieldClass} required maxLength={120} value={profileForm.displayName} onChange={(e) => setProfileForm({ ...profileForm, displayName: e.target.value })} /></label>
               <label className={labelClass}>Business name<input className={fieldClass} maxLength={120} value={profileForm.companyName} onChange={(e) => setProfileForm({ ...profileForm, companyName: e.target.value })} /></label>
-              <label className={labelClass}>WhatsApp number<input className={fieldClass} maxLength={40} value={profileForm.phone} onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })} /></label>
+              <label className={labelClass}>WhatsApp number<TelephoneInput className={fieldClass} value={profileForm.phone} onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })} aria-invalid={!!error} /></label>
             </div>
             <button disabled={saving} className="mt-5 rounded-xl bg-slate-900 px-5 py-3 font-bold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save profile'}</button>
           </form>

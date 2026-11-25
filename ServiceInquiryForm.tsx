@@ -2,7 +2,9 @@
 import React, { useState } from 'react';
 import { Button } from './components/Button';
 import { Input } from './components/Input';
+import { TelephoneInput } from './components/TelephoneInput';
 import { Label } from './components/Label';
+import { getTelephoneValidationError } from './telephoneValidation';
 import { Textarea } from './components/Textarea';
 import DropdownSelect from './components/DropdownSelect';
 import { FORMSPREE_ENDPOINT } from './config';
@@ -88,7 +90,8 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
     } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
       newErrors.email = "Email address is invalid.";
     }
-    if (!formData.phone.trim()) newErrors.phone = "Phone number is required.";
+    const phoneError = getTelephoneValidationError(formData.phone);
+    if (phoneError) newErrors.phone = phoneError;
     if (formData.message.trim() && formData.message.trim().length < 10) {
       newErrors.message = "Message must be at least 10 characters long.";
     }
@@ -290,7 +293,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                 </div>
                  <div>
                     <Label htmlFor="phone">Phone Number</Label>
-                    <Input id="phone" name="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'si-phone-error' : undefined} />
+                    <TelephoneInput id="phone" name="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'si-phone-error' : undefined} />
                     {errors.phone && <p id="si-phone-error" className="text-red-600 text-sm mt-1">{errors.phone}</p>}
                 </div>
             </div>
