@@ -870,6 +870,77 @@ test('wholesale application volume dropdown submits with the application', { tim
   }
 });
 
+test('wholesale WhatsApp buttons retain their prefilled messages', { timeout: 60_000 }, async () => {
+  const cases = [
+    {
+      path: '/partners/wholesale',
+      serviceText: '*New Wholesale Partner Application*',
+      fill: async (form: import('playwright-core').Locator) => {
+        await form.locator('#companyName').fill('WhatsApp Test Company');
+        await form.locator('#contactName').fill('WhatsApp Browser Check');
+        await form.locator('#email').fill('whatsapp@example.test');
+        await form.locator('#phone').fill('0105550100');
+        await chooseFirstNativeOption(form.locator('#monthlyMinutes'));
+        await form.locator('#businessDescription').fill('Checking the personalized WhatsApp link.');
+        await form.locator('#privacy').check();
+      },
+      expectedMessageText: '*Company:* WhatsApp Test Company',
+    },
+    {
+      path: '/partners/wholesale/billing-platform',
+      serviceText: '*New Service Inquiry: VoIP Billing Platform Demo*',
+      fill: async (form: import('playwright-core').Locator) => {
+        await form.locator('#name').fill('WhatsApp Browser Check');
+        await form.locator('#company').fill('WhatsApp Test Company');
+        await form.locator('#email').fill('whatsapp@example.test');
+        await form.locator('#phone').fill('0105550100');
+        await form.locator('#privacy').check();
+      },
+      expectedMessageText: '*Name:* WhatsApp Browser Check',
+    },
+    {
+      path: '/partners/wholesale/voice-rates',
+      serviceText: '*New Service Inquiry: Wholesale Rate Sheet Request*',
+      fill: async (form: import('playwright-core').Locator) => {
+        await form.locator('#name').fill('WhatsApp Browser Check');
+        await form.locator('#company').fill('WhatsApp Test Company');
+        await form.locator('#email').fill('whatsapp@example.test');
+        await form.locator('#phone').fill('0105550100');
+        await chooseFirstNativeOption(form.locator('#tier'));
+        await form.locator('#privacy').check();
+      },
+      expectedMessageText: '*Name:* WhatsApp Browser Check',
+    },
+  ];
+
+  for (const scenario of cases) {
+    const page = await openPage(scenario.path, [], true, 1280, 900, false, async (page) => {
+      await page.addInitScript({
+        content: `window.open = (url) => {
+          window.__openedWhatsApp = String(url);
+          return null;
+        };`,
+      });
+    });
+    try {
+      const form = page.locator('form').last();
+      await form.waitFor({ state: 'visible' });
+      await scenario.fill(form);
+      await form.getByRole('link', { name: 'WhatsApp', exact: true }).click();
+
+      const openedUrl = await page.evaluate(() => window.__openedWhatsApp);
+      assert.ok(openedUrl, `${scenario.path} should open WhatsApp`);
+      const whatsappUrl = new URL(openedUrl);
+      assert.equal(whatsappUrl.origin, 'https://wa.me');
+      const message = whatsappUrl.searchParams.get('text') || '';
+      assert.ok(message.includes(scenario.serviceText), `${scenario.path} should retain its message subject`);
+      assert.ok(message.includes(scenario.expectedMessageText), `${scenario.path} should include the entered contact details`);
+    } finally {
+      await page.close();
+    }
+  }
+});
+
 test('wholesale application, demo, and rate sheet submit without JavaScript', { timeout: 60_000 }, async () => {
   const cases = [
     {
@@ -924,6 +995,11 @@ test('wholesale application, demo, and rate sheet submit without JavaScript', { 
       await form.waitFor({ state: 'visible' });
       assert.equal(await form.getAttribute('action'), FORMSPREE_ENDPOINT);
       assert.equal(await form.getAttribute('method'), 'POST');
+      assert.equal(
+        await form.getByRole('link', { name: 'WhatsApp', exact: true }).getAttribute('href'),
+        'https://wa.me/27836000152',
+        `${scenario.path} should provide a direct WhatsApp link without JavaScript`,
+      );
       await page.route(formSubmissionRoute, async (route) => {
         body = route.request().postData() || '';
         await route.fulfill({
