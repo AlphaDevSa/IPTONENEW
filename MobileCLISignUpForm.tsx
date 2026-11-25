@@ -5,6 +5,7 @@ import { Input } from './components/Input';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
 import { submitOrderEmail } from './orderEmailSubmission';
+import { MOBILE_CLI_DID_MONTHLY_PRICE } from './mobileCliPricing';
 
 interface CliRange {
     name: string;
@@ -228,7 +229,7 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
                                     aria-invalid={!!errors.cliQty}
                                 />
                                 {errors.cliQty && <p className="text-red-600 text-xs mt-1">{errors.cliQty}</p>}
-                                <p className="text-xs text-gray-500 mt-2">R{didPrice > 0 ? didPrice : 49} per DID per month.</p>
+                                <p className="text-xs text-gray-500 mt-2">R{didPrice > 0 ? didPrice : MOBILE_CLI_DID_MONTHLY_PRICE} per DID per month.</p>
                             </div>
                         </div>
                     </div>

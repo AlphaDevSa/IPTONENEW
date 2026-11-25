@@ -1,0 +1,1 @@
+export const MOBILE_CLI_DID_MONTHLY_PRICE = 89;

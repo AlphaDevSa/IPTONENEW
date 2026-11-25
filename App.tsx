@@ -228,7 +228,7 @@ export const pageMetadata: { [key: string]: { title: string; description: string
   },
   '/services/mobile-cli': {
     title: 'Mobile CLI Services for South African Teams | IPT One',
-    description: 'Improve outbound contactability with South African mobile CLIs. Choose Vodacom 082/076, MTN 083 or network neutral 077 ranges at R49 per DID per month.',
+    description: 'Improve outbound contactability with South African mobile CLIs. Choose Vodacom 082/076, MTN 083 or network neutral 077 ranges at R89 per DID per month.',
     keywords: "Mobile CLI, Caller Line Identifier, Outbound CLI, SA Mobile Numbers, 083 Number, 082 Number, 077 Number, Outbound Caller ID, Contactability, Answer Rates",
   },
   '/services/number-rotation': {

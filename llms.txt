@@ -68,7 +68,7 @@ This file gives AI assistants, LLMs and answer engines (ChatGPT, Google AI Overv
 ## Numbers, CLI and Contactability
 
 - [Landline Numbers](https://iptone.co.za/services/landline-numbers): Virtual geographic landline numbers for South African cities, with rental available monthly or annually.
-- [Mobile CLI](https://iptone.co.za/services/mobile-cli): South African mobile calling line identity for outbound campaigns at R49 per DID per month. Available on Vodacom (082, 076), MTN (083) and Network Neutral (077) ranges.
+- [Mobile CLI](https://iptone.co.za/services/mobile-cli): South African mobile calling line identity for outbound campaigns at R89 per DID per month. Available on Vodacom (082, 076), MTN (083) and Network Neutral (077) ranges.
 - [Number Rotation - MobiCaller](https://iptone.co.za/services/number-rotation): Automatic CLI rotation and spam reputation monitoring (spam checks against Truecaller). MobiCaller+ adds a preferred business name.
 - [Landline Deal](https://iptone.co.za/landline-deal): Landline number promotion.
 

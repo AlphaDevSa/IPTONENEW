@@ -7,6 +7,7 @@ import CtaSection from './components/CtaSection';
 import Accordion from './Accordion';
 import Modal from './Modal';
 import MobileCLISignUpForm from './MobileCLISignUpForm';
+import { MOBILE_CLI_DID_MONTHLY_PRICE } from './mobileCliPricing';
 
 const MobileCLIPage: React.FC = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -22,7 +23,7 @@ const MobileCLIPage: React.FC = () => {
             name: "Network Neutral",
             codes: "077",
             value: "Network Neutral - 077",
-            price: 49,
+            price: MOBILE_CLI_DID_MONTHLY_PRICE,
             desc: "A 077 range that is not tied to a single mobile network operator.",
             accent: "from-slate-600 to-gray-900"
         },
@@ -30,7 +31,7 @@ const MobileCLIPage: React.FC = () => {
             name: "MTN",
             codes: "083",
             value: "MTN - 083",
-            price: 49,
+            price: MOBILE_CLI_DID_MONTHLY_PRICE,
             desc: "Present 083 mobile numbers that customers recognise.",
             accent: "from-amber-400 to-orange-500"
         },
@@ -38,7 +39,7 @@ const MobileCLIPage: React.FC = () => {
             name: "Vodacom",
             codes: "082 / 076",
             value: "Vodacom - 082 / 076",
-            price: 49,
+            price: MOBILE_CLI_DID_MONTHLY_PRICE,
             desc: "Use 082 or 076 mobile numbers for your outbound calls.",
             accent: "from-brand-blue to-blue-600"
         },
@@ -51,7 +52,7 @@ const MobileCLIPage: React.FC = () => {
         },
         {
             q: "Which networks can I choose from?",
-            a: "We offer CLI ranges on Vodacom (082 / 076), MTN (083) and network neutral (077) ranges. Every range is billed at R49 per DID per month."
+            a: `We offer CLI ranges on Vodacom (082 / 076), MTN (083) and network neutral (077) ranges. Every range is billed at R${MOBILE_CLI_DID_MONTHLY_PRICE} per DID per month.`
         },
         {
             q: "What does network neutral mean?",
@@ -211,7 +212,7 @@ const MobileCLIPage: React.FC = () => {
                                                 <p className="text-xs text-gray-500">Dialing code {range.codes}</p>
                                             </div>
                                         </div>
-                                        <span className="text-sm font-bold text-brand-blue whitespace-nowrap">R49 / DID pm</span>
+                                        <span className="text-sm font-bold text-brand-blue whitespace-nowrap">R{range.price} / DID pm</span>
                                     </div>
                                 ))}
                             </div>
@@ -226,7 +227,7 @@ const MobileCLIPage: React.FC = () => {
                     <div className="text-center mb-12">
                         <span className="text-brand-blue font-bold tracking-wider uppercase text-sm">Choose Your Range</span>
                         <h2 className="text-3xl font-bold text-gray-900 mt-2">Offer a selection of Vodacom, MTN or Network Neutral</h2>
-                        <p className="text-lg text-gray-600 max-w-2xl mx-auto mt-4">Every range is billed at R49 per DID per month. Select a range to start your sign up.</p>
+                        <p className="text-lg text-gray-600 max-w-2xl mx-auto mt-4">Every range is billed at R{MOBILE_CLI_DID_MONTHLY_PRICE} per DID per month. Select a range to start your sign up.</p>
                     </div>
                     <div className="grid md:grid-cols-3 gap-8">
                         {cliRanges.map(range => (
@@ -237,7 +238,7 @@ const MobileCLIPage: React.FC = () => {
                                 <h3 className="text-xl font-bold text-gray-900 mb-1">{range.name}</h3>
                                 <p className="text-sm text-gray-500 mb-4">Dialing code {range.codes}</p>
                                 <div className="flex items-end gap-2 mb-4">
-                                    <div className="text-4xl font-extrabold text-brand-blue leading-none">R49</div>
+                                    <div className="text-4xl font-extrabold text-brand-blue leading-none">R{range.price}</div>
                                     <div className="text-gray-500 mb-1 text-sm">per DID / month</div>
                                 </div>
                                 <p className="text-gray-600 text-sm mb-6">{range.desc}</p>

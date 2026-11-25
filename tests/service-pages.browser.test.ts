@@ -763,6 +763,9 @@ test('Mobile CLI order dropdowns select a range and bundle before submitting', {
   const page = await openPage('/services/mobile-cli');
   const submissions = await mockSuccessfulFormspree(page);
   try {
+    const rangePricing = await page.locator('#cli-options').innerText();
+    assert.match(rangePricing, /R89/);
+    assert.doesNotMatch(rangePricing, /R49/);
     await page.getByRole('button', { name: 'Choose Your CLI Range', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Sign Up for Mobile CLI' });
     await dialog.waitFor({ state: 'visible' });
@@ -775,6 +778,7 @@ test('Mobile CLI order dropdowns select a range and bundle before submitting', {
     await form.locator('#email').fill('mobile-cli@example.test');
     await form.locator('#contactNumber').fill('0105550100');
     await form.locator('#cliQty').fill('1');
+    await dialog.getByText('Monthly Recurring: R188.00', { exact: true }).waitFor({ state: 'visible' });
     await form.locator('#terms').check();
 
     await form.getByRole('button', { name: 'Complete Sign Up', exact: true }).click();
