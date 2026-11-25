@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import compression from 'compression';
 import express from 'express';
 import { Pool, type PoolClient } from 'pg';
 import { createServer as createViteServer } from 'vite';
@@ -29,6 +30,7 @@ await seedDefaultAffiliateWelcomeTemplate(pool);
 app.use('/api', blockCrossOriginApiMutations);
 app.use(express.json({ limit: '32kb' }));
 app.use(express.urlencoded({ extended: true, limit: '32kb' }));
+app.use(compression());
 app.use('/api', loadAuthUser(pool));
 app.use('/api', protectApiAccess);
 
