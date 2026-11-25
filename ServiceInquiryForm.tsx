@@ -13,6 +13,7 @@ interface ServiceInquiryFormProps {
     serviceName: string;
     tierOptions?: { value: string; label: string }[];
     includeAddressFields?: boolean;
+    nativeSubmission?: boolean;
 }
 
 interface FormErrors {
@@ -52,6 +53,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
   serviceName,
   tierOptions = [],
   includeAddressFields = false,
+  nativeSubmission = false,
 }) => {
   const [formData, setFormData] = useState({ 
       name: "", 
@@ -151,7 +153,8 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                 ...commonFormData,
                 ...(includeAddressFields ? { streetAddress, suburb, city, province, postalCode } : {}),
                 ...(serviceName === 'Wholesale Rate Sheet Request' ? { tier } : {}),
-                _subject: `New Service Inquiry: ${serviceName}`
+                privacy: acceptedPrivacy ? 'accepted' : '',
+                _subject: `New Service Inquiry: ${serviceName}`,
             }),
         });
 
@@ -243,29 +246,36 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
     <>
         <h2 className="text-2xl font-bold text-gray-900 mb-2">Inquire about {serviceName}</h2>
         <p className="text-gray-500 mb-8">Fill out the form and our team will get back to you with a personalized quote.</p>
-        <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+        <form
+            action={nativeSubmission ? FORMSPREE_ENDPOINT : undefined}
+            method={nativeSubmission ? 'POST' : undefined}
+            onSubmit={handleSubmit}
+            className="space-y-6"
+            noValidate
+        >
+            {nativeSubmission && <input type="hidden" name="_subject" value={`New Service Inquiry: ${serviceName}`} />}
             {status === 'error' && <p className="text-red-600 text-center bg-red-50 p-3 rounded-md">Something went wrong. Please try again or contact us directly.</p>}
             <div className="grid sm:grid-cols-2 gap-6">
                 <div>
                     <Label htmlFor="name">Full Name</Label>
-                    <Input id="name" value={formData.name} onChange={handleChange} className={errors.name ? 'border-red-500' : ''} aria-invalid={!!errors.name} aria-describedby={errors.name ? 'si-name-error' : undefined} />
+                    <Input id="name" name="name" value={formData.name} onChange={handleChange} className={errors.name ? 'border-red-500' : ''} aria-invalid={!!errors.name} aria-describedby={errors.name ? 'si-name-error' : undefined} />
                     {errors.name && <p id="si-name-error" className="text-red-600 text-sm mt-1">{errors.name}</p>}
                 </div>
                  <div>
                     <Label htmlFor="company">Company</Label>
-                    <Input id="company" value={formData.company} onChange={handleChange} className={errors.company ? 'border-red-500' : ''} aria-invalid={!!errors.company} aria-describedby={errors.company ? 'si-company-error' : undefined} />
+                    <Input id="company" name="company" value={formData.company} onChange={handleChange} className={errors.company ? 'border-red-500' : ''} aria-invalid={!!errors.company} aria-describedby={errors.company ? 'si-company-error' : undefined} />
                     {errors.company && <p id="si-company-error" className="text-red-600 text-sm mt-1">{errors.company}</p>}
                 </div>
             </div>
              <div className="grid sm:grid-cols-2 gap-6">
                 <div>
                     <Label htmlFor="email">Email Address</Label>
-                    <Input id="email" type="email" value={formData.email} onChange={handleChange} className={errors.email ? 'border-red-500' : ''} aria-invalid={!!errors.email} aria-describedby={errors.email ? 'si-email-error' : undefined} />
+                    <Input id="email" name="email" type="email" value={formData.email} onChange={handleChange} className={errors.email ? 'border-red-500' : ''} aria-invalid={!!errors.email} aria-describedby={errors.email ? 'si-email-error' : undefined} />
                     {errors.email && <p id="si-email-error" className="text-red-600 text-sm mt-1">{errors.email}</p>}
                 </div>
                  <div>
                     <Label htmlFor="phone">Phone Number</Label>
-                    <Input id="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'si-phone-error' : undefined} />
+                    <Input id="phone" name="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'si-phone-error' : undefined} />
                     {errors.phone && <p id="si-phone-error" className="text-red-600 text-sm mt-1">{errors.phone}</p>}
                 </div>
             </div>
@@ -280,6 +290,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                         <Label htmlFor="streetAddress">Street Address</Label>
                         <Input
                             id="streetAddress"
+                            name="streetAddress"
                             value={formData.streetAddress}
                             onChange={handleChange}
                             className={errors.streetAddress ? 'border-red-500' : ''}
@@ -293,6 +304,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                             <Label htmlFor="suburb">Suburb</Label>
                             <Input
                                 id="suburb"
+                                name="suburb"
                                 value={formData.suburb}
                                 onChange={handleChange}
                                 className={errors.suburb ? 'border-red-500' : ''}
@@ -305,6 +317,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                             <Label htmlFor="city">City</Label>
                             <Input
                                 id="city"
+                                name="city"
                                 value={formData.city}
                                 onChange={handleChange}
                                 className={errors.city ? 'border-red-500' : ''}
@@ -330,6 +343,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                             <Label htmlFor="postalCode">Postal Code</Label>
                             <Input
                                 id="postalCode"
+                                name="postalCode"
                                 value={formData.postalCode}
                                 onChange={handleChange}
                                 className={errors.postalCode ? 'border-red-500' : ''}
@@ -346,7 +360,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                 <>
                     <div>
                         <Label htmlFor="extensions">How many Agents / Seats required?</Label>
-                        <select id="extensions" value={formData.extensions} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.extensions ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.extensions}>
+                        <select id="extensions" name="extensions" value={formData.extensions} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.extensions ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.extensions}>
                             <option value="">Select an option...</option>
                             <option value="1-10">1 to 10</option>
                             <option value="11-25">11 to 25</option>
@@ -358,7 +372,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                     </div>
                     <div>
                         <Label htmlFor="minutes">Estimated Monthly Minutes</Label>
-                        <select id="minutes" value={formData.minutes} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.minutes ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.minutes}>
+                        <select id="minutes" name="minutes" value={formData.minutes} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.minutes ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.minutes}>
                             <option value="">Select an option...</option>
                             <option value="0-5000">0 to 5000</option>
                             <option value="5001-10000">5001 to 10 000</option>
@@ -371,7 +385,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                     <div className="grid sm:grid-cols-2 gap-6">
                         <div>
                             <Label htmlFor="mobileCli">Do you require Mobile CLI Numbers?</Label>
-                            <select id="mobileCli" value={formData.mobileCli} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.mobileCli ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.mobileCli}>
+                            <select id="mobileCli" name="mobileCli" value={formData.mobileCli} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.mobileCli ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.mobileCli}>
                                 <option value="">Select an option...</option>
                                 <option value="Yes">Yes</option>
                                 <option value="No">No</option>
@@ -380,7 +394,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                         </div>
                         <div>
                             <Label htmlFor="numberRotation">Do you require Number rotation?</Label>
-                            <select id="numberRotation" value={formData.numberRotation} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.numberRotation ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.numberRotation}>
+                            <select id="numberRotation" name="numberRotation" value={formData.numberRotation} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.numberRotation ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.numberRotation}>
                                 <option value="">Select an option...</option>
                                 <option value="Yes">Yes</option>
                                 <option value="No">No</option>
@@ -394,7 +408,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
             {serviceName === 'VitalPBX Platform' && (
                 <div>
                     <Label htmlFor="extensions">Extensions Required</Label>
-                    <select id="extensions" value={formData.extensions} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.extensions ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.extensions}>
+                    <select id="extensions" name="extensions" value={formData.extensions} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.extensions ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.extensions}>
                         <option value="">Select an option...</option>
                         <option value="1-10">1 to 10</option>
                         <option value="11-20">11 to 20</option>
@@ -409,7 +423,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
             {serviceName === 'Number Rotation Inquiry' && (
                 <div>
                     <Label htmlFor="numberRotationPackage">Choose a Number Rotation package</Label>
-                    <select id="numberRotationPackage" value={formData.numberRotationPackage} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.numberRotationPackage ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.numberRotationPackage}>
+                    <select id="numberRotationPackage" name="numberRotationPackage" value={formData.numberRotationPackage} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.numberRotationPackage ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.numberRotationPackage}>
                         <option value="">Select an option...</option>
                         <option value="Mobi-caller 1 — 20 DID Pool — R2 159 / month">Mobi-caller 1 — 20 DID Pool — R2 159 / month</option>
                         <option value="Mobi-caller 2 — 50 DID Pool — R5 039 / month">Mobi-caller 2 — 50 DID Pool — R5 039 / month</option>
@@ -427,7 +441,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                 <>
                     <div>
                         <Label htmlFor="agents">How many Agents / Seats required?</Label>
-                        <select id="agents" value={formData.agents} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.agents ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.agents}>
+                        <select id="agents" name="agents" value={formData.agents} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.agents ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.agents}>
                             <option value="">Select an option...</option>
                             <option value="1-10">1 to 10</option>
                             <option value="11-25">11 to 25</option>
@@ -440,7 +454,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                     </div>
                     <div>
                         <Label htmlFor="minutes">How many monthly minutes do you require?</Label>
-                        <select id="minutes" value={formData.minutes} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.minutes ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.minutes}>
+                        <select id="minutes" name="minutes" value={formData.minutes} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.minutes ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.minutes}>
                             <option value="">Select an option...</option>
                             <option value="0-5000">0 to 5000</option>
                             <option value="5001-10000">5001 to 10 000</option>
@@ -454,7 +468,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                     <div className="grid sm:grid-cols-2 gap-6">
                         <div>
                             <Label htmlFor="mobileCli">Do you require Mobile CLI?</Label>
-                            <select id="mobileCli" value={formData.mobileCli} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.mobileCli ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.mobileCli}>
+                            <select id="mobileCli" name="mobileCli" value={formData.mobileCli} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.mobileCli ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.mobileCli}>
                                 <option value="">Select an option...</option>
                                 <option value="Yes">Yes</option>
                                 <option value="No">No</option>
@@ -463,7 +477,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                         </div>
                         <div>
                             <Label htmlFor="numberRotation">Do you require Number Rotation?</Label>
-                            <select id="numberRotation" value={formData.numberRotation} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.numberRotation ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.numberRotation}>
+                            <select id="numberRotation" name="numberRotation" value={formData.numberRotation} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.numberRotation ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.numberRotation}>
                                 <option value="">Select an option...</option>
                                 <option value="Yes">Yes</option>
                                 <option value="No">No</option>
@@ -479,6 +493,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                     <Label htmlFor="tier">Monthly Volume Tier</Label>
                     <select
                         id="tier"
+                        name="tier"
                         value={formData.tier}
                         onChange={handleChange}
                         className={`flex h-10 w-full rounded-md border bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.tier ? 'border-red-500' : 'border-gray-300'}`}
@@ -496,7 +511,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
 
             <div>
                 <Label htmlFor="message">Message (Optional)</Label>
-                <Textarea id="message" value={formData.message} onChange={handleChange} rows={4} className={errors.message ? 'border-red-500' : ''} aria-invalid={!!errors.message} aria-describedby={errors.message ? 'si-message-error' : undefined} />
+                <Textarea id="message" name="message" value={formData.message} onChange={handleChange} rows={4} className={errors.message ? 'border-red-500' : ''} aria-invalid={!!errors.message} aria-describedby={errors.message ? 'si-message-error' : undefined} />
                 {errors.message && <p id="si-message-error" className="text-red-600 text-sm mt-1">{errors.message}</p>}
             </div>
 
@@ -504,6 +519,8 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                 <input
                     type="checkbox"
                     id="privacy"
+                    name="privacy"
+                    value="accepted"
                     checked={acceptedPrivacy}
                     onChange={(e) => setAcceptedPrivacy(e.target.checked)}
                     className="mt-1 h-4 w-4 rounded border-gray-300 text-brand-blue focus:ring-brand-blue"

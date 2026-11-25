@@ -130,6 +130,56 @@ const limitPublicSubmission = createRateLimiter('public-form-submission', 30, 10
 
 const nativeSuccessHtml = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Request received | IPT One</title><body style="font-family:Arial,sans-serif;margin:0;background:#f3f6fb;color:#172033"><main style="max-width:560px;margin:10vh auto;padding:32px;background:white;border:1px solid #dbe3ef;border-radius:16px"><h1>Thank you — we received your request.</h1><p>Our team will review it and contact you.</p><a href="https://iptone.co.za" style="color:#2052d5;font-weight:bold">Back to IPT One</a></main></body></html>`;
 
+const wholesaleFormValidation = (fields: FormFields) => {
+  const subject = fields._subject || '';
+  const errors: string[] = [];
+  const required = (field: string, label: string) => {
+    if (!fields[field]?.trim()) errors.push(`${label} is required.`);
+  };
+  const validEmail = (value: string) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+
+  if (subject.startsWith('New Wholesale Partner Application')) {
+    required('companyName', 'Company name');
+    required('contactName', 'Contact name');
+    required('phone', 'Phone number');
+    required('businessDescription', 'Business description');
+    if (!fields.email?.trim()) errors.push('Email address is required.');
+    else if (!validEmail(fields.email)) errors.push('Enter a valid email address.');
+    if (!['0-50k', '50k-250k', '250k-1m', '1m+'].includes(fields.monthlyMinutes || '')) {
+      errors.push('Select an estimated monthly voice minutes range.');
+    }
+  } else if (subject === 'New Service Inquiry: VoIP Billing Platform Demo'
+    || subject === 'New Service Inquiry: Wholesale Rate Sheet Request') {
+    required('name', 'Full name');
+    required('company', 'Company name');
+    required('phone', 'Phone number');
+    if (!fields.email?.trim()) errors.push('Email address is required.');
+    else if (!validEmail(fields.email)) errors.push('Enter a valid email address.');
+    if (subject === 'New Service Inquiry: Wholesale Rate Sheet Request'
+      && !['Standard', 'Silver', 'Gold', 'Platinum'].includes(fields.tier || '')) {
+      errors.push('Select a monthly volume tier.');
+    }
+    if (fields.message?.trim() && fields.message.trim().length < 10) {
+      errors.push('Message must be at least 10 characters when provided.');
+    }
+  } else {
+    return null;
+  }
+
+  if (fields.privacy !== 'accepted') errors.push('Accept the privacy policy to continue.');
+  return errors;
+};
+
+const nativeWholesaleValidationHtml = (errors: string[], subject: string) => {
+  const retryUrl = subject.startsWith('New Wholesale Partner Application')
+    ? '/partners/wholesale#wholesale-application-form'
+    : subject === 'New Service Inquiry: VoIP Billing Platform Demo'
+      ? '/partners/wholesale/billing-platform#demo'
+      : '/partners/wholesale/voice-rates#wholesale-rate-sheet-request';
+  const items = errors.map((error) => `<li>${escapeHtmlAttribute(error)}</li>`).join('');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Check your request | IPT One</title></head><body style="font-family:Arial,sans-serif;margin:0;background:#f3f6fb;color:#172033"><main style="max-width:600px;margin:10vh auto;padding:32px;background:#fff;border:1px solid #dbe3ef;border-radius:16px"><h1>Check your request details</h1><p>We did not send your request. Please correct the following and submit the form again:</p><ul>${items}</ul><p>Your entries may still be available if you return using your browser’s Back button.</p><a href="${retryUrl}">Return to the form</a></main></body></html>`;
+};
+
 const PBX_SIGNUP_RETRY_PATHS: Record<string, string> = {
   '/services/hosted-pbx/vitalpbx': '#vitalpbx-signup-modal',
   '/services/hosted-pbx/vodia': '#vodia-signup-modal',
@@ -221,6 +271,17 @@ export function createFormSubmissionRouter(
       fields = sanitizeSubmissionFields(request.body);
     } catch (error) {
       return response.status(400).json({ error: error instanceof Error ? error.message : 'Check the form details and try again.' });
+    }
+
+    const validationErrors = wholesaleFormValidation(fields);
+    if (validationErrors?.length) {
+      if (request.is('application/x-www-form-urlencoded') || request.is('multipart/form-data')) {
+        return response.status(400).type('html').send(nativeWholesaleValidationHtml(validationErrors, fields._subject || ''));
+      }
+      return response.status(400).json({
+        error: 'Please correct the form details and submit again.',
+        errors: validationErrors,
+      });
     }
 
     let submission: { id: number; captureToken: string } | null = null;

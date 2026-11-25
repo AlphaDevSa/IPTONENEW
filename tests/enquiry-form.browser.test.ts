@@ -84,6 +84,14 @@ const scenarios: FormScenario[] = [
     serviceVariant: 'tier',
   },
   {
+    label: 'Wholesale billing platform demo',
+    path: '/partners/wholesale/billing-platform',
+    submitButton: 'Get a Quote',
+    successText: 'Thank you!',
+    errorText: 'Something went wrong. Please try again or contact us directly.',
+    kind: 'service',
+  },
+  {
     label: 'Number rotation quote',
     path: '/services/number-rotation',
     submitButton: 'Get a Quote',

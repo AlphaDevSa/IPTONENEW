@@ -870,6 +870,84 @@ test('wholesale application volume dropdown submits with the application', { tim
   }
 });
 
+test('wholesale application, demo, and rate sheet submit without JavaScript', { timeout: 60_000 }, async () => {
+  const cases = [
+    {
+      path: '/partners/wholesale',
+      expectedSubject: 'New Wholesale Partner Application: New applicant',
+      fill: async (form: import('playwright-core').Locator) => {
+        await form.locator('#companyName').fill('No JavaScript Telecoms');
+        await form.locator('#contactName').fill('No JavaScript Applicant');
+        await form.locator('#email').fill('no-js@example.test');
+        await form.locator('#phone').fill('0105550100');
+        await chooseFirstNativeOption(form.locator('#monthlyMinutes'));
+        await form.locator('#businessDescription').fill('Wholesale application submitted with JavaScript disabled.');
+        await form.locator('#privacy').check();
+      },
+      submitLabel: 'Submit Application',
+      expectedFields: ['companyName', 'contactName', 'email', 'phone', 'monthlyMinutes', 'businessDescription', 'privacy'],
+    },
+    {
+      path: '/partners/wholesale/billing-platform',
+      expectedSubject: 'New Service Inquiry: VoIP Billing Platform Demo',
+      fill: async (form: import('playwright-core').Locator) => {
+        await form.locator('#name').fill('No JavaScript Applicant');
+        await form.locator('#company').fill('No JavaScript Telecoms');
+        await form.locator('#email').fill('no-js@example.test');
+        await form.locator('#phone').fill('0105550100');
+        await form.locator('#privacy').check();
+      },
+      submitLabel: 'Get a Quote',
+      expectedFields: ['name', 'company', 'email', 'phone', 'privacy'],
+    },
+    {
+      path: '/partners/wholesale/voice-rates',
+      expectedSubject: 'New Service Inquiry: Wholesale Rate Sheet Request',
+      fill: async (form: import('playwright-core').Locator) => {
+        await form.locator('#name').fill('No JavaScript Applicant');
+        await form.locator('#company').fill('No JavaScript Telecoms');
+        await form.locator('#email').fill('no-js@example.test');
+        await form.locator('#phone').fill('0105550100');
+        await chooseFirstNativeOption(form.locator('#tier'));
+        await form.locator('#privacy').check();
+      },
+      submitLabel: 'Get a Quote',
+      expectedFields: ['name', 'company', 'email', 'phone', 'tier', 'privacy'],
+    },
+  ];
+
+  for (const scenario of cases) {
+    const page = await openPage(scenario.path, [], false);
+    let body = '';
+    try {
+      const form = page.locator('form').filter({ has: page.locator('button[type="submit"]') }).last();
+      await form.waitFor({ state: 'visible' });
+      assert.equal(await form.getAttribute('action'), FORMSPREE_ENDPOINT);
+      assert.equal(await form.getAttribute('method'), 'POST');
+      await page.route(formSubmissionRoute, async (route) => {
+        body = route.request().postData() || '';
+        await route.fulfill({
+          status: 200,
+          contentType: 'text/html',
+          body: '<!doctype html><title>Request received</title><h1>Request received</h1>',
+        });
+      });
+      await scenario.fill(form);
+      await Promise.all([
+        page.waitForRequest((request) => request.url() === formSubmissionUrl && request.method() === 'POST'),
+        form.getByRole('button', { name: scenario.submitLabel, exact: true }).click(),
+      ]);
+      const submitted = new URLSearchParams(body);
+      assert.equal(submitted.get('_subject'), scenario.expectedSubject);
+      for (const field of scenario.expectedFields) assert.ok(submitted.get(field), `${field} should be submitted`);
+      assert.equal(submitted.get('email'), 'no-js@example.test');
+      await page.getByRole('heading', { name: 'Request received', exact: true }).waitFor({ state: 'visible' });
+    } finally {
+      await page.close();
+    }
+  }
+});
+
 test('service navigation still changes pages after hydration', { timeout: 45_000 }, async () => {
   const page = await openPage('/services/sip-trunks');
   try {

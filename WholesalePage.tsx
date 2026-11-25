@@ -73,6 +73,7 @@ const WholesalePage: React.FC = () => {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     ...formData,
+                    privacy: acceptedPrivacy ? 'accepted' : '',
                     _subject: `New Wholesale Partner Application: ${formData.companyName}`
                 }),
             });
@@ -451,7 +452,8 @@ const WholesalePage: React.FC = () => {
                                 <p className="text-lg">Your partner application has been successfully submitted. Our wholesale team will review your information and contact you within 24 hours.</p>
                             </div>
                         ) : (
-                            <form onSubmit={handleSubmit} className="space-y-8" noValidate>
+                            <form action={FORMSPREE_ENDPOINT} method="POST" onSubmit={handleSubmit} className="space-y-8" noValidate>
+                                <input type="hidden" name="_subject" value={`New Wholesale Partner Application: ${formData.companyName || 'New applicant'}`} />
                                 <div className="text-center mb-8">
                                     <h2 className="text-3xl font-bold text-gray-900">Apply for a Wholesale Account</h2>
                                     <p className="text-gray-600 mt-2">Join our network of successful service providers.</p>
@@ -462,35 +464,35 @@ const WholesalePage: React.FC = () => {
                                 <div className="grid sm:grid-cols-2 gap-6">
                                     <div>
                                         <Label htmlFor="companyName">Company Name</Label>
-                                        <Input id="companyName" value={formData.companyName} onChange={handleChange} className={errors.companyName ? 'border-red-500' : ''} />
+                                        <Input id="companyName" name="companyName" value={formData.companyName} onChange={handleChange} className={errors.companyName ? 'border-red-500' : ''} />
                                         {errors.companyName && <p className="text-red-600 text-sm mt-1">{errors.companyName}</p>}
                                     </div>
                                     <div>
                                         <Label htmlFor="contactName">Contact Name</Label>
-                                        <Input id="contactName" value={formData.contactName} onChange={handleChange} className={errors.contactName ? 'border-red-500' : ''} />
+                                        <Input id="contactName" name="contactName" value={formData.contactName} onChange={handleChange} className={errors.contactName ? 'border-red-500' : ''} />
                                         {errors.contactName && <p className="text-red-600 text-sm mt-1">{errors.contactName}</p>}
                                     </div>
                                 </div>
                                 <div className="grid sm:grid-cols-2 gap-6">
                                     <div>
                                         <Label htmlFor="email">Email Address</Label>
-                                        <Input id="email" type="email" value={formData.email} onChange={handleChange} className={errors.email ? 'border-red-500' : ''} />
+                                        <Input id="email" name="email" type="email" value={formData.email} onChange={handleChange} className={errors.email ? 'border-red-500' : ''} />
                                         {errors.email && <p className="text-red-600 text-sm mt-1">{errors.email}</p>}
                                     </div>
                                     <div>
                                         <Label htmlFor="phone">Phone Number</Label>
-                                        <Input id="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} />
+                                        <Input id="phone" name="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} />
                                         {errors.phone && <p className="text-red-600 text-sm mt-1">{errors.phone}</p>}
                                     </div>
                                 </div>
                                 <div>
                                     <Label htmlFor="website">Website URL (Optional)</Label>
-                                    <Input id="website" value={formData.website} onChange={handleChange} placeholder="https://" />
+                                    <Input id="website" name="website" value={formData.website} onChange={handleChange} placeholder="https://" />
                                 </div>
                                 
                                 <div>
                                     <Label htmlFor="monthlyMinutes">Estimated Monthly Voice Minutes</Label>
-                                    <select id="monthlyMinutes" value={formData.monthlyMinutes} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.monthlyMinutes ? 'border-red-500' : 'border-gray-300'}`}>
+                                    <select id="monthlyMinutes" name="monthlyMinutes" value={formData.monthlyMinutes} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.monthlyMinutes ? 'border-red-500' : 'border-gray-300'}`}>
                                         <option value="">Please select range...</option>
                                         <option value="0-50k">0 - 50,000</option>
                                         <option value="50k-250k">50,001 - 250,000</option>
@@ -502,7 +504,7 @@ const WholesalePage: React.FC = () => {
 
                                 <div>
                                     <Label htmlFor="businessDescription">Business Description</Label>
-                                    <Textarea id="businessDescription" placeholder="Briefly describe your business model and requirements..." value={formData.businessDescription} onChange={handleChange} rows={4} className={errors.businessDescription ? 'border-red-500' : ''} />
+                                    <Textarea id="businessDescription" name="businessDescription" placeholder="Briefly describe your business model and requirements..." value={formData.businessDescription} onChange={handleChange} rows={4} className={errors.businessDescription ? 'border-red-500' : ''} />
                                     {errors.businessDescription && <p className="text-red-600 text-sm mt-1">{errors.businessDescription}</p>}
                                 </div>
 
@@ -510,6 +512,8 @@ const WholesalePage: React.FC = () => {
                                     <input
                                         type="checkbox"
                                         id="privacy"
+                                        name="privacy"
+                                        value="accepted"
                                         checked={acceptedPrivacy}
                                         onChange={(e) => setAcceptedPrivacy(e.target.checked)}
                                         className="mt-1 h-4 w-4 rounded border-gray-300 text-brand-blue focus:ring-brand-blue"

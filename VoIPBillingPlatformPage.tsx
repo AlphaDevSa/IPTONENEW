@@ -406,7 +406,7 @@ const VoIPBillingPlatformPage: React.FC = () => {
                     </p>
                 </div>
                 
-                <ServiceInquiryForm serviceName="VoIP Billing Platform Demo" />
+                <ServiceInquiryForm serviceName="VoIP Billing Platform Demo" nativeSubmission />
             </div>
         </div>
       </section>

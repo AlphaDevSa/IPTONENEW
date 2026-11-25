@@ -1,0 +1,185 @@
+import assert from 'node:assert/strict';
+import { createServer, request as sendHttpRequest } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import express from 'express';
+import { test } from 'node:test';
+import type { Pool } from 'pg';
+import { createFormSubmissionRouter } from '../server/formSubmissions';
+
+const withServer = async (app: express.Express, run: (baseUrl: string) => Promise<void>) => {
+  const server = createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address() as AddressInfo;
+  try {
+    await run(`http://127.0.0.1:${address.port}`);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+};
+
+const postForm = (url: string, fields: Record<string, string>, referer: string) =>
+  new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const body = new URLSearchParams(fields).toString();
+    const request = sendHttpRequest(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Content-Length': Buffer.byteLength(body),
+        Referer: referer,
+      },
+    }, (response) => {
+      let responseBody = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk: string) => { responseBody += chunk; });
+      response.on('end', () => resolve({ status: response.statusCode || 0, body: responseBody }));
+    });
+    request.on('error', reject);
+    request.end(body);
+  });
+
+const validForms = [
+  {
+    path: '/partners/wholesale',
+    fields: {
+      companyName: 'Example Telecoms',
+      contactName: 'Sample Applicant',
+      email: 'applicant@example.invalid',
+      phone: '+27120000000',
+      website: 'https://example.invalid',
+      businessDescription: 'We provide internet and voice services to local businesses.',
+      monthlyMinutes: '50k-250k',
+      privacy: 'accepted',
+      _subject: 'New Wholesale Partner Application: Example Telecoms',
+    },
+  },
+  {
+    path: '/partners/wholesale/billing-platform',
+    fields: {
+      name: 'Sample Applicant',
+      company: 'Example Telecoms',
+      email: 'applicant@example.invalid',
+      phone: '+27120000000',
+      privacy: 'accepted',
+      _subject: 'New Service Inquiry: VoIP Billing Platform Demo',
+    },
+  },
+  {
+    path: '/partners/wholesale/voice-rates',
+    fields: {
+      name: 'Sample Applicant',
+      company: 'Example Telecoms',
+      email: 'applicant@example.invalid',
+      phone: '+27120000000',
+      tier: 'Gold',
+      message: 'Please send the current rate sheet.',
+      privacy: 'accepted',
+      _subject: 'New Service Inquiry: Wholesale Rate Sheet Request',
+    },
+  },
+];
+
+const createTestApp = (pool: Pool, received: Record<string, unknown>[]) => {
+  const app = express();
+  app.use(express.urlencoded({ extended: true }));
+  app.use(express.json());
+  app.use('/api/form-submissions', createFormSubmissionRouter(pool, async (_pool, fields, sourcePath) => {
+    received.push({ ...fields, sourcePath });
+    return { configured: true, sent: true, recipientCount: 1 };
+  }));
+  return app;
+};
+
+test('all three wholesale forms can post without JavaScript and reach submission delivery', async () => {
+  const inserts: unknown[][] = [];
+  let nextId = 0;
+  const pool = {
+    query: async (sql: string, values: unknown[] = []) => {
+      if (sql.includes('INSERT INTO form_submissions')) {
+        inserts.push(values);
+        return { rows: [{ id: ++nextId }], rowCount: 1 };
+      }
+      if (sql.includes('UPDATE form_submissions SET delivery_status')) return { rows: [], rowCount: 1 };
+      throw new Error(`Unexpected SQL in test: ${sql}`);
+    },
+  } as unknown as Pool;
+  const received: Record<string, unknown>[] = [];
+
+  await withServer(createTestApp(pool, received), async (baseUrl) => {
+    for (const form of validForms) {
+      const result = await postForm(
+        `${baseUrl}/api/form-submissions/forward`,
+        form.fields,
+        `${baseUrl}${form.path}`,
+      );
+      assert.equal(result.status, 200);
+      assert.match(result.body, /Thank you — we received your request/);
+    }
+  });
+
+  assert.equal(inserts.length, 3);
+  assert.equal(received.length, 3);
+  assert.deepEqual(received.map(({ _subject }) => _subject), validForms.map(({ fields }) => fields._subject));
+  assert.deepEqual(received.map(({ sourcePath }) => sourcePath), validForms.map(({ path }) => path));
+});
+
+test('invalid wholesale posts show specific feedback and are not delivered', async () => {
+  let inserted = false;
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('INSERT INTO form_submissions')) {
+        inserted = true;
+        return { rows: [{ id: 1 }], rowCount: 1 };
+      }
+      throw new Error(`Unexpected SQL in test: ${sql}`);
+    },
+  } as unknown as Pool;
+  const received: Record<string, unknown>[] = [];
+
+  await withServer(createTestApp(pool, received), async (baseUrl) => {
+    const invalidCases = [
+      {
+        path: '/partners/wholesale',
+        fields: { _subject: 'New Wholesale Partner Application: New applicant' },
+        feedback: /Company name is required/,
+      },
+      {
+        path: '/partners/wholesale/billing-platform',
+        fields: {
+          name: 'Sample Applicant',
+          company: 'Example Telecoms',
+          email: 'not-an-email',
+          phone: '+27120000000',
+          _subject: 'New Service Inquiry: VoIP Billing Platform Demo',
+        },
+        feedback: /Enter a valid email address/,
+      },
+      {
+        path: '/partners/wholesale/voice-rates',
+        fields: {
+          name: 'Sample Applicant',
+          company: 'Example Telecoms',
+          email: 'applicant@example.invalid',
+          phone: '+27120000000',
+          privacy: 'accepted',
+          _subject: 'New Service Inquiry: Wholesale Rate Sheet Request',
+        },
+        feedback: /Select a monthly volume tier/,
+      },
+    ];
+
+    for (const invalidCase of invalidCases) {
+      const result = await postForm(
+        `${baseUrl}/api/form-submissions/forward`,
+        invalidCase.fields,
+        `${baseUrl}${invalidCase.path}`,
+      );
+      assert.equal(result.status, 400);
+      assert.match(result.body, /Check your request details/);
+      assert.match(result.body, invalidCase.feedback);
+      assert.match(result.body, /We did not send your request/);
+    }
+  });
+
+  assert.equal(inserted, false);
+  assert.equal(received.length, 0);
+});
