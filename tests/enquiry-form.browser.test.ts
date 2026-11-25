@@ -280,7 +280,14 @@ const fillValidForm = async (
     await form.locator('#contactNumber').fill('0105550100');
     selectedFields.areaCode = await chooseNativeOption(form.locator('#areaCode'));
     selectedFields.minuteBundle = await chooseNativeOption(form.locator('#minuteBundle'));
-    selectedFields.numberRental = await chooseNativeOption(form.locator('#numberRental'));
+    const rentalSelect = form.locator('#numberRental');
+    const rentalOptions = (await rentalSelect.locator('option').allTextContents()).map((option) => option.trim());
+    assert.deepEqual(rentalOptions, [
+      'Select Rental Option...',
+      'Monthly Line Rental - R49 Per Month',
+      'Yearly Line Rental - R199 Per Year',
+    ]);
+    selectedFields.numberRental = await chooseNativeOption(rentalSelect);
     await form.locator('#terms').check();
   } else {
     await form.locator('#phone').fill('0105550100');

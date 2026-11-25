@@ -63,7 +63,7 @@ This file gives AI assistants, LLMs and answer engines (ChatGPT, Google AI Overv
 - [Hosted Extensions](https://iptone.co.za/services/hosted-pbx/ipt-hosted-extensions): Additional hosted extensions for existing PBX deployments.
 - [SIP Trunks](https://iptone.co.za/services/sip-trunks): SIP trunking for connecting existing on-premise PBX systems to the IPT One voice network.
 - [VoIP Solutions](https://iptone.co.za/services/voip-solutions): Business VoIP calling with competitive South African call rates.
-- [Number Porting](https://iptone.co.za/services/number-porting): Port existing geographic and non-geographic numbers to IPT One.
+- [Number Porting](https://iptone.co.za/services/number-porting): Port existing geographic and non-geographic numbers to IPT One for R200 per number per port. Choose R49 monthly or R199 yearly line rental and one shared monthly minute bundle per order.
 
 ## Numbers, CLI and Contactability
 

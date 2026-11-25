@@ -253,7 +253,7 @@ export const pageMetadata: { [key: string]: { title: string; description: string
   },
   '/services/number-porting': {
     title: 'Number Porting Services | Keep Your Business Number | IPT One',
-    description: 'Switching to IPT One is easy. We handle the full Number Porting (GNP) process so you keep your existing business telephone numbers.',
+    description: 'Port business numbers to IPT One for R200 per number, with monthly R49 or yearly R199 line rental and a shared monthly minute bundle.',
     keywords: "Number Porting, Port Phone Number, GNP, LNP, Keep My Number, Switch Telecoms, Number Migration, Business Number Porting, Porting SA",
   },
   '/services/call-center-solutions': {

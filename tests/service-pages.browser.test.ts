@@ -64,6 +64,49 @@ const hostedPbxPages = [
   },
 ] as const;
 
+for (const product of hostedPbxPages) {
+  test(`${product.path} order modal uses standard line rental rates`, { timeout: 60_000 }, async () => {
+    const page = await openPage(product.path);
+    try {
+      await page.getByRole('button', { name: product.orderButton }).first().click();
+      const modal = page.locator(`#${product.modalId} [role="dialog"]`);
+      await modal.waitFor({ state: 'visible' });
+
+      const nativeRentalSelect = modal.locator('select#numberRental');
+      if (await nativeRentalSelect.count()) {
+        const options = (await nativeRentalSelect.locator('option').allTextContents()).map((option) => option.trim());
+        assert.deepEqual(options, [
+          'Please select...',
+          'Monthly Line Rental - R49 Per Month',
+          'Yearly Line Rental - R199 Per Year',
+        ]);
+        await nativeRentalSelect.selectOption({ label: 'Monthly Line Rental - R49 Per Month' });
+      } else {
+        const customRentalDropdown = modal.locator('#numberRental');
+        await customRentalDropdown.click();
+        const listbox = page.getByRole('listbox').last();
+        const options = (await listbox.getByRole('option').allTextContents()).map((option) => option.trim());
+        assert.deepEqual(options, [
+          'Monthly Line Rental - R49 Per Month',
+          'Yearly Line Rental - R199 Per Year',
+        ]);
+        await listbox.getByRole('option', { name: 'Monthly Line Rental - R49 Per Month', exact: true }).click();
+      }
+      const rentalSummary = modal.getByText('Number Rental', { exact: true }).locator('..');
+      assert.match(await rentalSummary.innerText(), /R49[,.]00/);
+
+      if (await nativeRentalSelect.count()) {
+        await nativeRentalSelect.selectOption({ label: 'Yearly Line Rental - R199 Per Year' });
+      } else {
+        await chooseCustomOption(page, modal.locator('#numberRental'), 'Yearly Line Rental - R199 Per Year');
+      }
+      assert.match(await rentalSummary.innerText(), /R199[,.]00/);
+    } finally {
+      await page.close();
+    }
+  });
+}
+
 const lteAndDataSimPages = [
   { path: '/connectivity/lte-5g', heading: 'Wireless Speed, Unleashed.' },
   { path: '/connectivity/data-sim', heading: 'Pure Data, Pure Speed.' },
@@ -713,6 +756,8 @@ test('landline number order dropdowns update the summary and submit the selected
     const form = page.locator('#order-section form');
     await form.waitFor({ state: 'visible' });
     const areaCode = await chooseCustomOption(page, form.locator('#areaCode'), '010');
+    await chooseCustomOption(page, form.locator('#numberRental'), 'Yearly Rental (R199/yr)');
+    assert.ok((await page.locator('#order-section').innerText()).includes('R199'));
     const rental = await chooseCustomOption(page, form.locator('#numberRental'), 'Monthly Rental (R49/pm)');
     const bundle = await chooseCustomOption(page, form.locator('#minuteBundle'), '250 minutes - R99 pm');
     await form.locator('#name').fill('Landline Browser Check');
@@ -754,6 +799,67 @@ test('landline landing-page area-code dropdown submits the selected code', { tim
     assert.equal(submissions.length, 1);
     assert.equal(submissions[0].areaCode, areaCode);
     assert.equal(submissions[0].email, 'landing@example.test');
+  } finally {
+    await page.close();
+  }
+});
+
+test('number porting order supports multiple numbers, annual rental, and order-level bundle pricing', { timeout: 60_000 }, async () => {
+  const page = await openPage('/services/number-porting');
+  const submissions: Array<{ formKey: string; fields: Record<string, string> }> = [];
+  try {
+    await page.getByRole('button', { name: 'Build Your Port Order', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Number Porting Order' });
+    await dialog.waitFor({ state: 'visible' });
+    const form = dialog.locator('form');
+    const orderSummary = dialog.locator('#porting-summary-heading').locator('..');
+    const monthlySummary = await orderSummary.innerText();
+    assert.match(monthlySummary, /Porting \(1 × R200\)\s+R200\.00/);
+    assert.match(monthlySummary, /R249\.00/);
+    assert.match(monthlySummary, /Monthly recurring\s+R49\.00/);
+    await form.locator('#name').fill('Number Porting Browser Check');
+    await form.locator('#company').fill('Automated Test Company');
+    await form.locator('#email').fill('porting@example.test');
+    await form.locator('#contactNumber').fill('0105550100');
+    await form.locator('#portedNumber-1').fill('010 555 0123');
+    await dialog.getByRole('button', { name: 'Add another number', exact: true }).click();
+    await form.locator('#portedNumber-2').fill('011 555 0124');
+    await dialog.getByRole('radio', { name: /Yearly rental.*R199 per number/ }).check();
+    await form.locator('#minuteBundle').selectOption('250 minutes');
+    await form.locator('#terms').check();
+
+    const summary = await orderSummary.innerText();
+    assert.match(summary, /Porting \(2 × R200\)\s+R400\.00/);
+    assert.match(summary, /R897\.00/);
+    assert.match(summary, /Monthly recurring\s+R99\.00/);
+
+    await page.route('**/api/order-emails/submit', async (route) => {
+      const body = JSON.parse(route.request().postData() || '{}') as { formKey: string; fields: Record<string, string> };
+      submissions.push(body);
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ sent: true, salesSent: true, customerSent: true }),
+      });
+    });
+
+    await Promise.all([
+      page.waitForResponse((response) => (
+        response.url().includes('/api/order-emails/submit') && response.request().method() === 'POST'
+      )),
+      form.getByRole('button', { name: 'Submit Porting Order', exact: true }).click(),
+    ]);
+
+    assert.equal(submissions.length, 1);
+    assert.equal(submissions[0].formKey, 'number-porting');
+    assert.equal(submissions[0].fields.ported_numbers, '010 555 0123\n011 555 0124');
+    assert.equal(submissions[0].fields.number_count, '2');
+    assert.equal(submissions[0].fields.porting_fee, 'R400.00');
+    assert.equal(submissions[0].fields.number_rental, 'Yearly line rental: R199.00 × 2 numbers = R398.00 per year');
+    assert.equal(submissions[0].fields.minute_bundle, '250 minutes - R99.00 per month (once per order)');
+    assert.equal(submissions[0].fields.total_due_now, 'R897.00');
+    assert.equal(submissions[0].fields.monthly_recurring, 'R99.00');
+    await dialog.getByRole('heading', { name: 'Porting order received', exact: true }).waitFor({ state: 'visible' });
   } finally {
     await page.close();
   }

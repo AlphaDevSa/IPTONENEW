@@ -1,16 +1,15 @@
 
-import React from 'react';
+import React, { useState } from 'react';
 import Hero from './components/Hero';
 import { CheckCircle, Phone, Cloud, TrendingUp, Shield, Zap, Check, ArrowRight, RefreshCw, Smartphone } from './components/icons';
-import ServiceInquiryForm from './ServiceInquiryForm';
 import CtaSection from './components/CtaSection';
-import { Card, CardContent } from './components/Card';
 import Accordion from './Accordion';
 import { Button } from './components/Button';
-import { useNavigation } from './NavigationContext';
+import Modal from './Modal';
+import NumberPortingOrderForm from './NumberPortingOrderForm';
 
 const NumberPortingPage: React.FC = () => {
-  const navigate = useNavigation();
+  const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
 
   const steps = [
     {
@@ -156,7 +155,7 @@ const NumberPortingPage: React.FC = () => {
         }
       >
         <div className="flex flex-col sm:flex-row gap-4">
-            <Button size="lg" onClick={() => document.getElementById('start-port')?.scrollIntoView({ behavior: 'smooth' })} className="font-bold shadow-lg shadow-brand-green/20">
+            <Button size="lg" onClick={() => setIsOrderModalOpen(true)} className="font-bold shadow-lg shadow-brand-green/20">
                 Start Your Port
             </Button>
             <Button 
@@ -247,7 +246,7 @@ const NumberPortingPage: React.FC = () => {
                     </div>
                 </div>
 
-                {/* Right: Form */}
+                {/* Right: Order entry point */}
                 <div className="bg-white p-8 sm:p-10 rounded-3xl shadow-xl border border-gray-200 relative overflow-hidden">
                     <div className="absolute top-0 right-0 w-32 h-32 bg-brand-green/10 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none"></div>
                     <div className="relative z-10">
@@ -255,10 +254,13 @@ const NumberPortingPage: React.FC = () => {
                             <div className="bg-brand-blue p-2 rounded-lg">
                                 <Phone className="w-6 h-6 text-white" />
                             </div>
-                            <h3 className="text-2xl font-bold text-gray-900">Start Your Port</h3>
+                            <h3 className="text-2xl font-bold text-gray-900">Build Your Port Order</h3>
                         </div>
-                        <p className="text-gray-600 mb-8">Fill in the details below to initiate a number port request. Our team will verify portability and contact you for the required documents.</p>
-                        <ServiceInquiryForm serviceName="Number Porting Request" />
+                        <p className="text-gray-600 mb-4">Add one or more numbers, choose a line rental term and select a monthly minute bundle.</p>
+                        <p className="mb-6 rounded-xl bg-blue-50 p-4 text-sm font-semibold text-blue-900">Porting: R200 per number per port. Line rental and one shared monthly minute bundle are added to your order.</p>
+                        <Button size="lg" onClick={() => setIsOrderModalOpen(true)} className="w-full font-bold">
+                            Build Your Port Order
+                        </Button>
                     </div>
                 </div>
 
@@ -284,6 +286,14 @@ const NumberPortingPage: React.FC = () => {
       </section>
 
       <CtaSection />
+      <Modal
+        title="Number Porting Order"
+        onClose={() => setIsOrderModalOpen(false)}
+        maxWidth="max-w-4xl"
+        isOpen={isOrderModalOpen}
+      >
+        <NumberPortingOrderForm />
+      </Modal>
     </>
   );
 };

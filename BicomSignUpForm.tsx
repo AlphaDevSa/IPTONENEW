@@ -44,7 +44,10 @@ const minuteBundleOptions = [
 
 const areaCodeOptions = "010,012,013,014,015,016,017,018,021,022,023,027,028,031,032,033,034,035,036,039,041,042,043,044,045,046,047,048,049,051,053,054,056,057,058,086,087".split(',');
 
-const rentalOptions = ["Landline rental per year - R249", "Landline rental per month - R49"];
+const rentalOptions = [
+    "Monthly Line Rental - R49 Per Month",
+    "Yearly Line Rental - R199 Per Year"
+];
 
 const getPriceFromOption = (option: string | undefined): number => {
     if (!option) return 0;
