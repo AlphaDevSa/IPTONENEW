@@ -738,7 +738,7 @@ const HomePage: React.FC = () => {
                         <img 
                             className="h-10 sm:h-12 w-auto max-w-[160px] object-contain transition-all duration-300" 
                             src={logo.candidates[0]} 
-                            loading="lazy"
+                            loading="eager"
                             decoding="async"
                             alt={`${logo.name} Authorized Provider South Africa`}
                             onError={(e) => {
