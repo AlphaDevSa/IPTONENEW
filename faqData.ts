@@ -143,6 +143,14 @@ export const serviceFaqData: Record<string, {
                 q: 'Does IPT One provide outsourced agents?',
                 a: 'This page describes contact centre technology and telecom services. If you need staffed outsourcing, mention it in your enquiry so the team can confirm whether that service is available for your requirements.',
             },
+            {
+                q: 'What is Number Rotation and spam reputation?',
+                a: 'Number Rotation automatically switches among numbers in your outbound caller ID pool at configured intervals. Spam-reputation checks look for numbers flagged by services such as Truecaller, helping you identify numbers that may need attention or replacement. These checks do not guarantee that a number will never be marked as spam.',
+            },
+            {
+                q: 'What is Mobile CLI?',
+                a: 'CLI means Caller Line Identifier: the number shown to the person receiving your outbound call. A Mobile CLI displays a South African mobile number instead of a landline, withheld or international number. IPT One lists Vodacom 082/076, MTN 083 and network-neutral 077 ranges.',
+            },
         ],
     },
 };
