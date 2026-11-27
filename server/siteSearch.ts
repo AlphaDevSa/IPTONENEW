@@ -26,6 +26,7 @@ const privatePaths = new Set([
   '/admin/commissions',
   '/admin/affiliate-emails',
   '/admin/order-emails',
+  '/admin/website-emails',
   '/admin/submissions',
   '/admin/smtp-settings',
   '/referral/dashboard',

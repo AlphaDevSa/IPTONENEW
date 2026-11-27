@@ -48,13 +48,17 @@ export const createKeywordClustersRouter = (pool: Pool) => {
   router.get('/destinations', async (_request, response) => {
     try {
       const topics = await pool.query<{ topic: string }>(
-        'SELECT DISTINCT topic FROM keyword_clusters ORDER BY lower(topic) LIMIT 500',
+        `SELECT topic
+         FROM (SELECT DISTINCT topic FROM keyword_clusters) AS keyword_topics
+         ORDER BY lower(topic), topic
+         LIMIT 500`,
       );
       response.json({
         destinations: searchDestinations,
         topics: topics.rows.map((row) => row.topic),
       });
-    } catch {
+    } catch (error) {
+      console.error('Keyword explorer destination options query failed:', error);
       response.status(500).json({ error: 'Unable to load keyword options.' });
     }
   });

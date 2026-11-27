@@ -10,6 +10,7 @@ import { createServer as createViteServer } from 'vite';
 import { createAuthRouter, createRateLimiter, hashPassword, loadAuthUser, requireAdmin, requireUser, seedInitialAccounts, type AuthRequest, type AuthUser } from './auth';
 import { createAdminEmailRouter, createAdminSmtpSettingsRouter, createOrderEmailRouter, seedDefaultAffiliateWelcomeTemplate, sendAffiliateWelcomeEmail } from './email';
 import { sendSubmissionNotification } from './submissionEmail';
+import { createAdminSubmissionEmailRouter } from './submissionEmailAdmin';
 import { createSeoMiddleware, createSitemapHandler } from './seo';
 import { isAffiliateLandingPath } from '../affiliateLandingPages';
 import { isValidTenDigitTelephone } from '../telephoneValidation';
@@ -84,6 +85,7 @@ app.use('/api/auth', createAuthRouter(
   },
 ));
 app.use('/api/admin/email-templates', createAdminEmailRouter(pool));
+app.use('/api/admin/submission-email-templates', createAdminSubmissionEmailRouter(pool));
 app.use('/api/admin/smtp-settings', createAdminSmtpSettingsRouter(pool));
 app.use('/api/form-submissions', createFormSubmissionRouter(pool));
 app.use('/api/admin/form-submissions', createAdminFormSubmissionRouter(pool));

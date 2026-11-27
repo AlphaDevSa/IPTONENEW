@@ -1,19 +1,14 @@
 import nodemailer from 'nodemailer';
 import type { Pool } from 'pg';
 import { createSmtpTransporter, emailPattern, resolveSmtpConfig } from './smtpSettings';
-
-const escapeHtml = (value: string) => value
-  .replace(/&/g, '&amp;')
-  .replace(/</g, '&lt;')
-  .replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;')
-  .replace(/'/g, '&#39;');
-
-const fieldLabel = (key: string) => key
-  .replace(/^_/, '')
-  .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-  .replace(/[_-]+/g, ' ')
-  .replace(/\b\w/g, (letter) => letter.toUpperCase());
+import {
+  defaultWebsiteEmailTemplate,
+  getWebsiteEmailFormKey,
+  renderWebsiteEmailTemplate,
+  type WebsiteEmailFormKey,
+  type WebsiteEmailRecipient,
+  type WebsiteEmailTemplate,
+} from '../websiteEmailTemplates';
 
 export type SubmissionEmailResult = {
   configured: boolean;
@@ -28,20 +23,34 @@ export type SubmissionConfirmationResult = {
 
 export type SubmissionDeliveryFailure = 'sales_notification' | 'customer_confirmation';
 
-const sensitiveSubmissionField = (key: string) =>
-  /(password|passcode|token|secret|authorization|bank|accountnumber|cardnumber|cvv|securitycode)/i
-    .test(key.replace(/[^a-z0-9]/gi, ''));
-
-const submissionRows = (fields: Record<string, unknown>, includePrivacy = true) => Object.entries(fields)
-  .filter(([key, value]) => !key.startsWith('_') && (includePrivacy || key !== 'privacy') && !sensitiveSubmissionField(key) && value !== null && value !== undefined)
-  .map(([key, value]) => {
-    const text = String(value).slice(0, 4000);
-    return {
-      label: fieldLabel(key),
-      value: text,
-      html: `<tr><th align="left" style="padding:9px;border-bottom:1px solid #e2e8f0;color:#475569;font-size:13px">${escapeHtml(fieldLabel(key))}</th><td style="padding:9px;border-bottom:1px solid #e2e8f0;color:#172033;font-size:13px;white-space:pre-wrap">${escapeHtml(text)}</td></tr>`,
-    };
-  });
+export async function loadWebsiteEmailTemplate(
+  pool: Pool,
+  formKey: WebsiteEmailFormKey,
+  recipient: WebsiteEmailRecipient,
+): Promise<WebsiteEmailTemplate> {
+  try {
+    const result = await pool.query<{ subject: string; html_body: string; updated_at: string }>(
+      `SELECT subject, html_body, updated_at
+       FROM submission_email_templates
+       WHERE form_key = $1 AND recipient_type = $2`,
+      [formKey, recipient],
+    );
+    const saved = result.rows[0];
+    if (saved) {
+      return {
+        formKey,
+        formLabel: defaultWebsiteEmailTemplate(formKey, recipient).formLabel,
+        recipient,
+        subject: saved.subject,
+        htmlBody: saved.html_body,
+        updatedAt: saved.updated_at,
+      };
+    }
+  } catch {
+    console.warn('Saved website email template could not be loaded; using the built-in template.');
+  }
+  return defaultWebsiteEmailTemplate(formKey, recipient);
+}
 
 export async function sendSubmissionNotification(
   pool: Pool,
@@ -54,39 +63,23 @@ export async function sendSubmissionNotification(
     const smtp = await resolveSmtpConfig(pool);
     if (!smtp) return { configured: false, sent: false, recipientCount: 0 };
 
-    const rows = submissionRows(fields);
-    const name = (formName || String(fields._subject || fields.service || fields.interest || 'Website form'))
-      .replace(/[\r\n]+/g, ' ')
-      .slice(0, 180);
-    const subject = `New IPT One submission: ${name}`.slice(0, 200);
-    const emailEntry = Object.entries(fields).find(([key, value]) =>
+    const formKey = getWebsiteEmailFormKey(fields, sourcePath);
+    const template = await loadWebsiteEmailTemplate(pool, formKey, 'sales');
+    const message = renderWebsiteEmailTemplate(template, fields, sourcePath, formKey, 'sales', formName);
+    const replyTo = Object.entries(fields).find(([key, value]) => (
       ['email', 'emailaddress', 'customeremail', '_replyto'].includes(key.toLowerCase().replace(/[_\s-]/g, ''))
       && typeof value === 'string'
-      && emailPattern.test(value),
-    );
-    const email = emailEntry?.[1] as string | undefined;
-    const safePath = escapeHtml(sourcePath.slice(0, 300) || '/');
-    const html = `<!doctype html><html lang="en"><body style="margin:0;padding:24px;background:#f1f5f9;font-family:Arial,sans-serif;color:#172033">
-      <main style="max-width:640px;margin:auto;padding:24px;background:#fff;border:1px solid #e2e8f0;border-radius:12px">
-        <h1 style="font-size:20px;margin:0 0 8px">New website submission</h1>
-        <p style="margin:0 0 18px;color:#64748b;font-size:13px">Form: ${escapeHtml(name)} · Page: ${safePath}</p>
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">${rows.map((row) => row.html).join('')}</table>
-      </main>
-    </body></html>`;
-    const text = [
-      `New IPT One submission: ${name}`,
-      `Page: ${sourcePath}`,
-      ...rows.map(({ label, value }) => `${label}: ${value}`),
-    ].join('\n');
+      && emailPattern.test(value)
+    ))?.[1] as string | undefined;
 
     transporter = createSmtpTransporter(smtp);
     const results = await Promise.allSettled(smtp.submissionRecipients.map((recipient) => transporter!.sendMail({
       from: smtp.fromEmail,
       to: recipient,
-      ...(email ? { replyTo: email } : {}),
-      subject,
-      html,
-      text,
+      ...(replyTo ? { replyTo } : {}),
+      subject: message.subject,
+      html: message.html,
+      text: message.text,
     })));
     const sent = results.length > 0 && results.every((result) => result.status === 'fulfilled');
     return { configured: true, sent, recipientCount: smtp.submissionRecipients.length };
@@ -101,6 +94,7 @@ export async function sendSubmissionNotification(
 export async function sendSubmissionConfirmation(
   pool: Pool,
   fields: Record<string, unknown>,
+  sourcePath = '/',
 ): Promise<SubmissionConfirmationResult> {
   const address = typeof fields.email === 'string' ? fields.email.trim().toLowerCase() : '';
   if (!emailPattern.test(address) || address.length > 254) {
@@ -112,38 +106,17 @@ export async function sendSubmissionConfirmation(
     const smtp = await resolveSmtpConfig(pool);
     if (!smtp) return { configured: false, sent: false };
 
-    const subjectValue = typeof fields._subject === 'string' ? fields._subject : 'Website request';
-    const requestType = subjectValue.startsWith('New Wholesale Partner Application')
-      ? 'wholesale partner application'
-      : subjectValue === 'New Service Inquiry: VoIP Billing Platform Demo'
-        ? 'VoIP billing platform demo request'
-        : subjectValue === 'New Service Inquiry: Wholesale Rate Sheet Request'
-          ? 'wholesale rate sheet request'
-          : subjectValue.startsWith('New Service Inquiry: ')
-            ? `service enquiry about ${subjectValue.slice('New Service Inquiry: '.length).replace(/[\r\n]+/g, ' ').trim().slice(0, 120) || 'a service'}`
-            : 'website request';
-    const rows = submissionRows(fields, false);
-    const html = `<!doctype html><html lang="en"><body style="margin:0;padding:24px;background:#f1f5f9;font-family:Arial,sans-serif;color:#172033">
-      <main style="max-width:640px;margin:auto;padding:24px;background:#fff;border:1px solid #e2e8f0;border-radius:12px">
-        <h1 style="font-size:20px;margin:0 0 12px">We received your request</h1>
-        <p style="margin:0 0 18px;color:#475569">This is a copy of your ${escapeHtml(requestType)} submitted to IPT One. Our team will review it and contact you.</p>
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">${rows.map((row) => row.html).join('')}</table>
-      </main>
-    </body></html>`;
-    const text = [
-      'We received your request',
-      `This is a copy of your ${requestType} submitted to IPT One. Our team will review it and contact you.`,
-      '',
-      ...rows.map(({ label, value }) => `${label}: ${value}`),
-    ].join('\n');
+    const formKey = getWebsiteEmailFormKey(fields, sourcePath);
+    const template = await loadWebsiteEmailTemplate(pool, formKey, 'customer');
+    const message = renderWebsiteEmailTemplate(template, fields, sourcePath, formKey, 'customer');
 
     transporter = createSmtpTransporter(smtp);
     await transporter.sendMail({
       from: smtp.fromEmail,
       to: address,
-      subject: `IPT One received your ${requestType}`.slice(0, 200),
-      html,
-      text,
+      subject: message.subject,
+      html: message.html,
+      text: message.text,
     });
     return { configured: true, sent: true };
   } catch {

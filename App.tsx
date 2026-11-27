@@ -354,6 +354,11 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     description: 'Preview and edit sales and customer emails for IPT One order forms.',
     keywords: 'IPT One order email templates',
   },
+  '/admin/website-emails': {
+    title: 'Website Email Templates | IPT One Admin',
+    description: 'Manage sales and customer email templates for IPT One coverage checks, contact forms, and service enquiries.',
+    keywords: 'IPT One website email templates',
+  },
   '/admin/submissions': {
     title: 'Form Submissions | IPT One Admin',
     description: 'Review submitted IPT One website enquiries, orders and affiliate sign-ups.',
@@ -469,6 +474,7 @@ export const routeComponents: { [key: string]: React.LazyExoticComponent<React.C
   '/admin/commissions': ReferralAdminDashboardPage,
   '/admin/affiliate-emails': ReferralAdminDashboardPage,
   '/admin/order-emails': ReferralAdminDashboardPage,
+  '/admin/website-emails': ReferralAdminDashboardPage,
   '/admin/submissions': ReferralAdminDashboardPage,
   '/admin/smtp-settings': ReferralAdminDashboardPage,
   '/admin/keyword-explorer': ReferralAdminDashboardPage,
@@ -713,6 +719,7 @@ export default function App() {
       map.set('/admin/commissions', 'Commissions');
       map.set('/admin/affiliate-emails', 'Affiliate Emails');
       map.set('/admin/order-emails', 'Order Emails');
+      map.set('/admin/website-emails', 'Website Emails');
       map.set('/admin/submissions', 'Form Submissions');
       map.set('/admin/smtp-settings', 'SMTP Settings');
       map.set('/privacy-policy', 'Privacy Policy');

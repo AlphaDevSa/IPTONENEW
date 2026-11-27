@@ -5,6 +5,7 @@ import { TelephoneInput } from './components/TelephoneInput';
 import { getTelephoneValidationError } from './telephoneValidation';
 import { useAuth } from './AuthContext';
 import OrderEmailTemplateManager from './OrderEmailTemplateManager';
+import WebsiteEmailTemplateManager from './WebsiteEmailTemplateManager';
 import AdminFormSubmissions from './AdminFormSubmissions';
 import AffiliateEmailTemplateManager from './AffiliateEmailTemplateManager';
 import KeywordExplorerPanel from './components/KeywordExplorerPanel';
@@ -40,6 +41,7 @@ const adminNavigation = [
   { label: 'Commissions', path: '/admin/commissions', description: 'Add and review payouts' },
   { label: 'Affiliate Emails', path: '/admin/affiliate-emails', description: 'Welcome and reusable templates' },
   { label: 'Order Emails', path: '/admin/order-emails', description: 'Sales and customer messages' },
+  { label: 'Website Emails', path: '/admin/website-emails', description: 'Coverage, contact, and service enquiry messages' },
   { label: 'Form Submissions', path: '/admin/submissions', description: 'Orders and website enquiries' },
   { label: 'SMTP Settings', path: '/admin/smtp-settings', description: 'Email delivery configuration' },
   { label: 'Keyword Explorer', path: '/admin/keyword-explorer', description: 'Organise search phrases and page mappings' },
@@ -347,6 +349,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const isCommissionsPage = activePage.label === 'Commissions';
   const isAffiliateEmailsPage = activePage.label === 'Affiliate Emails';
   const isOrderEmailsPage = activePage.label === 'Order Emails';
+  const isWebsiteEmailsPage = activePage.label === 'Website Emails';
   const isFormSubmissionsPage = activePage.label === 'Form Submissions';
   const isSmtpSettingsPage = activePage.label === 'SMTP Settings';
   const isKeywordExplorerPage = activePage.label === 'Keyword Explorer';
@@ -597,6 +600,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
 
         {isAffiliateEmailsPage && <AffiliateEmailTemplateManager smtpConfigured={smtpConfigured} />}
         {isOrderEmailsPage && <OrderEmailTemplateManager />}
+        {isWebsiteEmailsPage && <WebsiteEmailTemplateManager />}
         {isFormSubmissionsPage && <AdminFormSubmissions />}
         {isKeywordExplorerPage && <div className="mt-8"><KeywordExplorerPanel /></div>}
         </main>

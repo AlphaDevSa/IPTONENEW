@@ -300,7 +300,7 @@ const allowedNextUrl = (value: string | undefined) => {
 export function createFormSubmissionRouter(
   pool: Pool,
   sendNotification: typeof sendSubmissionNotification = sendSubmissionNotification,
-  sendConfirmation: (pool: Pool, fields: Record<string, unknown>) => Promise<SubmissionConfirmationResult> = sendSubmissionConfirmation,
+  sendConfirmation: (pool: Pool, fields: Record<string, unknown>, sourcePath?: string) => Promise<SubmissionConfirmationResult> = sendSubmissionConfirmation,
 ) {
   const router = Router();
 
@@ -356,7 +356,7 @@ export function createFormSubmissionRouter(
     if (notification.configured) {
       let confirmationSent = true;
       if (notification.sent && isCustomerConfirmationRequired(fields)) {
-        confirmationSent = (await sendConfirmation(pool, fields).catch(() => ({ configured: true, sent: false }))).sent;
+        confirmationSent = (await sendConfirmation(pool, fields, sourcePath).catch(() => ({ configured: true, sent: false }))).sent;
       }
       const delivered = notification.sent && confirmationSent;
       const failures: SubmissionDeliveryFailure[] = [];
@@ -395,7 +395,7 @@ export function createFormSubmissionRouter(
       });
       const forwarded = formspreeResponse.ok;
       const confirmationSent = forwarded && isCustomerConfirmationRequired(fields)
-        ? (await sendConfirmation(pool, fields).catch(() => ({ configured: false, sent: false }))).sent
+        ? (await sendConfirmation(pool, fields, sourcePath).catch(() => ({ configured: false, sent: false }))).sent
         : true;
       const sent = forwarded && confirmationSent;
       const failures: SubmissionDeliveryFailure[] = [];
@@ -566,7 +566,7 @@ export async function retryWholesaleSubmissionDelivery(
         const result = await sendNotification(pool, fields, submission.source_path, submission.form_name);
         sent = result.configured && result.sent;
       } else {
-        const result = await sendConfirmation(pool, fields);
+        const result = await sendConfirmation(pool, fields, submission.source_path);
         sent = result.configured && result.sent;
       }
     } catch {
