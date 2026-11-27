@@ -265,6 +265,7 @@ const WholesaleVoiceRatesPage: React.FC = () => {
                             <ServiceInquiryForm
                                 serviceName="Wholesale Rate Sheet Request"
                                 nativeSubmission
+                                whatsappFallbackMessage="Hi, I'd like to request the wholesale voice rate sheet."
                                 tierOptions={tiers.map(({ name, volume }) => ({
                                     value: name,
                                     label: `${name} Tier (${volume})`,

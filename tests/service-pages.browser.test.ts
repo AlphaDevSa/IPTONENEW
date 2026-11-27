@@ -1067,6 +1067,7 @@ test('wholesale application, demo, and rate sheet submit without JavaScript', { 
     {
       path: '/partners/wholesale',
       expectedSubject: 'New Wholesale Partner Application: New applicant',
+      expectedFallbackMessage: "Hi, I'm interested in becoming a wholesale partner with IPT One.",
       fill: async (form: import('playwright-core').Locator) => {
         await form.locator('#companyName').fill('No JavaScript Telecoms');
         await form.locator('#contactName').fill('No JavaScript Applicant');
@@ -1082,6 +1083,7 @@ test('wholesale application, demo, and rate sheet submit without JavaScript', { 
     {
       path: '/partners/wholesale/billing-platform',
       expectedSubject: 'New Service Inquiry: VoIP Billing Platform Demo',
+      expectedFallbackMessage: "Hi, I'm interested in a VoIP Billing Platform demo.",
       fill: async (form: import('playwright-core').Locator) => {
         await form.locator('#name').fill('No JavaScript Applicant');
         await form.locator('#company').fill('No JavaScript Telecoms');
@@ -1095,6 +1097,7 @@ test('wholesale application, demo, and rate sheet submit without JavaScript', { 
     {
       path: '/partners/wholesale/voice-rates',
       expectedSubject: 'New Service Inquiry: Wholesale Rate Sheet Request',
+      expectedFallbackMessage: "Hi, I'd like to request the wholesale voice rate sheet.",
       fill: async (form: import('playwright-core').Locator) => {
         await form.locator('#name').fill('No JavaScript Applicant');
         await form.locator('#company').fill('No JavaScript Telecoms');
@@ -1116,10 +1119,15 @@ test('wholesale application, demo, and rate sheet submit without JavaScript', { 
       await form.waitFor({ state: 'visible' });
       assert.equal(await form.getAttribute('action'), FORMSPREE_ENDPOINT);
       assert.equal(await form.getAttribute('method'), 'POST');
+      const fallbackUrl = new URL(
+        await form.getByRole('link', { name: 'WhatsApp', exact: true }).getAttribute('href') || '',
+      );
+      assert.equal(fallbackUrl.origin, 'https://wa.me');
+      assert.equal(fallbackUrl.pathname, '/27836000152');
       assert.equal(
-        await form.getByRole('link', { name: 'WhatsApp', exact: true }).getAttribute('href'),
-        'https://wa.me/27836000152',
-        `${scenario.path} should provide a direct WhatsApp link without JavaScript`,
+        fallbackUrl.searchParams.get('text'),
+        scenario.expectedFallbackMessage,
+        `${scenario.path} should provide a page-specific WhatsApp greeting without JavaScript`,
       );
       await page.route(formSubmissionRoute, async (route) => {
         body = route.request().postData() || '';

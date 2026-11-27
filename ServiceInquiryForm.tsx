@@ -16,6 +16,7 @@ interface ServiceInquiryFormProps {
     tierOptions?: { value: string; label: string }[];
     includeAddressFields?: boolean;
     nativeSubmission?: boolean;
+    whatsappFallbackMessage?: string;
 }
 
 interface FormErrors {
@@ -56,6 +57,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
   tierOptions = [],
   includeAddressFields = false,
   nativeSubmission = false,
+  whatsappFallbackMessage,
 }) => {
   const [formData, setFormData] = useState({ 
       name: "", 
@@ -557,7 +559,9 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                     {status === 'submitting' ? 'Sending...' : 'Get a Quote'}
                 </Button>
                 <a
-                    href="https://wa.me/27836000152"
+                    href={whatsappFallbackMessage
+                      ? `https://wa.me/27836000152?text=${encodeURIComponent(whatsappFallbackMessage)}`
+                      : 'https://wa.me/27836000152'}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={handleWhatsAppSubmit}

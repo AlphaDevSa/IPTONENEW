@@ -406,7 +406,11 @@ const VoIPBillingPlatformPage: React.FC = () => {
                     </p>
                 </div>
                 
-                <ServiceInquiryForm serviceName="VoIP Billing Platform Demo" nativeSubmission />
+                <ServiceInquiryForm
+                    serviceName="VoIP Billing Platform Demo"
+                    nativeSubmission
+                    whatsappFallbackMessage="Hi, I'm interested in a VoIP Billing Platform demo."
+                />
             </div>
         </div>
       </section>

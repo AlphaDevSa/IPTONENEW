@@ -537,7 +537,7 @@ const WholesalePage: React.FC = () => {
                                         {status === 'submitting' ? 'Submitting Application...' : 'Submit Application'}
                                     </Button>
                                     <a
-                                        href="https://wa.me/27836000152"
+                                        href={`https://wa.me/27836000152?text=${encodeURIComponent("Hi, I'm interested in becoming a wholesale partner with IPT One.")}`}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         onClick={handleWhatsAppSubmit}
