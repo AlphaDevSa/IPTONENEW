@@ -4,7 +4,7 @@ import type { Pool } from 'pg';
 import { FORMSPREE_FORWARD_URL, PBX_SIGNUP_CONFIRMATION_URL } from '../config';
 import { isValidTenDigitTelephone } from '../telephoneValidation';
 import { createRateLimiter, requireAdmin } from './auth';
-import { sendSubmissionConfirmation, sendSubmissionNotification } from './submissionEmail';
+import { sendSubmissionConfirmation, sendSubmissionFailureAlert, sendSubmissionNotification } from './submissionEmail';
 import type { SubmissionConfirmationResult, SubmissionDeliveryFailure } from './submissionEmail';
 
 export type FormSubmissionChannel = 'formspree' | 'order_email' | 'affiliate_signup';
@@ -301,8 +301,19 @@ export function createFormSubmissionRouter(
   pool: Pool,
   sendNotification: typeof sendSubmissionNotification = sendSubmissionNotification,
   sendConfirmation: (pool: Pool, fields: Record<string, unknown>, sourcePath?: string) => Promise<SubmissionConfirmationResult> = sendSubmissionConfirmation,
+  sendFailureAlert: typeof sendSubmissionFailureAlert = sendSubmissionFailureAlert,
 ) {
   const router = Router();
+  const alertWholesaleDeliveryFailures = async (submissionId: number, fields: FormFields, failures: SubmissionDeliveryFailure[]) => {
+    if (!isWholesaleConfirmationRequired(fields) || !failures.length) return;
+    await Promise.all(failures.map(async (failure) => {
+      try {
+        await sendFailureAlert(pool, submissionId, failure);
+      } catch {
+        // Admin alerts must not change the submission response.
+      }
+    }));
+  };
 
   router.post('/forward', limitPublicSubmission, async (request, response) => {
     let fields: FormFields;
@@ -364,6 +375,7 @@ export function createFormSubmissionRouter(
       if (notification.sent && !confirmationSent) failures.push('customer_confirmation');
       await updateFormSubmissionStatus(pool, submission.id, delivered ? 'sent' : 'delivery_failed', failures);
       if (!delivered) {
+        await alertWholesaleDeliveryFailures(submission.id, fields, failures);
         const failureHtml = confirmationSent
           ? '<!doctype html><title>Unable to send request</title><p>We could not deliver your request to the configured IPT One inboxes. Please try again or contact <a href="mailto:admin@iptone.co.za">IPT One</a>.</p>'
           : customerConfirmationFailureHtml;
@@ -402,6 +414,7 @@ export function createFormSubmissionRouter(
       if (!forwarded) failures.push('sales_notification');
       if (forwarded && isCustomerConfirmationRequired(fields) && !confirmationSent) failures.push('customer_confirmation');
       await updateFormSubmissionStatus(pool, submission.id, sent ? 'sent' : 'delivery_failed', failures);
+      if (!sent) await alertWholesaleDeliveryFailures(submission.id, fields, failures);
       if (forwarded) await recordAttributedReferralLead(pool, fields, sourcePath).catch(() => undefined);
 
       if (request.is('application/x-www-form-urlencoded') || request.is('multipart/form-data')) {
@@ -428,6 +441,7 @@ export function createFormSubmissionRouter(
         });
     } catch {
       await updateFormSubmissionStatus(pool, submission.id, 'delivery_failed', ['sales_notification']).catch(() => undefined);
+      await alertWholesaleDeliveryFailures(submission.id, fields, ['sales_notification']);
       if (sendNativeSubmissionFailure(request, response)) return;
       return response.status(502).json({ error: 'We could not send your request. Please try again or contact IPT One.' });
     }
@@ -521,6 +535,7 @@ export async function retryWholesaleSubmissionDelivery(
   failure: SubmissionDeliveryFailure,
   sendNotification: typeof sendSubmissionNotification = sendSubmissionNotification,
   sendConfirmation: typeof sendSubmissionConfirmation = sendSubmissionConfirmation,
+  sendFailureAlert: typeof sendSubmissionFailureAlert = sendSubmissionFailureAlert,
 ): Promise<RetryDeliveryResult> {
   try {
     const selected = await pool.query<{
@@ -579,6 +594,13 @@ export async function retryWholesaleSubmissionDelivery(
       : submission.delivery_failures;
     const status: FormSubmissionStatus = failures.length ? 'delivery_failed' : 'sent';
     await updateFormSubmissionStatus(pool, id, status, failures);
+    if (!sent) {
+      try {
+        await sendFailureAlert(pool, id, failure);
+      } catch {
+        // Admin alerts must not change the retry response.
+      }
+    }
 
     return sent
       ? { status: 200, body: { delivery_status: status, delivery_failures: failures } }

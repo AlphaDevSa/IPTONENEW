@@ -74,6 +74,11 @@ const AdminFormSubmissions: React.FC = () => {
   const [retryingFailure, setRetryingFailure] = useState<DeliveryFailure | null>(null);
   const [retryError, setRetryError] = useState('');
   const [retrySuccess, setRetrySuccess] = useState('');
+  const failedWholesaleSubmissions = result.submissions.filter((submission) =>
+    submission.channel === 'formspree'
+    && submission.delivery_status === 'delivery_failed'
+    && isWholesaleSubmission(submission),
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -184,6 +189,24 @@ const AdminFormSubmissions: React.FC = () => {
           <button type="button" onClick={() => void load()} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">Refresh list</button>
         </div>
         {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+        {failedWholesaleSubmissions.length > 0 && (
+          <div role="alert" aria-live="polite" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+            <p className="font-bold">Wholesale email delivery needs attention</p>
+            <ul className="mt-2 space-y-1">
+              {failedWholesaleSubmissions.map((submission) => (
+                <li key={submission.id}>
+                  <button
+                    type="button"
+                    onClick={() => setSelected(submission)}
+                    className="font-semibold underline decoration-red-300 underline-offset-2 hover:text-red-700"
+                  >
+                    Submission #{submission.id}: {deliveryFailureLabels(submission).join(' · ') || 'Delivery failed'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">

@@ -23,6 +23,45 @@ export type SubmissionConfirmationResult = {
 
 export type SubmissionDeliveryFailure = 'sales_notification' | 'customer_confirmation';
 
+const submissionDeliveryFailureLabel: Record<SubmissionDeliveryFailure, string> = {
+  sales_notification: 'Sales notification',
+  customer_confirmation: 'Applicant confirmation',
+};
+
+export async function sendSubmissionFailureAlert(
+  pool: Pool,
+  submissionId: number,
+  failure: SubmissionDeliveryFailure,
+): Promise<boolean> {
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase() || '';
+  if (!Number.isSafeInteger(submissionId) || submissionId < 1 || !emailPattern.test(adminEmail)) return false;
+
+  let transporter: ReturnType<typeof nodemailer.createTransport> | undefined;
+  try {
+    const smtp = await resolveSmtpConfig(pool);
+    if (!smtp) return false;
+
+    transporter = createSmtpTransporter(smtp);
+    await transporter.sendMail({
+      from: smtp.fromEmail,
+      to: adminEmail,
+      subject: `Wholesale email delivery failed: ${submissionDeliveryFailureLabel[failure]} (submission #${submissionId})`,
+      text: [
+        'A wholesale email delivery failed.',
+        `Failure type: ${submissionDeliveryFailureLabel[failure]}.`,
+        `Submission ID: #${submissionId}.`,
+        'Review the submission in the IPT One admin dashboard.',
+      ].join('\n'),
+    });
+    return true;
+  } catch {
+    console.warn('Wholesale submission failure alert could not be sent.');
+    return false;
+  } finally {
+    transporter?.close();
+  }
+}
+
 export async function loadWebsiteEmailTemplate(
   pool: Pool,
   formKey: WebsiteEmailFormKey,

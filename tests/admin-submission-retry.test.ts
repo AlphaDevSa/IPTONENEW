@@ -106,6 +106,7 @@ test('retry failures keep the failure label and never expose provider details', 
     ...wholesaleSubmission,
     delivery_failures: ['sales_notification'],
   });
+  const alerts: { id: number; failure: string }[] = [];
 
   const result = await retryWholesaleSubmissionDelivery(
     pool,
@@ -114,12 +115,18 @@ test('retry failures keep the failure label and never expose provider details', 
     async () => {
       throw new Error('SMTP password and provider response');
     },
+    async () => ({ configured: true, sent: true }),
+    async (_pool, id, failure) => {
+      alerts.push({ id, failure });
+      return true;
+    },
   );
 
   assert.equal(result.status, 502);
   assert.deepEqual(result.body, { error: 'The email could not be resent. Check the delivery settings and try again.' });
   assert.equal(JSON.stringify(result.body).includes('SMTP'), false);
   assert.deepEqual(updates, [['delivery_failed', ['sales_notification'], 12]]);
+  assert.deepEqual(alerts, [{ id: 12, failure: 'sales_notification' }]);
 });
 
 test('retry claim prevents duplicate sends and non-wholesale records are rejected', async () => {
