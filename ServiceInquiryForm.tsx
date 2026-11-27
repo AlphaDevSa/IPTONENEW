@@ -175,9 +175,8 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
             });
         } else {
             const result = await response.json().catch(() => ({}));
-            const isWholesaleRequest = ['Wholesale Rate Sheet Request', 'VoIP Billing Platform Demo'].includes(serviceName);
             throw new Error(
-              isWholesaleRequest && typeof result.error === 'string'
+              typeof result.error === 'string'
                 ? result.error
                 : 'Something went wrong. Please try again or contact us directly.',
             );
@@ -253,9 +252,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
             <h3 className="font-semibold text-lg">Thank you!</h3>
             <p>
               Your inquiry about {serviceName} has been received. Our team will contact you shortly.
-              {['Wholesale Rate Sheet Request', 'VoIP Billing Platform Demo'].includes(serviceName)
-                ? ` A copy was emailed to ${formData.email}.`
-                : ''}
+              {' '}A copy was emailed to {formData.email}.
             </p>
         </div>
       </div>

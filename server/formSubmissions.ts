@@ -147,6 +147,12 @@ const isWholesaleConfirmationRequired = (fields: Record<string, unknown>) => {
     || subject === 'New Service Inquiry: Wholesale Rate Sheet Request';
 };
 
+const isCustomerConfirmationRequired = (fields: Record<string, unknown>) => {
+  const subject = typeof fields._subject === 'string' ? fields._subject : '';
+  return isWholesaleConfirmationRequired(fields)
+    || subject.startsWith('New Service Inquiry: ');
+};
+
 const customerConfirmationFailureHtml = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Confirmation not sent | IPT One</title><body style="font-family:Arial,sans-serif;margin:0;background:#f3f6fb;color:#172033"><main style="max-width:600px;margin:10vh auto;padding:32px;background:white;border:1px solid #dbe3ef;border-radius:16px"><h1>We received your request, but couldn’t email your copy.</h1><p>Please do not submit the form again. Contact IPT One if you need confirmation of your request.</p><a href="mailto:info@iptone.co.za">Contact IPT One</a></main></body></html>';
 
 const wholesaleFormValidation = (fields: FormFields) => {
@@ -349,7 +355,7 @@ export function createFormSubmissionRouter(
     const notification = await sendNotification(pool, fields, sourcePath);
     if (notification.configured) {
       let confirmationSent = true;
-      if (notification.sent && isWholesaleConfirmationRequired(fields)) {
+      if (notification.sent && isCustomerConfirmationRequired(fields)) {
         confirmationSent = (await sendConfirmation(pool, fields).catch(() => ({ configured: true, sent: false }))).sent;
       }
       const delivered = notification.sent && confirmationSent;
@@ -376,7 +382,7 @@ export function createFormSubmissionRouter(
       if (request.is('application/x-www-form-urlencoded') || request.is('multipart/form-data')) {
         const nextUrl = allowedNextUrl(typeof request.body?._next === 'string' ? request.body._next : undefined);
         if (nextUrl) return response.redirect(303, nextUrl);
-        return response.status(200).type('html').send(nativeSuccessHtml(isWholesaleConfirmationRequired(fields) ? fields.email : undefined));
+        return response.status(200).type('html').send(nativeSuccessHtml(isCustomerConfirmationRequired(fields) ? fields.email : undefined));
       }
       return response.status(200).json({ ok: true });
     }
@@ -388,13 +394,13 @@ export function createFormSubmissionRouter(
         body: JSON.stringify(fields),
       });
       const forwarded = formspreeResponse.ok;
-      const confirmationSent = forwarded && isWholesaleConfirmationRequired(fields)
+      const confirmationSent = forwarded && isCustomerConfirmationRequired(fields)
         ? (await sendConfirmation(pool, fields).catch(() => ({ configured: false, sent: false }))).sent
         : true;
       const sent = forwarded && confirmationSent;
       const failures: SubmissionDeliveryFailure[] = [];
       if (!forwarded) failures.push('sales_notification');
-      if (forwarded && isWholesaleConfirmationRequired(fields) && !confirmationSent) failures.push('customer_confirmation');
+      if (forwarded && isCustomerConfirmationRequired(fields) && !confirmationSent) failures.push('customer_confirmation');
       await updateFormSubmissionStatus(pool, submission.id, sent ? 'sent' : 'delivery_failed', failures);
       if (forwarded) await recordAttributedReferralLead(pool, fields, sourcePath).catch(() => undefined);
 
@@ -402,7 +408,7 @@ export function createFormSubmissionRouter(
         if (sent) {
           const nextUrl = allowedNextUrl(typeof request.body?._next === 'string' ? request.body._next : undefined);
           if (nextUrl) return response.redirect(303, nextUrl);
-          return response.status(200).type('html').send(nativeSuccessHtml(isWholesaleConfirmationRequired(fields) ? fields.email : undefined));
+          return response.status(200).type('html').send(nativeSuccessHtml(isCustomerConfirmationRequired(fields) ? fields.email : undefined));
         }
         sendNativeSubmissionFailure(
           request,

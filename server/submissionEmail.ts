@@ -112,12 +112,16 @@ export async function sendSubmissionConfirmation(
     const smtp = await resolveSmtpConfig(pool);
     if (!smtp) return { configured: false, sent: false };
 
-    const subjectValue = typeof fields._subject === 'string' ? fields._subject : 'Wholesale request';
+    const subjectValue = typeof fields._subject === 'string' ? fields._subject : 'Website request';
     const requestType = subjectValue.startsWith('New Wholesale Partner Application')
       ? 'wholesale partner application'
       : subjectValue === 'New Service Inquiry: VoIP Billing Platform Demo'
         ? 'VoIP billing platform demo request'
-        : 'wholesale rate sheet request';
+        : subjectValue === 'New Service Inquiry: Wholesale Rate Sheet Request'
+          ? 'wholesale rate sheet request'
+          : subjectValue.startsWith('New Service Inquiry: ')
+            ? `service enquiry about ${subjectValue.slice('New Service Inquiry: '.length).replace(/[\r\n]+/g, ' ').trim().slice(0, 120) || 'a service'}`
+            : 'website request';
     const rows = submissionRows(fields, false);
     const html = `<!doctype html><html lang="en"><body style="margin:0;padding:24px;background:#f1f5f9;font-family:Arial,sans-serif;color:#172033">
       <main style="max-width:640px;margin:auto;padding:24px;background:#fff;border:1px solid #e2e8f0;border-radius:12px">
