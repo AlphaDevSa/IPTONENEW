@@ -15,6 +15,9 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Navigate } from 'react-router-dom';
 import CrawlablePageContext from './CrawlablePageContext';
 import SiteWideDropdownLayer from './components/SiteWideDropdownLayer';
+// Keep this small navigation page in the entry bundle rather than loading a
+// separate route module when a long-lived Preview session opens About.
+import AboutPage from './AboutPage';
 
 const ReferralAdminDashboardPage = lazy(() => import('./ReferralAdminDashboardPage'));
 const ReferralDashboardPage = lazy(() => import('./ReferralDashboardPage'));
@@ -37,7 +40,6 @@ const CallCenterSolutionsPage = lazy(() => import('./CallCenterSolutionsPage'));
 const BpoContactCentresPage = lazy(() => import('./BpoContactCentresPage'));
 const CallCenterPage = lazy(() => import('./CallCenterPage'));
 const NumberPortingPage = lazy(() => import('./NumberPortingPage'));
-const AboutPage = lazy(() => import('./AboutPage'));
 const ContactPage = lazy(() => import('./ContactPage'));
 const PrivacyPolicyPage = lazy(() => import('./PrivacyPolicyPage'));
 const TermsAndConditionsPage = lazy(() => import('./TermsAndConditionsPage'));

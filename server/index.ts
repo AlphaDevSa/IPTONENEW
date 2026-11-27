@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { createServer } from 'node:http';
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,7 @@ import { createKeywordClustersRouter } from './keywordClusters';
 import { createSiteSearchRouter } from './siteSearch';
 
 const app = express();
+const httpServer = createServer(app);
 app.set('trust proxy', 1);
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const port = Number(process.env.PORT || 5000);
@@ -546,7 +548,11 @@ if (process.env.NODE_ENV === 'production') {
 } else {
   const vite = await createViteServer({
     root,
-    server: { middlewareMode: true, allowedHosts: true },
+    server: {
+      middlewareMode: true,
+      allowedHosts: true,
+      hmr: { server: httpServer },
+    },
     appType: 'spa',
   });
   app.use(createSeoMiddleware({
@@ -557,6 +563,6 @@ if (process.env.NODE_ENV === 'production') {
   app.use(vite.middlewares);
 }
 
-app.listen(port, '0.0.0.0', () => {
+httpServer.listen(port, '0.0.0.0', () => {
   console.log(`IPT One app listening on port ${port}`);
 });
