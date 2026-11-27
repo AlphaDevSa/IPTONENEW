@@ -1153,6 +1153,25 @@ test('wholesale application, demo, and rate sheet submit without JavaScript', { 
   }
 });
 
+test('service inquiry forms keep the sales WhatsApp link without JavaScript', { timeout: 45_000 }, async () => {
+  for (const path of ['/services/voip-solutions', '/services/call-center/bpo']) {
+    const page = await openPage(path, [], false);
+    try {
+      const form = page.locator('form').filter({
+        has: page.locator('a[href^="https://wa.me/"]'),
+      }).last();
+      await form.waitFor({ state: 'visible' });
+
+      const whatsappLink = form.getByRole('link', { name: 'WhatsApp', exact: true });
+      const whatsappUrl = new URL(await whatsappLink.getAttribute('href') || '');
+      assert.equal(whatsappUrl.origin, 'https://wa.me', `${path} should link directly to WhatsApp`);
+      assert.equal(whatsappUrl.pathname, '/27836000152', `${path} should use the sales number`);
+    } finally {
+      await page.close();
+    }
+  }
+});
+
 test('service navigation still changes pages after hydration', { timeout: 45_000 }, async () => {
   const page = await openPage('/services/sip-trunks');
   try {
