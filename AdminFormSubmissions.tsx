@@ -53,6 +53,13 @@ const deliveryFailureLabels = (submission: FormSubmission) =>
     .filter((failure): failure is DeliveryFailure => failure in deliveryFailureLabel)
     .map((failure) => deliveryFailureLabel[failure]);
 
+const isWholesaleSubmission = (submission: FormSubmission) => {
+  const subject = submission.fields?._subject || '';
+  return subject.startsWith('New Wholesale Partner Application')
+    || subject === 'New Service Inquiry: VoIP Billing Platform Demo'
+    || subject === 'New Service Inquiry: Wholesale Rate Sheet Request';
+};
+
 const AdminFormSubmissions: React.FC = () => {
   const [result, setResult] = useState<SubmissionResponse>({ submissions: [], total: 0, forms: [] });
   const [searchInput, setSearchInput] = useState('');
@@ -64,6 +71,9 @@ const AdminFormSubmissions: React.FC = () => {
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [retryingFailure, setRetryingFailure] = useState<DeliveryFailure | null>(null);
+  const [retryError, setRetryError] = useState('');
+  const [retrySuccess, setRetrySuccess] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -116,6 +126,33 @@ const AdminFormSubmissions: React.FC = () => {
       setDeleteError(err instanceof Error ? err.message : 'Unable to delete this enquiry.');
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const retryDelivery = async (failure: DeliveryFailure) => {
+    if (!selected) return;
+    setRetryingFailure(failure);
+    setRetryError('');
+    setRetrySuccess('');
+    try {
+      const updated = await referralApi<{
+        delivery_status: FormSubmission['delivery_status'];
+        delivery_failures: DeliveryFailure[];
+      }>(`/api/admin/form-submissions/${selected.id}/retry`, {
+        method: 'POST',
+        body: JSON.stringify({ failure }),
+      });
+      setSelected({
+        ...selected,
+        delivery_status: updated.delivery_status,
+        delivery_failures: updated.delivery_failures,
+      });
+      setRetrySuccess(`${deliveryFailureLabel[failure].replace(' failed', '')} resent successfully.`);
+      await load();
+    } catch (err) {
+      setRetryError(err instanceof Error ? err.message : 'Unable to retry this email.');
+    } finally {
+      setRetryingFailure(null);
     }
   };
 
@@ -213,9 +250,25 @@ const AdminFormSubmissions: React.FC = () => {
                 Record type: {channelLabel[selected.channel]} · Delivery: {statusLabel[selected.delivery_status]}
               </p>
               {selected.delivery_status === 'delivery_failed' && (
-                <p className="mt-1 text-xs font-semibold text-red-700">
-                  {deliveryFailureLabels(selected).join(' · ') || 'Failure type not recorded'}
-                </p>
+                <div className="mt-2 space-y-2">
+                  <p className="text-xs font-semibold text-red-700">
+                    {deliveryFailureLabels(selected).join(' · ') || 'Failure type not recorded'}
+                  </p>
+                  {selected.channel === 'formspree' && isWholesaleSubmission(selected)
+                    && selected.delivery_failures.map((failure) => (
+                      <button
+                        key={failure}
+                        type="button"
+                        disabled={retryingFailure !== null}
+                        onClick={() => void retryDelivery(failure)}
+                        className="mr-2 rounded-lg border border-blue-200 px-3 py-1.5 text-sm font-bold text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+                      >
+                        {retryingFailure === failure
+                          ? 'Retrying…'
+                          : `Retry ${deliveryFailureLabel[failure].replace(' failed', '').toLowerCase()}`}
+                      </button>
+                    ))}
+                </div>
               )}
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -234,6 +287,8 @@ const AdminFormSubmissions: React.FC = () => {
             </div>
           </header>
           {deleteError && <p role="alert" className="mx-5 mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{deleteError}</p>}
+          {retryError && <p role="alert" className="mx-5 mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{retryError}</p>}
+          {retrySuccess && <p role="status" className="mx-5 mt-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{retrySuccess}</p>}
           <div className="max-h-[70vh] space-y-3 overflow-y-auto p-5">
             {Object.entries(selected.fields || {}).map(([key, value]) => (
               <div key={key} className="grid gap-1 border-b border-slate-100 pb-3 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4">

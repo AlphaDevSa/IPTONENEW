@@ -140,8 +140,8 @@ const limitPublicSubmission = createRateLimiter('public-form-submission', 30, 10
 
 const nativeSuccessHtml = (confirmationEmail?: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Request received | IPT One</title></head><body style="font-family:Arial,sans-serif;margin:0;background:#f3f6fb;color:#172033"><main style="max-width:560px;margin:10vh auto;padding:32px;background:white;border:1px solid #dbe3ef;border-radius:16px"><h1>Thank you — we received your request.</h1><p>${confirmationEmail ? `A copy was emailed to ${escapeHtmlAttribute(confirmationEmail)}. ` : ''}Our team will review it and contact you.</p><a href="https://iptone.co.za" style="color:#2052d5;font-weight:bold">Back to IPT One</a></main></body></html>`;
 
-const isWholesaleConfirmationRequired = (fields: FormFields) => {
-  const subject = fields._subject || '';
+const isWholesaleConfirmationRequired = (fields: Record<string, unknown>) => {
+  const subject = typeof fields._subject === 'string' ? fields._subject : '';
   return subject.startsWith('New Wholesale Partner Application')
     || subject === 'New Service Inquiry: VoIP Billing Platform Demo'
     || subject === 'New Service Inquiry: Wholesale Rate Sheet Request';
@@ -484,5 +484,100 @@ export function createAdminFormSubmissionRouter(pool: Pool) {
       return response.status(500).json({ error: 'Unable to delete the enquiry record.' });
     }
   });
+
+  router.post('/:id/retry', async (request, response) => {
+    const id = Number(request.params.id);
+    const failure = request.body?.failure;
+    if (!Number.isSafeInteger(id) || id < 1
+      || (failure !== 'sales_notification' && failure !== 'customer_confirmation')) {
+      return response.status(400).json({ error: 'Choose a valid failed delivery to retry.' });
+    }
+
+    const result = await retryWholesaleSubmissionDelivery(pool, id, failure);
+    return response.status(result.status).json(result.body);
+  });
+
   return router;
+}
+
+type RetryDeliveryResult = {
+  status: number;
+  body: {
+    error?: string;
+    delivery_status?: FormSubmissionStatus;
+    delivery_failures?: SubmissionDeliveryFailure[];
+  };
+};
+
+export async function retryWholesaleSubmissionDelivery(
+  pool: Pool,
+  id: number,
+  failure: SubmissionDeliveryFailure,
+  sendNotification: typeof sendSubmissionNotification = sendSubmissionNotification,
+  sendConfirmation: typeof sendSubmissionConfirmation = sendSubmissionConfirmation,
+): Promise<RetryDeliveryResult> {
+  try {
+    const selected = await pool.query<{
+      form_name: string;
+      source_path: string;
+      fields: Record<string, unknown>;
+      channel: FormSubmissionChannel;
+      delivery_status: FormSubmissionStatus;
+      delivery_failures: SubmissionDeliveryFailure[];
+    }>(
+      `SELECT form_name, source_path, fields, channel, delivery_status, delivery_failures
+       FROM form_submissions WHERE id = $1`,
+      [id],
+    );
+    if (!selected.rowCount) return { status: 404, body: { error: 'Submission not found.' } };
+
+    const submission = selected.rows[0];
+    const fields = submission.fields;
+    if (submission.channel !== 'formspree' || !fields || typeof fields !== 'object' || Array.isArray(fields)
+      || !isWholesaleConfirmationRequired(fields)) {
+      return { status: 400, body: { error: 'Only failed wholesale emails can be retried.' } };
+    }
+    if (submission.delivery_status !== 'delivery_failed' || !submission.delivery_failures?.includes(failure)) {
+      return { status: 409, body: { error: 'That email is no longer marked as failed.' } };
+    }
+
+    // Claim the retry before sending so a second admin request cannot send it twice.
+    const claimed = await pool.query(
+      `UPDATE form_submissions
+       SET delivery_status = 'email_pending'
+       WHERE id = $1 AND channel = 'formspree' AND delivery_status = 'delivery_failed'
+         AND $2 = ANY(delivery_failures)
+       RETURNING id`,
+      [id, failure],
+    );
+    if (!claimed.rowCount) {
+      return { status: 409, body: { error: 'This email is already being retried or is no longer marked as failed.' } };
+    }
+
+    let sent = false;
+    try {
+      if (failure === 'sales_notification') {
+        const result = await sendNotification(pool, fields, submission.source_path, submission.form_name);
+        sent = result.configured && result.sent;
+      } else {
+        const result = await sendConfirmation(pool, fields);
+        sent = result.configured && result.sent;
+      }
+    } catch {
+      // Do not expose SMTP credentials or provider responses to the admin API.
+      sent = false;
+    }
+
+    const failures = sent
+      ? submission.delivery_failures.filter((existing) => existing !== failure)
+      : submission.delivery_failures;
+    const status: FormSubmissionStatus = failures.length ? 'delivery_failed' : 'sent';
+    await updateFormSubmissionStatus(pool, id, status, failures);
+
+    return sent
+      ? { status: 200, body: { delivery_status: status, delivery_failures: failures } }
+      : { status: 502, body: { error: 'The email could not be resent. Check the delivery settings and try again.' } };
+  } catch {
+    return { status: 500, body: { error: 'Unable to retry this email right now.' } };
+  }
 }
