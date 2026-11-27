@@ -28,6 +28,7 @@ const ReferralResetPasswordPage = lazy(() => import('./ReferralResetPasswordPage
 
 const HomePage = lazy(() => import('./HomePage'));
 const LocationsPage = lazy(() => import('./LocationsPage'));
+const CoverageCheckPage = lazy(() => import('./CoverageCheckPage'));
 const PBXSignupConfirmationPage = lazy(() => import('./PBXSignupConfirmationPage'));
 const ServicesPage = lazy(() => import('./ServicesPage'));
 const HostedPBXPage = lazy(() => import('./HostedPBXPage'));
@@ -102,6 +103,11 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     title: 'Business Fibre, LTE & 5G in South Africa | IPT One',
     description: 'Reliable business fibre, LTE and 5G connectivity for homes and companies in South Africa. Find flexible, scalable internet solutions from IPT One Telecoms.',
     keywords: 'business connectivity South Africa, fibre internet South Africa, LTE and 5G internet South Africa, business fibre provider, fixed wireless internet South Africa, fibre provider Johannesburg, LTE provider Pretoria, 5G provider South Africa, business internet South Africa',
+  },
+  '/coverage-check': {
+    title: 'Fibre, LTE & 5G Coverage Check | IPT One South Africa',
+    description: 'Check business fibre, LTE and 5G availability across South Africa. Share your location and IPT One will help identify suitable network options.',
+    keywords: 'fibre coverage check South Africa, business fibre availability, LTE coverage check, 5G coverage South Africa, internet coverage by address, Openserve coverage, Vumatel coverage, Frogfoot coverage',
   },
   '/connectivity/fiber-internet': {
     title: 'Fibre Internet | Business & Home Connectivity | IPT One',
@@ -411,6 +417,7 @@ export const routeComponents: { [key: string]: React.LazyExoticComponent<React.C
   '/services': ServicesPage,
   '/locations': LocationsPage,
   '/connectivity': ConnectivityPage,
+  '/coverage-check': CoverageCheckPage,
   '/connectivity/fiber-internet': FiberInternetPage,
   '/connectivity/fiber-internet/home': FTTHPage,
   '/connectivity/fiber-internet/business': FTTBPage,
@@ -699,6 +706,7 @@ export default function App() {
       traverse(navStructure);
       map.set('/about', 'About');
       map.set('/locations', 'Locations');
+      map.set('/coverage-check', 'Coverage Check');
       map.set('/contact', 'Contact');
       map.set('/admin', 'Admin Dashboard');
       map.set('/admin/profiles', 'Referral Profiles');

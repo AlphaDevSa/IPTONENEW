@@ -24,6 +24,12 @@ const pages = [
     formCount: 0,
   },
   {
+    path: '/coverage-check',
+    heading: 'Is your area Fibre Ready?',
+    copy: "Don't settle for slow internet. We check availability across OpenServe, Vumatel, Frogfoot, MetroFibre and 20+ other networks instantly to find you the best deal.",
+    formCount: 1,
+  },
+  {
     path: '/services/hosted-pbx',
     heading: 'Enterprise-Grade Hosted PBX',
     copy: 'Eliminate expensive on-premise hardware. Upgrade to a flexible, cloud-based phone system',
