@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { referralApi } from './referralApi';
 
+type DeliveryFailure = 'sales_notification' | 'customer_confirmation';
+
 interface FormSubmission {
   id: number;
   form_name: string;
@@ -9,6 +11,7 @@ interface FormSubmission {
   fields: Record<string, string>;
   channel: 'formspree' | 'order_email' | 'affiliate_signup';
   delivery_status: 'received' | 'email_pending' | 'sent' | 'delivery_failed';
+  delivery_failures: DeliveryFailure[];
   created_at: string;
 }
 
@@ -39,6 +42,16 @@ const channelLabel: Record<FormSubmission['channel'], string> = {
   order_email: 'Order',
   affiliate_signup: 'Affiliate sign-up',
 };
+
+const deliveryFailureLabel: Record<DeliveryFailure, string> = {
+  sales_notification: 'Sales notification failed',
+  customer_confirmation: 'Customer confirmation failed',
+};
+
+const deliveryFailureLabels = (submission: FormSubmission) =>
+  (submission.delivery_failures || [])
+    .filter((failure): failure is DeliveryFailure => failure in deliveryFailureLabel)
+    .map((failure) => deliveryFailureLabel[failure]);
 
 const AdminFormSubmissions: React.FC = () => {
   const [result, setResult] = useState<SubmissionResponse>({ submissions: [], total: 0, forms: [] });
@@ -159,6 +172,9 @@ const AdminFormSubmissions: React.FC = () => {
                     <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${submission.delivery_status === 'sent' ? 'bg-emerald-50 text-emerald-700' : submission.delivery_status === 'delivery_failed' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800'}`}>
                       {statusLabel[submission.delivery_status]}
                     </span>
+                    {submission.delivery_status === 'delivery_failed' && deliveryFailureLabels(submission).map((label) => (
+                      <p key={label} className="mt-1 text-xs font-semibold text-red-700">{label}</p>
+                    ))}
                   </td>
                   <td className="px-3 py-4 text-right">
                     <button
@@ -196,6 +212,11 @@ const AdminFormSubmissions: React.FC = () => {
               <p className="mt-1 text-xs text-slate-500">
                 Record type: {channelLabel[selected.channel]} · Delivery: {statusLabel[selected.delivery_status]}
               </p>
+              {selected.delivery_status === 'delivery_failed' && (
+                <p className="mt-1 text-xs font-semibold text-red-700">
+                  {deliveryFailureLabels(selected).join(' · ') || 'Failure type not recorded'}
+                </p>
+              )}
             </div>
             <div className="flex shrink-0 items-center gap-2">
               {selected.channel === 'formspree' && (

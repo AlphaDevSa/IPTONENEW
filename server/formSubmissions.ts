@@ -5,7 +5,7 @@ import { FORMSPREE_FORWARD_URL, PBX_SIGNUP_CONFIRMATION_URL } from '../config';
 import { isValidTenDigitTelephone } from '../telephoneValidation';
 import { createRateLimiter, requireAdmin } from './auth';
 import { sendSubmissionConfirmation, sendSubmissionNotification } from './submissionEmail';
-import type { SubmissionConfirmationResult } from './submissionEmail';
+import type { SubmissionConfirmationResult, SubmissionDeliveryFailure } from './submissionEmail';
 
 export type FormSubmissionChannel = 'formspree' | 'order_email' | 'affiliate_signup';
 export type FormSubmissionStatus = 'received' | 'email_pending' | 'sent' | 'delivery_failed';
@@ -88,8 +88,16 @@ export async function recordFormSubmission(
   return { id: result.rows[0].id, captureToken };
 }
 
-export async function updateFormSubmissionStatus(pool: Pool, id: number, status: FormSubmissionStatus) {
-  await pool.query('UPDATE form_submissions SET delivery_status = $1 WHERE id = $2', [status, id]);
+export async function updateFormSubmissionStatus(
+  pool: Pool,
+  id: number,
+  status: FormSubmissionStatus,
+  failures: SubmissionDeliveryFailure[] = [],
+) {
+  await pool.query(
+    'UPDATE form_submissions SET delivery_status = $1, delivery_failures = $2 WHERE id = $3',
+    [status, failures, id],
+  );
 }
 
 export async function purgeExpiredEnquirySubmissions(pool: Pool) {
@@ -345,7 +353,10 @@ export function createFormSubmissionRouter(
         confirmationSent = (await sendConfirmation(pool, fields).catch(() => ({ configured: true, sent: false }))).sent;
       }
       const delivered = notification.sent && confirmationSent;
-      await updateFormSubmissionStatus(pool, submission.id, delivered ? 'sent' : 'delivery_failed');
+      const failures: SubmissionDeliveryFailure[] = [];
+      if (!notification.sent) failures.push('sales_notification');
+      if (notification.sent && !confirmationSent) failures.push('customer_confirmation');
+      await updateFormSubmissionStatus(pool, submission.id, delivered ? 'sent' : 'delivery_failed', failures);
       if (!delivered) {
         const failureHtml = confirmationSent
           ? '<!doctype html><title>Unable to send request</title><p>We could not deliver your request to the configured IPT One inboxes. Please try again or contact <a href="mailto:admin@iptone.co.za">IPT One</a>.</p>'
@@ -381,7 +392,10 @@ export function createFormSubmissionRouter(
         ? (await sendConfirmation(pool, fields).catch(() => ({ configured: false, sent: false }))).sent
         : true;
       const sent = forwarded && confirmationSent;
-      await updateFormSubmissionStatus(pool, submission.id, sent ? 'sent' : 'delivery_failed');
+      const failures: SubmissionDeliveryFailure[] = [];
+      if (!forwarded) failures.push('sales_notification');
+      if (forwarded && isWholesaleConfirmationRequired(fields) && !confirmationSent) failures.push('customer_confirmation');
+      await updateFormSubmissionStatus(pool, submission.id, sent ? 'sent' : 'delivery_failed', failures);
       if (forwarded) await recordAttributedReferralLead(pool, fields, sourcePath).catch(() => undefined);
 
       if (request.is('application/x-www-form-urlencoded') || request.is('multipart/form-data')) {
@@ -407,7 +421,7 @@ export function createFormSubmissionRouter(
             : 'We could not send your request. Please try again or contact IPT One.',
         });
     } catch {
-      await updateFormSubmissionStatus(pool, submission.id, 'delivery_failed').catch(() => undefined);
+      await updateFormSubmissionStatus(pool, submission.id, 'delivery_failed', ['sales_notification']).catch(() => undefined);
       if (sendNativeSubmissionFailure(request, response)) return;
       return response.status(502).json({ error: 'We could not send your request. Please try again or contact IPT One.' });
     }
@@ -440,7 +454,7 @@ export function createAdminFormSubmissionRouter(pool: Pool) {
       const count = await pool.query<{ total: number }>(`SELECT COUNT(*)::int AS total FROM form_submissions ${where}`, params);
       const forms = await pool.query<{ form_name: string }>('SELECT DISTINCT form_name FROM form_submissions ORDER BY form_name');
       const rows = await pool.query(
-        `SELECT id, form_name, source_path, submitted_email, fields, channel, delivery_status, created_at
+        `SELECT id, form_name, source_path, submitted_email, fields, channel, delivery_status, delivery_failures, created_at
          FROM form_submissions ${where}
          ORDER BY created_at DESC, id DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

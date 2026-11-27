@@ -26,6 +26,8 @@ export type SubmissionConfirmationResult = {
   sent: boolean;
 };
 
+export type SubmissionDeliveryFailure = 'sales_notification' | 'customer_confirmation';
+
 const sensitiveSubmissionField = (key: string) =>
   /(password|passcode|token|secret|authorization|bank|accountnumber|cardnumber|cvv|securitycode)/i
     .test(key.replace(/[^a-z0-9]/gi, ''));

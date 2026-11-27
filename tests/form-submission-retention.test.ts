@@ -74,10 +74,14 @@ test('failed native PBX sign-ups get a branded retry page for all six products',
     { path: '/services/hosted-pbx/ipt-hosted-extensions', modal: 'ipt-hosted-extensions-signup-modal' },
   ];
   let nextId = 0;
+  const deliveryUpdates: { status: string; failures: string[] }[] = [];
   const pool = {
-    query: async (sql: string) => {
+    query: async (sql: string, values: unknown[] = []) => {
       if (sql.includes('INSERT INTO form_submissions')) return { rows: [{ id: ++nextId }], rowCount: 1 };
-      if (sql.includes('UPDATE form_submissions SET delivery_status')) return { rows: [], rowCount: 1 };
+      if (sql.includes('UPDATE form_submissions SET delivery_status')) {
+        deliveryUpdates.push({ status: String(values[0]), failures: values[1] as string[] });
+        return { rows: [], rowCount: 1 };
+      }
       throw new Error(`Unexpected SQL in test: ${sql}`);
     },
   } as unknown as Pool;
@@ -106,6 +110,10 @@ test('failed native PBX sign-ups get a branded retry page for all six products',
       assert.doesNotMatch(result.body, /Thank you — we received your request/);
     }
   });
+  assert.deepEqual(deliveryUpdates, products.map(() => ({
+    status: 'delivery_failed',
+    failures: ['sales_notification'],
+  })));
 });
 
 test('expired Formspree enquiry copies are deleted at the chosen 90-day limit', async () => {
@@ -179,12 +187,12 @@ test('Formspree enquiry is saved as pending before forwarding and delivery statu
 });
 
 test('wholesale requests retain the Formspree sales fallback but fail without a customer copy', async () => {
-  const statuses: string[] = [];
+  const updates: { status: string; failures: string[] }[] = [];
   const pool = {
     query: async (sql: string, values: unknown[] = []) => {
       if (sql.includes('INSERT INTO form_submissions')) return { rows: [{ id: 23 }], rowCount: 1 };
       if (sql.includes('UPDATE form_submissions SET delivery_status')) {
-        statuses.push(String(values[0]));
+        updates.push({ status: String(values[0]), failures: values[1] as string[] });
         return { rows: [], rowCount: 1 };
       }
       throw new Error(`Unexpected SQL in test: ${sql}`);
@@ -224,7 +232,10 @@ test('wholesale requests retain the Formspree sales fallback but fail without a 
   }
 
   assert.deepEqual(forwarded, [FORMSPREE_FORWARD_URL]);
-  assert.deepEqual(statuses, ['delivery_failed']);
+  assert.deepEqual(updates, [{
+    status: 'delivery_failed',
+    failures: ['customer_confirmation'],
+  }]);
 });
 
 test('only an authorized admin can immediately delete a Formspree enquiry copy', async () => {
