@@ -978,6 +978,128 @@ test('hosted PBX orders use shared number setup and calculate rental per ported 
   }
 });
 
+type HostedPbxRentalCase = {
+  path: string;
+  formKey: string;
+  orderButton?: string | RegExp;
+  dialogName?: string | RegExp;
+  harnessForm?: 'uxc' | 'vpbx';
+};
+
+const hostedPbxRentalCases: HostedPbxRentalCase[] = [
+  {
+    path: '/services/hosted-pbx/bicom-pbx',
+    orderButton: 'Sign Up Now',
+    dialogName: 'Sign Up for Bicom Systems PBX',
+    formKey: 'bicom-pbx',
+  },
+  {
+    path: '/services/hosted-pbx/ucx',
+    orderButton: /Select Per User/,
+    dialogName: /Sign Up for UCX:/,
+    formKey: 'ucx-pbx',
+  },
+  {
+    path: '/services/hosted-pbx/vodia',
+    orderButton: 'Sign Up Now',
+    dialogName: 'Sign Up for Vodia PBX',
+    formKey: 'vodia-pbx',
+  },
+  {
+    path: '/services/hosted-pbx/yeastar',
+    orderButton: /Select Yeastar Enterprise/,
+    dialogName: /Sign Up for Yeastar:/,
+    formKey: 'yeastar-pbx',
+  },
+  {
+    path: '/tests/hosted-pbx-form-harness.html?form=uxc',
+    harnessForm: 'uxc',
+    formKey: 'uxc-pbx',
+  },
+  {
+    path: '/tests/hosted-pbx-form-harness.html?form=vpbx',
+    harnessForm: 'vpbx',
+    formKey: 'vpbx',
+  },
+];
+
+for (const product of hostedPbxRentalCases) {
+  test(`${product.path} submits rental totals for multiple ported numbers`, { timeout: 90_000 }, async () => {
+    for (const rental of [
+      { label: 'Monthly Line Rental - R49 Per Month', expectedTotal: 98, frequency: 'monthly' },
+      { label: 'Yearly Line Rental - R199 Per Year', expectedTotal: 398, frequency: 'yearly' },
+    ] as const) {
+      const page = await openPage(product.path);
+      let submitted: { formKey?: string; fields?: Record<string, string> } | null = null;
+      await page.route('**/api/order-emails/submit', async (route) => {
+        submitted = route.request().postDataJSON() as { formKey?: string; fields?: Record<string, string> };
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+      });
+
+      try {
+        let scope = page.locator('body');
+        if (product.harnessForm) {
+          await page.locator('#root form').waitFor({ state: 'visible' });
+          scope = page.locator('#root');
+        } else {
+          await page.getByRole('button', { name: product.orderButton! }).first().click();
+          const dialog = page.getByRole('dialog', { name: product.dialogName! });
+          await dialog.waitFor({ state: 'visible' });
+          scope = dialog;
+        }
+        const form = scope.locator('form');
+        await form.locator('#name').fill('PBX Multiple Number Browser Check');
+        await form.locator('#email').fill('pbx-numbers@example.test');
+        await form.locator('#phone').fill('0105550100');
+
+        const minuteBundle = form.locator('#minuteBundle');
+        if (await minuteBundle.count()) {
+          await chooseFirstNativeOption(minuteBundle);
+        }
+        await form.locator('#numberRental').selectOption({ label: rental.label });
+        await form.locator('#terms').check();
+        await scope.getByRole('radio', { name: 'Port existing number(s)' }).check();
+        await scope.getByLabel('Number to port 1').fill('0105550123');
+        await scope.getByRole('button', { name: 'Add a number', exact: true }).click();
+        await scope.getByLabel('Number to port 2').fill('0115550124');
+
+        const rentalSummary = scope.getByText('Number Rental (2 numbers)').locator('..');
+        assert.match(await rentalSummary.innerText(), new RegExp(`R${rental.expectedTotal}(?:\\.00)?`));
+
+        const totalDueNow = Number((await scope.getByText('Total Due Now').locator('..').innerText())
+          .match(/R([\d,]+(?:\.\d{2})?)/)?.[1].replace(/,/g, ''));
+        const monthlyRecurring = Number((await scope.getByText(/Monthly Recurring:/).innerText())
+          .match(/R([\d,]+(?:\.\d{2})?)/)?.[1].replace(/,/g, ''));
+        assert.ok(Number.isFinite(totalDueNow), 'order summary should show a numeric total due now');
+        assert.ok(Number.isFinite(monthlyRecurring), 'order summary should show a numeric monthly recurring total');
+        assert.equal(
+          totalDueNow - monthlyRecurring,
+          rental.frequency === 'yearly' ? rental.expectedTotal : 0,
+          'yearly rental is due now but is not part of monthly recurring charges',
+        );
+
+        await Promise.all([
+          page.waitForResponse((response) => (
+            response.url().includes('/api/order-emails/submit') && response.request().method() === 'POST'
+          )),
+          form.getByRole('button', { name: 'Complete Sign Up', exact: true }).click(),
+        ]);
+
+        const payload = submitted;
+        assert.equal(payload?.formKey, product.formKey);
+        assert.equal(payload?.fields?.number_setup_type, 'port');
+        assert.equal(payload?.fields?.ported_numbers, '0105550123\n0115550124');
+        assert.equal(payload?.fields?.number_count, '2');
+        assert.equal(Number(payload?.fields?.line_rental_total?.replace(/[^\d.]/g, '')), rental.expectedTotal);
+        assert.equal(Number(payload?.fields?.total_due_now?.replace(/[^\d.]/g, '')), totalDueNow);
+        assert.equal(Number(payload?.fields?.monthly_recurring?.replace(/[^\d.]/g, '')), monthlyRecurring);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+}
+
 test('Mobile CLI order dropdowns select a range and bundle before submitting', { timeout: 60_000 }, async () => {
   const page = await openPage('/services/mobile-cli');
   const submissions = await mockSuccessfulFormspree(page);
