@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Hero from './components/Hero';
 // Fixed: Removed Download from imports
 import { CheckCircle, WhatsAppSolid, Smartphone, Globe, Wifi, Shield, Phone, Zap, ArrowRight, CreditCard, Clock } from './components/icons';
@@ -8,6 +8,7 @@ import { Input } from './components/Input';
 import { TelephoneInput } from './components/TelephoneInput';
 import { Label } from './components/Label';
 import { getTelephoneValidationError } from './telephoneValidation';
+import NumberSetupFields, { getNumberSetupOrderFields, getNumberSetupSummary, type NumberSetupHandle } from './NumberSetupFields';
 import { Card, CardContent, CardHeader, CardTitle } from './components/Card';
 import CtaSection from './components/CtaSection';
 import { FORMSPREE_ENDPOINT } from './config';
@@ -28,8 +29,6 @@ interface FormErrors {
 }
 
 const LandlineNumbersPage: React.FC = () => {
-    const areaCodes = "010,012,013,014,015,016,017,018,021,022,023,027,028,031,032,033,034,035,036,039,041,042,043,044,045,046,047,048,049,051,053,054,056,057,058,086,087".split(',');
-
     const minuteBundles = [
         { name: "250 minutes", price: "99" },
         { name: "500 minutes", price: "199" },
@@ -118,6 +117,8 @@ const LandlineNumbersPage: React.FC = () => {
     const [acceptedTerms, setAcceptedTerms] = useState(false);
     const [errors, setErrors] = useState<FormErrors>({});
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+    const numberSetupRef = useRef<NumberSetupHandle>(null);
+    const [numberCount, setNumberCount] = useState(1);
 
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
@@ -130,7 +131,6 @@ const LandlineNumbersPage: React.FC = () => {
         }
         const contactNumberError = getTelephoneValidationError(formData.contactNumber, 'Contact number');
         if (contactNumberError) newErrors.contactNumber = contactNumberError;
-        if (!formData.areaCode) newErrors.areaCode = "Please select an area code.";
         if (!formData.minuteBundle) newErrors.minuteBundle = "Please select a minute bundle.";
         if (!formData.numberRental) newErrors.numberRental = "Please select a rental option.";
         if (!acceptedTerms) newErrors.terms = "You must accept the terms and conditions.";
@@ -139,6 +139,8 @@ const LandlineNumbersPage: React.FC = () => {
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
+        const numberSetup = numberSetupRef.current?.validate();
+        if (!numberSetup) return;
         const validationErrors = validate();
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
@@ -150,8 +152,10 @@ const LandlineNumbersPage: React.FC = () => {
         try {
             const response = await submitOrderEmail('landline-numbers', {
                     ...formData,
-                    _subject: `New Landline Number Request: ${formData.areaCode} with ${formData.minuteBundle}`,
-                    number_rental: formData.numberRental,
+                    ...getNumberSetupOrderFields(numberSetup),
+                    _subject: `New Landline Number Request: ${getNumberSetupSummary(numberSetup)} with ${formData.minuteBundle}`,
+                    number_rental: `${formData.numberRental} × ${numberCount} number${numberCount === 1 ? '' : 's'} = R${rentalTotal}.00`,
+                    line_rental_total: `R${rentalTotal}.00`,
                     total_due_now: `R${totalDueNow}.00`,
                     monthly_recurring: `R${monthlyRecurring}.00`
                 }, FORMSPREE_ENDPOINT);
@@ -169,6 +173,8 @@ const LandlineNumbersPage: React.FC = () => {
     };
 
     const handleWhatsAppSubmit = () => {
+        const numberSetup = numberSetupRef.current?.validate();
+        if (!numberSetup) return;
         const validationErrors = validate();
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
@@ -182,8 +188,8 @@ const LandlineNumbersPage: React.FC = () => {
             `*Email:* ${formData.email}\n` +
             `*Phone:* ${formData.contactNumber}\n` +
             `*WhatsApp:* ${formData.whatsappNumber}\n` +
-            `*Area Code:* ${formData.areaCode}\n` +
-            `*Rental:* ${formData.numberRental}\n` +
+            `*Number Setup:* ${getNumberSetupSummary(numberSetup)}\n` +
+            `*Rental:* ${formData.numberRental} × ${numberCount} = R${rentalTotal}.00\n` +
             `*Bundle:* ${formData.minuteBundle}`;
 
         window.open(`https://wa.me/27836000152?text=${encodeURIComponent(text)}`, '_blank');
@@ -207,10 +213,11 @@ const LandlineNumbersPage: React.FC = () => {
     const selectedBundle = minuteBundles.find(b => b.name === formData.minuteBundle);
     const bundlePrice = selectedBundle ? parseInt(selectedBundle.price) : 0;
     const rentalPrice = getPriceFromOption(formData.numberRental);
+    const rentalTotal = rentalPrice * numberCount;
     const isRentalYearly = formData.numberRental.toLowerCase().includes('year');
     
-    const totalDueNow = rentalPrice + bundlePrice;
-    const monthlyRecurring = bundlePrice + (isRentalYearly ? 0 : rentalPrice);
+    const totalDueNow = rentalTotal + bundlePrice;
+    const monthlyRecurring = bundlePrice + (isRentalYearly ? 0 : rentalTotal);
 
     return (
         <>
@@ -431,18 +438,7 @@ const LandlineNumbersPage: React.FC = () => {
                                             1. Select Your Number
                                         </h3>
                                         <div className="grid sm:grid-cols-2 gap-6">
-                                            <div>
-                                                <Label htmlFor="areaCode">Area Code</Label>
-                                                <DropdownSelect
-                                                    id="areaCode"
-                                                    value={formData.areaCode}
-                                                    options={areaCodes}
-                                                    placeholder="Select Code..."
-                                                    onChange={handleDropdownChange('areaCode')}
-                                                    invalid={!!errors.areaCode}
-                                                />
-                                                {errors.areaCode && <p className="text-red-600 text-xs mt-1">{errors.areaCode}</p>}
-                                            </div>
+                                            <div className="sm:col-span-2"><NumberSetupFields ref={numberSetupRef} idPrefix="landline-numbers" onNumberCountChange={setNumberCount} /></div>
                                             <div>
                                                 <Label htmlFor="numberRental">Rental Frequency</Label>
                                                 <DropdownSelect
@@ -553,8 +549,8 @@ const LandlineNumbersPage: React.FC = () => {
                                 
                                 <div className="space-y-4">
                                     <div className="flex justify-between items-center py-3 border-b border-blue-600/50">
-                                        <span className="text-blue-100">Number Rental</span>
-                                        <span className="font-semibold">{rentalPrice > 0 ? `R${rentalPrice}` : '-'}</span>
+                                        <span className="text-blue-100">Number Rental ({numberCount} number{numberCount === 1 ? '' : 's'})</span>
+                                        <span className="font-semibold">{rentalTotal > 0 ? `R${rentalTotal}` : '-'}</span>
                                     </div>
                                     <div className="flex justify-between items-center py-3 border-b border-blue-600/50">
                                         <span className="text-blue-100">Minute Bundle</span>

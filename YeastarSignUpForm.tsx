@@ -8,6 +8,7 @@ import { submitOrderEmail } from './orderEmailSubmission';
 import { WhatsAppSolid } from './components/icons';
 import { TelephoneInput } from './components/TelephoneInput';
 import { getTelephoneValidationError } from './telephoneValidation';
+import NumberSetupFields, { getNumberSetupOrderFields, getNumberSetupSummary, type NumberSetupHandle } from './NumberSetupFields';
 
 interface YeastarSignUpFormProps {
     plan: {
@@ -38,8 +39,6 @@ interface FormErrors {
     userQty?: string;
     minuteBundle?: string;
 }
-
-const areaCodeOptions = "010,012,013,014,015,016,017,018,021,022,023,027,028,031,032,033,034,035,036,039,041,042,043,044,045,046,047,048,049,051,053,054,056,057,058,086,087".split(',');
 
 const rentalOptions = [
     "Monthly Line Rental - R49 Per Month",
@@ -76,6 +75,8 @@ const YeastarSignUpForm: React.FC<YeastarSignUpFormProps> = ({ plan }) => {
     const [errors, setErrors] = useState<FormErrors>({});
     const [status, setStatus] = useState<'idle' | 'submitting' | 'error'>('idle');
     const submissionInProgress = useRef(false);
+    const numberSetupRef = useRef<NumberSetupHandle>(null);
+    const [numberCount, setNumberCount] = useState(1);
 
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
@@ -87,7 +88,6 @@ const YeastarSignUpForm: React.FC<YeastarSignUpFormProps> = ({ plan }) => {
         }
         const phoneError = getTelephoneValidationError(formData.phone);
         if (phoneError) newErrors.phone = phoneError;
-        if (!formData.areaCode) newErrors.areaCode = "Please select an area code.";
         if (!formData.numberRental) newErrors.numberRental = "Please select a rental option.";
         if (!formData.minuteBundle) newErrors.minuteBundle = "Please select a minute bundle.";
         
@@ -108,14 +108,17 @@ const YeastarSignUpForm: React.FC<YeastarSignUpFormProps> = ({ plan }) => {
     const planPrice = qty * basePrice;
 
     const rentalPrice = getPriceFromOption(formData.numberRental);
+    const rentalTotal = rentalPrice * numberCount;
     const isRentalYearly = formData.numberRental.toLowerCase().includes('year');
     const bundlePrice = getPriceFromOption(formData.minuteBundle);
-    const totalDueNow = planPrice + rentalPrice + bundlePrice;
-    const monthlyRecurring = planPrice + (isRentalYearly ? 0 : rentalPrice) + bundlePrice;
+    const totalDueNow = planPrice + rentalTotal + bundlePrice;
+    const monthlyRecurring = planPrice + (isRentalYearly ? 0 : rentalTotal) + bundlePrice;
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         if (submissionInProgress.current) return;
+        const numberSetup = numberSetupRef.current?.validate();
+        if (!numberSetup) return;
         const validationErrors = validate();
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
@@ -130,8 +133,9 @@ const YeastarSignUpForm: React.FC<YeastarSignUpFormProps> = ({ plan }) => {
                     ...formData,
                     plan_selection: `${plan.name} (${qty} Seats @ R${basePrice}/ea)`,
                     plan_cost: `R${planPrice}`,
-                    rental_option: formData.numberRental,
-                    area_code: formData.areaCode,
+                    rental_option: `${formData.numberRental} × ${numberCount} number${numberCount === 1 ? '' : 's'} = R${rentalTotal}`,
+                    line_rental_total: `R${rentalTotal}`,
+                    ...getNumberSetupOrderFields(numberSetup),
                     minute_bundle: formData.minuteBundle,
                     bundle_cost: `R${bundlePrice}`,
                     total_due_now: `R${totalDueNow}`,
@@ -152,6 +156,8 @@ const YeastarSignUpForm: React.FC<YeastarSignUpFormProps> = ({ plan }) => {
     };
 
     const handleWhatsAppSubmit = () => {
+        const numberSetup = numberSetupRef.current?.validate();
+        if (!numberSetup) return;
         const validationErrors = validate();
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
@@ -165,8 +171,8 @@ const YeastarSignUpForm: React.FC<YeastarSignUpFormProps> = ({ plan }) => {
             `*Company:* ${formData.company}\n` +
             `*Email:* ${formData.email}\n` +
             `*Phone:* ${formData.phone}\n` +
-            `*Area Code:* ${formData.areaCode}\n` +
-            `*Rental:* ${formData.numberRental}\n` +
+            `*Number Setup:* ${getNumberSetupSummary(numberSetup)}\n` +
+            `*Rental:* ${formData.numberRental} × ${numberCount} = R${rentalTotal}\n` +
             `*Minute Bundle:* ${formData.minuteBundle}\n` +
             `*Users/Seats:* ${formData.userQty}`;
 
@@ -238,14 +244,7 @@ const YeastarSignUpForm: React.FC<YeastarSignUpFormProps> = ({ plan }) => {
                     </div>
 
                     <div className="grid sm:grid-cols-2 gap-6">
-                        <div>
-                            <Label htmlFor="areaCode">Area Dialing Code Required</Label>
-                            <select id="areaCode" name="areaCode" required value={formData.areaCode} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.areaCode ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.areaCode}>
-                                <option value="">Select an Area Code...</option>
-                                {areaCodeOptions.map(code => <option key={code} value={code}>{code}</option>)}
-                            </select>
-                            {errors.areaCode && <p className="text-red-600 text-sm mt-1">{errors.areaCode}</p>}
-                        </div>
+                        <div className="sm:col-span-2"><NumberSetupFields ref={numberSetupRef} idPrefix="yeastar-pbx" onNumberCountChange={setNumberCount} /></div>
 
                         <div>
                             <Label htmlFor="numberRental">Landline Number Rental</Label>
@@ -321,8 +320,8 @@ const YeastarSignUpForm: React.FC<YeastarSignUpFormProps> = ({ plan }) => {
                         <span className="font-bold text-xl">R{planPrice}.00</span>
                     </div>
                     <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
-                        <span>Number Rental</span>
-                        <span className="font-bold text-xl">{rentalPrice > 0 ? `R${rentalPrice}.00` : '-'}</span>
+                        <span>Number Rental ({numberCount} number{numberCount === 1 ? '' : 's'})</span>
+                        <span className="font-bold text-xl">{rentalTotal > 0 ? `R${rentalTotal}.00` : '-'}</span>
                     </div>
                     <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
                         <span>Monthly Minute Bundle</span>

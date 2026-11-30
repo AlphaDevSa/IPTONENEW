@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Button } from './components/Button';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
@@ -8,6 +8,7 @@ import { submitOrderEmail } from './orderEmailSubmission';
 import { WhatsAppSolid } from './components/icons';
 import { TelephoneInput } from './components/TelephoneInput';
 import { getTelephoneValidationError } from './telephoneValidation';
+import NumberSetupFields, { getNumberSetupOrderFields, getNumberSetupSummary, type NumberSetupHandle } from './NumberSetupFields';
 
 interface SIPTrunksSignUpFormProps {
     plan: {
@@ -57,6 +58,7 @@ const SIPTrunksSignUpForm: React.FC<SIPTrunksSignUpFormProps> = ({ plan }) => {
     const [acceptedTerms, setAcceptedTerms] = useState(false);
     const [errors, setErrors] = useState<FormErrors>({});
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+    const numberSetupRef = useRef<NumberSetupHandle>(null);
 
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
@@ -76,6 +78,8 @@ const SIPTrunksSignUpForm: React.FC<SIPTrunksSignUpFormProps> = ({ plan }) => {
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
+        const numberSetup = numberSetupRef.current?.validate();
+        if (!numberSetup) return;
         const validationErrors = validate();
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
@@ -87,6 +91,7 @@ const SIPTrunksSignUpForm: React.FC<SIPTrunksSignUpFormProps> = ({ plan }) => {
         try {
             const response = await submitOrderEmail('sip-trunks', {
                     ...formData,
+                    ...getNumberSetupOrderFields(numberSetup),
                     plan_selection: `${plan.name} (R${plan.price})`,
                     total_due_now: `R${totalDueNow}.00`,
                     monthly_recurring: `R${monthlyRecurring}.00`,
@@ -104,6 +109,8 @@ const SIPTrunksSignUpForm: React.FC<SIPTrunksSignUpFormProps> = ({ plan }) => {
     };
 
     const handleWhatsAppSubmit = () => {
+        const numberSetup = numberSetupRef.current?.validate();
+        if (!numberSetup) return;
         const validationErrors = validate();
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
@@ -117,6 +124,7 @@ const SIPTrunksSignUpForm: React.FC<SIPTrunksSignUpFormProps> = ({ plan }) => {
             `*Company:* ${formData.company}\n` +
             `*Email:* ${formData.email}\n` +
             `*Phone:* ${formData.phone}\n` +
+            `*Number Setup:* ${getNumberSetupSummary(numberSetup)}\n` +
             `*Channels:* ${formData.channels}\n` +
             `*Bundle:* ${formData.minuteBundle}`;
 
@@ -184,6 +192,8 @@ const SIPTrunksSignUpForm: React.FC<SIPTrunksSignUpFormProps> = ({ plan }) => {
                             {errors.phone && <p className="text-red-600 text-sm mt-1">{errors.phone}</p>}
                         </div>
                     </div>
+
+                    <NumberSetupFields ref={numberSetupRef} idPrefix="sip-trunks" />
 
                     <hr className="my-6 border-gray-200" />
                     

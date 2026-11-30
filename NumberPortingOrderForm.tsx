@@ -5,19 +5,14 @@ import { TelephoneInput } from './components/TelephoneInput';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
 import { submitOrderEmail } from './orderEmailSubmission';
-import { getTelephoneValidationError, isValidTenDigitTelephone } from './telephoneValidation';
-
-interface NumberEntry {
-  id: number;
-  value: string;
-}
+import { getTelephoneValidationError } from './telephoneValidation';
+import NumberSetupFields, { getNumberSetupOrderFields, type NumberSetupChoice, type NumberSetupHandle } from './NumberSetupFields';
 
 interface FormErrors {
   name?: string;
   company?: string;
   email?: string;
   contactNumber?: string;
-  numbers?: string;
   minuteBundle?: string;
   terms?: string;
 }
@@ -43,7 +38,7 @@ const formatRand = (amount: number) => `R${amount.toLocaleString('en-US', {
 })}`;
 
 const NumberPortingOrderForm: React.FC = () => {
-  const nextNumberId = useRef(2);
+  const numberSetupRef = useRef<NumberSetupHandle>(null);
   const [formData, setFormData] = useState({
     name: '',
     company: '',
@@ -51,20 +46,20 @@ const NumberPortingOrderForm: React.FC = () => {
     contactNumber: '',
     minuteBundle: '',
   });
-  const [numbers, setNumbers] = useState<NumberEntry[]>([{ id: 1, value: '' }]);
+  const [numberCount, setNumberCount] = useState(1);
+  const [numberChoice, setNumberChoice] = useState<NumberSetupChoice>('port');
   const [rentalFrequency, setRentalFrequency] = useState<'monthly' | 'yearly'>('monthly');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
 
-  const numberCount = numbers.length;
   const selectedBundle = minuteBundles.find((bundle) => bundle.name === formData.minuteBundle);
   const bundlePrice = selectedBundle?.price || 0;
   const rentalPricePerNumber = rentalFrequency === 'yearly'
     ? YEARLY_RENTAL_PER_NUMBER
     : MONTHLY_RENTAL_PER_NUMBER;
   const lineRentalTotal = rentalPricePerNumber * numberCount;
-  const portingTotal = PORTING_FEE_PER_NUMBER * numberCount;
+  const portingTotal = numberChoice === 'port' ? PORTING_FEE_PER_NUMBER * numberCount : 0;
   const totalDueNow = portingTotal + lineRentalTotal + bundlePrice;
   const monthlyRecurring = (rentalFrequency === 'monthly' ? lineRentalTotal : 0) + bundlePrice;
 
@@ -79,28 +74,16 @@ const NumberPortingOrderForm: React.FC = () => {
     }
     const contactNumberError = getTelephoneValidationError(formData.contactNumber, 'Contact number');
     if (contactNumberError) nextErrors.contactNumber = contactNumberError;
-    const normalizedNumbers = numbers.map(({ value }) => value.replace(/[\s().-]/g, ''));
-    if (numbers.some(({ value }) => !value.trim())) {
-      nextErrors.numbers = 'Every number to port is required.';
-    } else if (numbers.some(({ value }) => !isValidTenDigitTelephone(value))) {
-      nextErrors.numbers = 'Enter each number to port using exactly 10 digits.';
-    } else if (new Set(normalizedNumbers).size !== normalizedNumbers.length) {
-      nextErrors.numbers = 'Each number must be unique.';
-    }
     if (!formData.minuteBundle) nextErrors.minuteBundle = 'Please select a monthly minute bundle.';
     if (!acceptedTerms) nextErrors.terms = 'You must accept the terms and conditions.';
     return nextErrors;
   };
 
-  const updateNumber = (id: number, value: string) => {
-    setNumbers((current) => current.map((entry) => entry.id === id ? { ...entry, value } : entry));
-    if (errors.numbers) setErrors((current) => ({ ...current, numbers: undefined }));
-  };
-
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const validationErrors = validate();
-    if (Object.keys(validationErrors).length) {
+    const numberSetup = numberSetupRef.current?.validate();
+    if (Object.keys(validationErrors).length || !numberSetup) {
       setErrors(validationErrors);
       return;
     }
@@ -108,19 +91,20 @@ const NumberPortingOrderForm: React.FC = () => {
     setErrors({});
     setStatus('submitting');
     const rentalPeriod = rentalFrequency === 'yearly' ? 'year' : 'month';
-    const rentalDescription = `${rentalFrequency === 'yearly' ? 'Yearly' : 'Monthly'} line rental: ${formatRand(rentalPricePerNumber)} × ${numberCount} number${numberCount === 1 ? '' : 's'} = ${formatRand(lineRentalTotal)} per ${rentalPeriod}`;
+        const rentalDescription = `${rentalFrequency === 'yearly' ? 'Yearly' : 'Monthly'} line rental: ${formatRand(rentalPricePerNumber)} × ${numberCount} number${numberCount === 1 ? '' : 's'} = ${formatRand(lineRentalTotal)} per ${rentalPeriod}`;
     const bundleDescription = `${selectedBundle!.name} - ${formatRand(bundlePrice)} per month (once per order)`;
 
     try {
       const response = await submitOrderEmail('number-porting', {
         ...formData,
-        _subject: `New Number Porting Order: ${numberCount} number${numberCount === 1 ? '' : 's'}`,
-        service: 'Number Porting',
-        ported_numbers: numbers.map(({ value }) => value.trim()).join('\n'),
+        ...getNumberSetupOrderFields(numberSetup),
+        _subject: `${numberSetup.choice === 'new' ? 'New Number' : 'Number Porting'} Order: ${numberCount} number${numberCount === 1 ? '' : 's'}`,
+        service: numberSetup.choice === 'new' ? 'New Number' : 'Number Porting',
         number_count: String(numberCount),
         porting_fee: formatRand(portingTotal),
         once_off_fee: formatRand(portingTotal),
         number_rental: rentalDescription,
+        line_rental_frequency: rentalFrequency,
         minute_bundle: bundleDescription,
         total_due_now: formatRand(totalDueNow),
         monthly_recurring: formatRand(monthlyRecurring),
@@ -138,9 +122,9 @@ const NumberPortingOrderForm: React.FC = () => {
     return (
       <div className="py-10 text-center">
         <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-green-700" aria-hidden="true">✓</div>
-        <h3 className="text-2xl font-bold text-gray-900">Porting order received</h3>
+        <h3 className="text-2xl font-bold text-gray-900">Number order received</h3>
         <p className="mx-auto mt-3 max-w-lg text-gray-600">
-          We’ve received your request for {numberCount} number{numberCount === 1 ? '' : 's'}. Our team will confirm eligibility and contact you about the porting steps.
+          We’ve received your request for {numberCount} number{numberCount === 1 ? '' : 's'}. Our team will confirm availability or porting eligibility and contact you about the next steps.
         </p>
       </div>
     );
@@ -149,7 +133,7 @@ const NumberPortingOrderForm: React.FC = () => {
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-7">
       <p className="text-sm text-gray-600">
-        Porting costs {formatRand(PORTING_FEE_PER_NUMBER)} per number, plus the selected line rental and one monthly minute bundle for the whole order.
+        Choose a new South African number or port existing numbers. Porting costs {formatRand(PORTING_FEE_PER_NUMBER)} per number, plus line rental and one monthly minute bundle for the order.
       </p>
       {status === 'error' && (
         <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
@@ -185,51 +169,13 @@ const NumberPortingOrderForm: React.FC = () => {
         </div>
       </section>
 
-      <section aria-labelledby="porting-numbers-heading">
-        <div className="mb-4 flex flex-col gap-3 border-b border-gray-100 pb-2 sm:flex-row sm:items-center sm:justify-between">
-          <h3 id="porting-numbers-heading" className="text-xs font-bold uppercase tracking-wide text-gray-700">
-            Numbers to port
-          </h3>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={numbers.length >= 25}
-            onClick={() => {
-              const id = nextNumberId.current++;
-              setNumbers((current) => [...current, { id, value: '' }]);
-            }}
-          >
-            Add another number
-          </Button>
-        </div>
-        <div className="space-y-3">
-          {numbers.map((entry, index) => (
-            <div key={entry.id} className="flex items-end gap-3">
-              <div className="min-w-0 flex-1">
-                <Label htmlFor={`portedNumber-${entry.id}`}>Phone number to port {index + 1}</Label>
-                <TelephoneInput
-                  id={`portedNumber-${entry.id}`}
-                  value={entry.value}
-                  onChange={(event) => updateNumber(entry.id, event.target.value)}
-                  aria-invalid={!!errors.numbers}
-                />
-              </div>
-              {numbers.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => setNumbers((current) => current.filter((number) => number.id !== entry.id))}
-                  className="mb-1 rounded-lg border border-gray-200 px-3 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-50"
-                  aria-label={`Remove number ${index + 1}`}
-                >
-                  Remove
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-        {errors.numbers && <p role="alert" className="mt-2 text-xs text-red-600">{errors.numbers}</p>}
-        <p className="mt-2 text-xs text-gray-500">Add up to 25 numbers. The porting fee is R200 for each number.</p>
-      </section>
+      <NumberSetupFields
+        ref={numberSetupRef}
+        idPrefix="number-porting"
+        initialChoice="port"
+        onNumberCountChange={setNumberCount}
+        onSelectionChange={(selection) => setNumberChoice(selection.choice)}
+      />
 
       <section aria-labelledby="porting-options-heading">
         <h3 id="porting-options-heading" className="mb-4 border-b border-gray-100 pb-2 text-xs font-bold uppercase tracking-wide text-gray-700">
@@ -276,7 +222,8 @@ const NumberPortingOrderForm: React.FC = () => {
       <section aria-labelledby="porting-summary-heading" className="rounded-xl bg-slate-900 p-5 text-white">
         <h3 id="porting-summary-heading" className="text-lg font-bold">Order summary</h3>
         <dl className="mt-4 space-y-3 text-sm">
-          <div className="flex justify-between gap-4"><dt>Porting ({numberCount} × R200)</dt><dd className="font-semibold">{formatRand(portingTotal)}</dd></div>
+          <div className="flex justify-between gap-4"><dt>Number setup</dt><dd className="font-semibold">{numberChoice === 'port' ? `Port ${numberCount} existing number${numberCount === 1 ? '' : 's'}` : 'New number'}</dd></div>
+          {numberChoice === 'port' && <div className="flex justify-between gap-4"><dt>Porting ({numberCount} × R200)</dt><dd className="font-semibold">{formatRand(portingTotal)}</dd></div>}
           <div className="flex justify-between gap-4">
             <dt>{rentalFrequency === 'yearly' ? 'Yearly' : 'Monthly'} line rental ({numberCount} number{numberCount === 1 ? '' : 's'})</dt>
             <dd className="font-semibold">{formatRand(lineRentalTotal)} / {rentalFrequency === 'yearly' ? 'year' : 'month'}</dd>
@@ -299,7 +246,7 @@ const NumberPortingOrderForm: React.FC = () => {
       </div>
 
       <Button type="submit" size="lg" disabled={status === 'submitting'} className="w-full font-bold">
-        {status === 'submitting' ? 'Submitting…' : 'Submit Porting Order'}
+        {status === 'submitting' ? 'Submitting…' : 'Submit Number Order'}
       </Button>
     </form>
   );

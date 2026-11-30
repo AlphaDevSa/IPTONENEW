@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { CheckCircle, Clock, WhatsAppSolid } from './components/icons';
 import { Button } from './components/Button';
 import { Input } from './components/Input';
@@ -8,6 +8,7 @@ import { getTelephoneValidationError } from './telephoneValidation';
 import { FORMSPREE_ENDPOINT } from './config';
 import { submitOrderEmail } from './orderEmailSubmission';
 import { MOBILE_CLI_DID_MONTHLY_PRICE } from './mobileCliPricing';
+import NumberSetupFields, { getNumberSetupOrderFields, getNumberSetupSummary, type NumberSetupChoice, type NumberSetupHandle } from './NumberSetupFields';
 
 interface CliRange {
     name: string;
@@ -48,10 +49,13 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
     const [acceptedTerms, setAcceptedTerms] = useState(false);
     const [errors, setErrors] = useState<FormErrors>({});
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+    const numberSetupRef = useRef<NumberSetupHandle>(null);
+    const [numberCount, setNumberCount] = useState(1);
+    const [numberChoice, setNumberChoice] = useState<NumberSetupChoice>('new');
 
     const selectedRange = cliRanges.find(r => r.value === formData.cliRange);
-    const didPrice = selectedRange ? selectedRange.price : 0;
-    const qty = parseInt(formData.cliQty) || 0;
+    const didPrice = numberChoice === 'port' ? MOBILE_CLI_DID_MONTHLY_PRICE : (selectedRange ? selectedRange.price : 0);
+    const qty = numberChoice === 'port' ? numberCount : (parseInt(formData.cliQty) || 0);
     const cliCost = qty * didPrice;
     const selectedBundle = minuteBundles.find(b => b.name === formData.minuteBundle);
     const bundlePrice = selectedBundle ? selectedBundle.price : 0;
@@ -69,7 +73,7 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
         }
         const contactNumberError = getTelephoneValidationError(formData.contactNumber, 'Contact number');
         if (contactNumberError) newErrors.contactNumber = contactNumberError;
-        if (!formData.cliRange) newErrors.cliRange = "Please select a CLI range.";
+        if (numberChoice === 'new' && !formData.cliRange) newErrors.cliRange = "Please select a CLI range.";
         if (isNaN(qty) || qty < 1) newErrors.cliQty = "At least 1 CLI is required.";
         if (!formData.minuteBundle) newErrors.minuteBundle = "Please select a minute bundle.";
         if (!acceptedTerms) newErrors.terms = "You must accept the terms and conditions.";
@@ -78,6 +82,8 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
+        const numberSetup = numberSetupRef.current?.validate();
+        if (!numberSetup) return;
         const validationErrors = validate();
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
@@ -89,9 +95,13 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
         try {
             const response = await submitOrderEmail('mobile-cli', {
                     ...formData,
-                    _subject: `New Mobile CLI Request: ${selectedRange?.value || formData.cliRange}`,
-                    cli_range: selectedRange?.value || formData.cliRange,
-                    cli_quantity: formData.cliQty,
+                    ...getNumberSetupOrderFields(numberSetup),
+                    _subject: `New Mobile CLI Request: ${numberSetup.choice === 'new' ? (selectedRange?.value || formData.cliRange) : 'ported mobile numbers'}`,
+                    phone_choice: numberSetup.choice === 'new'
+                        ? `New Mobile CLI number - ${selectedRange?.value || formData.cliRange}`
+                        : 'Port existing mobile number(s)',
+                    cli_range: numberSetup.choice === 'new' ? (selectedRange?.value || formData.cliRange) : 'Ported mobile numbers',
+                    cli_quantity: String(qty),
                     total_due_now: `R${totalDueNow}.00`,
                     monthly_recurring: `R${monthlyRecurring}.00`
                 }, FORMSPREE_ENDPOINT);
@@ -109,6 +119,8 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
     };
 
     const handleWhatsAppSubmit = () => {
+        const numberSetup = numberSetupRef.current?.validate();
+        if (!numberSetup) return;
         const validationErrors = validate();
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
@@ -121,8 +133,9 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
             `*Company:* ${formData.company}\n` +
             `*Email:* ${formData.email}\n` +
             `*Phone:* ${formData.contactNumber}\n` +
-            `*CLI Range:* ${formData.cliRange}\n` +
-            `*Quantity:* ${formData.cliQty}\n` +
+            `*Number Setup:* ${getNumberSetupSummary(numberSetup)}\n` +
+            `*CLI Range:* ${numberSetup.choice === 'new' ? formData.cliRange : 'Ported mobile numbers'}\n` +
+            `*Quantity:* ${qty}\n` +
             `*Bundle:* ${formData.minuteBundle}`;
 
         window.open(`https://wa.me/27836000152?text=${encodeURIComponent(text)}`, '_blank');
@@ -203,19 +216,26 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
 
                     <div>
                         <h3 className="text-lg font-bold text-gray-900 border-b border-gray-100 pb-3 mb-6 uppercase tracking-wide text-xs">
-                            2. Select Your CLI Range
+                            2. Set Up Your CLI Numbers
                         </h3>
-                        <div>
+                        <NumberSetupFields
+                          ref={numberSetupRef}
+                          idPrefix="mobile-cli"
+                          hideAreaCode
+                          onNumberCountChange={setNumberCount}
+                          onSelectionChange={(selection) => setNumberChoice(selection.choice)}
+                        />
+                        {numberChoice === 'new' && <div className="mt-5">
                             <Label htmlFor="cliRange">Mobile Network &amp; Dialing Code</Label>
                             <select id="cliRange" value={formData.cliRange} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.cliRange ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.cliRange}>
                                 <option value="">Select Range...</option>
                                 {cliRanges.map(range => <option key={range.name} value={range.value}>{range.name} ({range.codes}) - R{range.price} per DID pm</option>)}
                             </select>
                             {errors.cliRange && <p className="text-red-600 text-xs mt-1">{errors.cliRange}</p>}
-                        </div>
+                        </div>}
                     </div>
 
-                    <div>
+                    {numberChoice === 'new' && <div>
                         <h3 className="text-lg font-bold text-gray-900 border-b border-gray-100 pb-3 mb-6 uppercase tracking-wide text-xs">
                             3. Choose Your Quantity
                         </h3>
@@ -235,7 +255,7 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
                                 <p className="text-xs text-gray-500 mt-2">R{didPrice > 0 ? didPrice : MOBILE_CLI_DID_MONTHLY_PRICE} per DID per month.</p>
                             </div>
                         </div>
-                    </div>
+                    </div>}
 
                     <div>
                         <h3 className="text-lg font-bold text-gray-900 border-b border-gray-100 pb-3 mb-6 uppercase tracking-wide text-xs">
@@ -279,7 +299,7 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
                     <div className="space-y-4">
                         <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
                             <span>CLI Range</span>
-                            <span className="font-bold text-lg text-right">{selectedRange ? `${selectedRange.name} (${selectedRange.codes})` : '-'}</span>
+                            <span className="font-bold text-lg text-right">{numberChoice === 'port' ? 'Ported mobile numbers' : selectedRange ? `${selectedRange.name} (${selectedRange.codes})` : '-'}</span>
                         </div>
                         <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
                             <span>CLIs ({qty > 0 ? qty : 0})</span>

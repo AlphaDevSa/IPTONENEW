@@ -9,6 +9,7 @@ import { WhatsAppSolid } from './components/icons';
 import { TelephoneInput } from './components/TelephoneInput';
 import { getTelephoneValidationError } from './telephoneValidation';
 import { submitOrderEmail } from './orderEmailSubmission';
+import NumberSetupFields, { getNumberSetupOrderFields, getNumberSetupSummary, type NumberSetupHandle } from './NumberSetupFields';
 
 interface IPTHostedExtensionsSignUpFormProps {
     plan: {
@@ -47,8 +48,6 @@ const minuteBundleOptions = [
     "250 minutes - R99 pm", "500 minutes - R199 pm", "750 minutes - R289 pm", "1000 minutes - R395 pm",
     "2000 minutes - R790 pm", "2500 minutes - R980 pm", "5000 minutes - R1750 pm", "10 000 minutes - R2950 pm"
 ];
-
-const areaCodeOptions = "010,012,013,014,015,016,017,018,021,022,023,027,028,031,032,033,034,035,036,039,041,042,043,044,045,046,047,048,049,051,053,054,056,057,058,086,087".split(',');
 
 const rentalOptions = [
     "Monthly Line Rental - R49 Per Month",
@@ -93,6 +92,8 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
     const [errors, setErrors] = useState<FormErrors>({});
     const [status, setStatus] = useState<'idle' | 'submitting' | 'error'>('idle');
     const submissionInProgress = useRef(false);
+    const numberSetupRef = useRef<NumberSetupHandle>(null);
+    const [numberCount, setNumberCount] = useState(1);
 
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
@@ -106,7 +107,6 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
         const phoneError = getTelephoneValidationError(formData.phone);
         if (phoneError) newErrors.phone = phoneError;
         if (!formData.city.trim()) newErrors.city = "City is required.";
-        if (!formData.areaCode) newErrors.areaCode = "Please select an area code.";
         if (!formData.numberRental) newErrors.numberRental = "Please select a rental option.";
         if (!formData.minuteBundle) newErrors.minuteBundle = "Please select a minute bundle.";
         if (!acceptedTerms) newErrors.terms = "You must accept the terms and conditions.";
@@ -116,6 +116,8 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         if (submissionInProgress.current) return;
+        const numberSetup = numberSetupRef.current?.validate();
+        if (!numberSetup) return;
         const validationErrors = validate();
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
@@ -129,9 +131,9 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
             const response = await submitOrderEmail('hosted-extensions', {
                     ...formData,
                     plan_selection: `${plan.name} (${plan.extensions} Extensions) - ${plan.price}/month`,
-                    number_rental: formData.numberRental,
+                    number_rental: `${formData.numberRental} × ${numberCount} number${numberCount === 1 ? '' : 's'} = ${formatRand(rentalTotal)}`,
                     minute_bundle: formData.minuteBundle,
-                    area_code: formData.areaCode,
+                    ...getNumberSetupOrderFields(numberSetup),
                     total_due_now: formatRand(totalDueNow),
                     monthly_recurring: formatRand(monthlyRecurring),
                     _subject: `New IPT Hosted Extension Order: ${plan.name}`
@@ -150,6 +152,8 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
     };
 
     const handleWhatsAppSubmit = () => {
+        const numberSetup = numberSetupRef.current?.validate();
+        if (!numberSetup) return;
         const validationErrors = validate();
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
@@ -164,8 +168,8 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
             `*Email:* ${formData.email}\n` +
             `*Phone:* ${formData.phone}\n` +
             `*City:* ${formData.city}\n` +
-            `*Area Code:* ${formData.areaCode}\n` +
-            `*Rental:* ${formData.numberRental}\n` +
+            `*Number Setup:* ${getNumberSetupSummary(numberSetup)}\n` +
+            `*Rental:* ${formData.numberRental} × ${numberCount} = ${formatRand(rentalTotal)}\n` +
             `*Minute Bundle:* ${formData.minuteBundle}\n` +
             `*Total Due Now:* ${formatRand(totalDueNow)}\n` +
             `*Monthly Recurring:* ${formatRand(monthlyRecurring)}`;
@@ -191,10 +195,11 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
     // Calculation Logic
     const planPrice = parsePlanPrice(plan.price);
     const rentalPrice = getPriceFromOption(formData.numberRental);
+    const rentalTotal = rentalPrice * numberCount;
     const bundlePrice = getPriceFromOption(formData.minuteBundle);
     const isRentalYearly = formData.numberRental.toLowerCase().includes('year');
-    const totalDueNow = planPrice + rentalPrice + bundlePrice;
-    const monthlyRecurring = planPrice + bundlePrice + (isRentalYearly ? 0 : rentalPrice);
+    const totalDueNow = planPrice + rentalTotal + bundlePrice;
+    const monthlyRecurring = planPrice + bundlePrice + (isRentalYearly ? 0 : rentalTotal);
 
     return (
         <div className="grid md:grid-cols-2 gap-8 items-start">
@@ -248,19 +253,7 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
                     </div>
 
                     <div className="grid sm:grid-cols-2 gap-6">
-                        <div>
-                            <Label htmlFor="areaCode">Area Dialing Code Required</Label>
-                            <DropdownSelect
-                                id="areaCode"
-                                value={formData.areaCode}
-                                options={areaCodeOptions}
-                                placeholder="Select an Area Code..."
-                                onChange={(value) => handleDropdownChange('areaCode', value)}
-                                invalid={!!errors.areaCode}
-                                describedBy={errors.areaCode ? 'areaCode-error' : undefined}
-                            />
-                            {errors.areaCode && <p id="areaCode-error" className="text-red-600 text-sm mt-1">{errors.areaCode}</p>}
-                        </div>
+                        <div className="sm:col-span-2"><NumberSetupFields ref={numberSetupRef} idPrefix="hosted-extensions" onNumberCountChange={setNumberCount} /></div>
                         <div>
                             <Label htmlFor="numberRental">Landline Number Rental</Label>
                             <DropdownSelect
@@ -339,9 +332,9 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
                         <span className="font-bold text-xl">{plan.price}</span>
                     </div>
                     <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
-                        <span>Number Rental</span>
+                        <span>Number Rental ({numberCount} number{numberCount === 1 ? '' : 's'})</span>
                         <span className="font-bold text-xl">
-                            {rentalPrice > 0 ? `${formatRand(rentalPrice)} / ${isRentalYearly ? 'year' : 'month'}` : '-'}
+                            {rentalTotal > 0 ? `${formatRand(rentalTotal)} / ${isRentalYearly ? 'year' : 'month'}` : '-'}
                         </span>
                     </div>
                     <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">

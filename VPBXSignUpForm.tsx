@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Button } from './components/Button';
 import { Input } from './components/Input';
 import { Label } from './components/Label';
@@ -8,6 +8,7 @@ import { submitOrderEmail } from './orderEmailSubmission';
 import { WhatsAppSolid } from './components/icons';
 import { TelephoneInput } from './components/TelephoneInput';
 import { getTelephoneValidationError } from './telephoneValidation';
+import NumberSetupFields, { getNumberSetupOrderFields, getNumberSetupSummary, type NumberSetupHandle } from './NumberSetupFields';
 
 interface VPBXSignUpFormProps {
     plan: {
@@ -44,8 +45,6 @@ const minuteBundleOptions = [
     "2000 minutes - R790 pm", "2500 minutes - R980 pm", "5000 minutes - R1750 pm", "10 000 minutes - R2950 pm"
 ];
 
-const areaCodeOptions = "010,012,013,014,015,016,017,018,021,022,023,027,028,031,032,033,034,035,036,039,041,042,043,044,045,046,047,048,049,051,053,054,056,057,058,086,087".split(',');
-
 const rentalOptions = [
     "Monthly Line Rental - R49 Per Month",
     "Yearly Line Rental - R199 Per Year"
@@ -71,6 +70,8 @@ const VPBXSignUpForm: React.FC<VPBXSignUpFormProps> = ({ plan }) => {
     const [acceptedTerms, setAcceptedTerms] = useState(false);
     const [errors, setErrors] = useState<FormErrors>({});
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+    const numberSetupRef = useRef<NumberSetupHandle>(null);
+    const [numberCount, setNumberCount] = useState(1);
 
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
@@ -83,7 +84,6 @@ const VPBXSignUpForm: React.FC<VPBXSignUpFormProps> = ({ plan }) => {
         const phoneError = getTelephoneValidationError(formData.phone);
         if (phoneError) newErrors.phone = phoneError;
         if (!formData.minuteBundle) newErrors.minuteBundle = "Please select a bundle option.";
-        if (!formData.areaCode) newErrors.areaCode = "Please select an area code.";
         if (!formData.numberRental) newErrors.numberRental = "Please select a rental option.";
         
         if (isPremium) {
@@ -108,12 +108,15 @@ const VPBXSignUpForm: React.FC<VPBXSignUpFormProps> = ({ plan }) => {
 
     const bundlePrice = getPriceFromOption(formData.minuteBundle);
     const rentalPrice = getPriceFromOption(formData.numberRental);
+    const rentalTotal = rentalPrice * numberCount;
     const isRentalYearly = formData.numberRental.toLowerCase().includes('year');
-    const totalDueNow = planPrice + bundlePrice + rentalPrice;
-    const monthlyRecurring = planPrice + bundlePrice + (isRentalYearly ? 0 : rentalPrice);
+    const totalDueNow = planPrice + bundlePrice + rentalTotal;
+    const monthlyRecurring = planPrice + bundlePrice + (isRentalYearly ? 0 : rentalTotal);
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
+        const numberSetup = numberSetupRef.current?.validate();
+        if (!numberSetup) return;
         const validationErrors = validate();
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
@@ -129,8 +132,9 @@ const VPBXSignUpForm: React.FC<VPBXSignUpFormProps> = ({ plan }) => {
                         ? `${plan.name} Plan (${formData.extensionQty} Exts @ R65/ea)` 
                         : `${plan.name} Plan (R ${plan.price}/month)`,
                     plan_cost: `R${planPrice}`,
-                    rental_option: formData.numberRental,
-                    area_code: formData.areaCode,
+                    rental_option: `${formData.numberRental} × ${numberCount} number${numberCount === 1 ? '' : 's'} = R${rentalTotal}`,
+                    line_rental_total: `R${rentalTotal}`,
+                    ...getNumberSetupOrderFields(numberSetup),
                     minute_bundle: formData.minuteBundle,
                     total_due_now: `R${totalDueNow}`,
                     monthly_recurring: `R${monthlyRecurring}`,
@@ -148,6 +152,8 @@ const VPBXSignUpForm: React.FC<VPBXSignUpFormProps> = ({ plan }) => {
     };
 
     const handleWhatsAppSubmit = () => {
+        const numberSetup = numberSetupRef.current?.validate();
+        if (!numberSetup) return;
         const validationErrors = validate();
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
@@ -162,8 +168,8 @@ const VPBXSignUpForm: React.FC<VPBXSignUpFormProps> = ({ plan }) => {
             `*Email:* ${formData.email}\n` +
             `*Phone:* ${formData.phone}\n` +
             `*Bundle:* ${formData.minuteBundle}\n` +
-            `*Area Code:* ${formData.areaCode}\n` +
-            `*Rental:* ${formData.numberRental}`;
+            `*Number Setup:* ${getNumberSetupSummary(numberSetup)}\n` +
+            `*Rental:* ${formData.numberRental} × ${numberCount} = R${rentalTotal}`;
         
         if (isPremium) {
             text += `\n*Extensions:* ${formData.extensionQty}`;
@@ -254,14 +260,7 @@ const VPBXSignUpForm: React.FC<VPBXSignUpFormProps> = ({ plan }) => {
                     </div>
 
                     <div className="grid sm:grid-cols-2 gap-6">
-                        <div>
-                            <Label htmlFor="areaCode">Area Dialing Code Required</Label>
-                            <select id="areaCode" value={formData.areaCode} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.areaCode ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.areaCode} aria-describedby={errors.areaCode ? 'vpbx-areacode-error' : undefined}>
-                                <option value="">Select an Area Code...</option>
-                                {areaCodeOptions.map(code => <option key={code} value={code}>{code}</option>)}
-                            </select>
-                            {errors.areaCode && <p id="vpbx-areacode-error" className="text-red-600 text-sm mt-1">{errors.areaCode}</p>}
-                        </div>
+                        <div className="sm:col-span-2"><NumberSetupFields ref={numberSetupRef} idPrefix="vpbx" onNumberCountChange={setNumberCount} /></div>
 
                         <div>
                             <Label htmlFor="numberRental">Landline Number Rental</Label>
@@ -322,8 +321,8 @@ const VPBXSignUpForm: React.FC<VPBXSignUpFormProps> = ({ plan }) => {
                         <span className="font-bold text-xl">{bundlePrice > 0 ? `R${bundlePrice}.00` : '-'}</span>
                     </div>
                     <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
-                        <span>Number Rental</span>
-                        <span className="font-bold text-xl">{rentalPrice > 0 ? `R${rentalPrice}.00` : '-'}</span>
+                        <span>Number Rental ({numberCount} number{numberCount === 1 ? '' : 's'})</span>
+                        <span className="font-bold text-xl">{rentalTotal > 0 ? `R${rentalTotal}.00` : '-'}</span>
                     </div>
                     
                     <div className="flex justify-between items-baseline pt-4">

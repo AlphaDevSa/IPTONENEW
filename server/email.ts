@@ -230,7 +230,33 @@ const orderEmailInput = (body: Record<string, unknown>) => {
     requiredTelephoneFields.some((key) => !isValidTenDigitTelephone(fields[key] || ''))
     || telephoneFields.some(([, value]) => !isValidTenDigitTelephone(value))
   ) return null;
-  if (formKey === 'number-porting') {
+  if (fields.number_setup_type !== undefined) {
+    const numberSetup = fields.number_setup_type;
+    const portedNumbers = (fields.ported_numbers || '').split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
+    if (numberSetup !== 'new' && numberSetup !== 'port') return null;
+    if (numberSetup === 'port') {
+      if (
+        portedNumbers.length < 1
+        || portedNumbers.length > 25
+        || portedNumbers.some((value) => !isValidTenDigitTelephone(value))
+        || new Set(portedNumbers.map((value) => value.replace(/[\s().-]/g, ''))).size !== portedNumbers.length
+        || fields.area_code
+      ) return null;
+    } else {
+      const validMobileCliRange = ['Network Neutral - 077', 'MTN - 083', 'Vodacom - 082 / 076'];
+      if (
+        portedNumbers.length
+        || (formKey === 'mobile-cli'
+          ? !validMobileCliRange.includes(fields.cli_range || '')
+          : !MOBICONTACT_AREA_CODES.includes(fields.area_code as (typeof MOBICONTACT_AREA_CODES)[number]))
+      ) return null;
+    }
+    fields.number_count = String(numberSetup === 'port' ? portedNumbers.length : 1);
+    fields.number_setup = numberSetup === 'new' ? 'New number' : 'Port existing number(s)';
+    fields.phone_choice = numberSetup === 'new'
+      ? (formKey === 'mobile-cli' ? `New mobile number range: ${fields.cli_range}` : `New South African number, area code ${fields.area_code}`)
+      : 'Port existing number(s)';
+  } else if (formKey === 'number-porting') {
     const portedNumbers = (fields.ported_numbers || '').split(/\r?\n/).map((value) => value.trim());
     if (
       portedNumbers.length < 1
@@ -293,6 +319,36 @@ const orderEmailInput = (body: Record<string, unknown>) => {
     fields.monthly_recurring = money(estimate.monthlyRecurring);
     fields.upfront_estimate = money(estimate.upfrontTotal);
     fields.monthly_estimate = money(estimate.monthlyRecurring);
+  }
+  if (formKey === 'number-porting') {
+    const numberSetup = fields.number_setup_type;
+    const numberCount = Number(fields.number_count);
+    const rentalFrequency = fields.line_rental_frequency;
+    const bundleMatch = fields.minute_bundle?.match(/^\s*([\d,]+)\s*minutes?\b/i);
+    const bundleMinutes = bundleMatch ? Number(bundleMatch[1].replace(/,/g, '')) : NaN;
+    const selectedBundle = MOBICONTACT_MINUTE_BUNDLES.find(({ minutes }) => minutes === bundleMinutes);
+    if (
+      (numberSetup !== 'new' && numberSetup !== 'port')
+      || !Number.isSafeInteger(numberCount)
+      || numberCount < 1
+      || (rentalFrequency !== 'monthly' && rentalFrequency !== 'yearly')
+      || !selectedBundle
+    ) return null;
+    const rentalRate = rentalFrequency === 'monthly' ? 49 : 199;
+    const rentalTotal = rentalRate * numberCount;
+    const portingTotal = numberSetup === 'port' ? 200 * numberCount : 0;
+    const monthlyRecurring = (rentalFrequency === 'monthly' ? rentalTotal : 0) + selectedBundle.price;
+    const totalDueNow = rentalTotal + portingTotal + selectedBundle.price;
+    const money = (value: number) => `R${value.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+    fields.number_rental = `${rentalFrequency === 'monthly' ? 'Monthly' : 'Yearly'} line rental: ${money(rentalRate)} × ${numberCount} number${numberCount === 1 ? '' : 's'} = ${money(rentalTotal)} per ${rentalFrequency === 'monthly' ? 'month' : 'year'}`;
+    fields.porting_fee = money(portingTotal);
+    fields.once_off_fee = money(portingTotal);
+    fields.minute_bundle = `${selectedBundle.minutes.toLocaleString('en-US')} minutes - ${money(selectedBundle.price)} per month (once per order)`;
+    fields.total_due_now = money(totalDueNow);
+    fields.monthly_recurring = money(monthlyRecurring);
   }
   const requestedSubject = fields._subject || '';
   const subject = requestedSubject.replace(/[\r\n]+/g, ' ').slice(0, 180);

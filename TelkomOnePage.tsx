@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Hero from './components/Hero';
 import { CheckCircle, Check, Smartphone, Phone, MessageSquare, Signal, Wifi, Zap, Tag } from './components/icons';
 import CtaSection from './components/CtaSection';
@@ -11,6 +11,7 @@ import { Input } from './components/Input';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
 import { submitOrderEmail } from './orderEmailSubmission';
+import NumberSetupFields, { getNumberSetupOrderFields, type NumberSetupHandle } from './NumberSetupFields';
 import PackageRequestForm from './PackageRequestForm';
 
 interface Plan {
@@ -51,6 +52,7 @@ const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClos
     const [acceptedTerms, setAcceptedTerms] = useState(false);
     const [errors, setErrors] = useState<FormErrors>({});
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+    const numberSetupRef = useRef<NumberSetupHandle>(null);
 
     const activationFee = 99;
     const planPrice = parseFloat(plan.price);
@@ -73,6 +75,8 @@ const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClos
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
+        const numberSetup = numberSetupRef.current?.validate();
+        if (!numberSetup) return;
         const validationErrors = validate();
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
@@ -84,6 +88,7 @@ const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClos
         try {
             const response = await submitOrderEmail('telkom-one', {
                     ...formData,
+                    ...getNumberSetupOrderFields(numberSetup),
                     plan_selection: `${plan.name} (R${plan.price}/month)`,
                     activation_fee: `R${activationFee}`,
                     total_signup_cost: `R${totalDue}`,
@@ -177,6 +182,8 @@ const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClos
                         </select>
                         {errors.province && <p className="text-red-600 text-sm mt-1">{errors.province}</p>}
                     </div>
+
+                    <NumberSetupFields ref={numberSetupRef} idPrefix="telkom-one" />
 
                     <div className="flex items-start space-x-2">
                         <input

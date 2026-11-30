@@ -8,6 +8,7 @@ import { submitOrderEmail } from './orderEmailSubmission';
 import { WhatsAppSolid } from './components/icons';
 import { TelephoneInput } from './components/TelephoneInput';
 import { getTelephoneValidationError } from './telephoneValidation';
+import NumberSetupFields, { getNumberSetupOrderFields, getNumberSetupSummary, type NumberSetupHandle } from './NumberSetupFields';
 
 interface VodiaSignUpFormProps {
     plan?: {
@@ -44,8 +45,6 @@ const minuteBundleOptions = [
     "2000 minutes - R790 pm", "2500 minutes - R980 pm", "5000 minutes - R1750 pm", "10 000 minutes - R2950 pm"
 ];
 
-const areaCodeOptions = "010,012,013,014,015,016,017,018,021,022,023,027,028,031,032,033,034,035,036,039,041,042,043,044,045,046,047,048,049,051,053,054,056,057,058,086,087".split(',');
-
 const rentalOptions = [
     "Monthly Line Rental - R49 Per Month",
     "Yearly Line Rental - R199 Per Year"
@@ -66,6 +65,8 @@ const VodiaSignUpForm: React.FC<VodiaSignUpFormProps> = ({ plan = { name: "Hoste
     const [errors, setErrors] = useState<FormErrors>({});
     const [status, setStatus] = useState<'idle' | 'submitting' | 'error'>('idle');
     const submissionInProgress = useRef(false);
+    const numberSetupRef = useRef<NumberSetupHandle>(null);
+    const [numberCount, setNumberCount] = useState(1);
 
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
@@ -79,7 +80,6 @@ const VodiaSignUpForm: React.FC<VodiaSignUpFormProps> = ({ plan = { name: "Hoste
         if (phoneError) newErrors.phone = phoneError;
         if (!formData.extensions || parseInt(formData.extensions) < 1) newErrors.extensions = "Please enter a valid number of extensions (minimum 1).";
         if (!formData.minuteBundle) newErrors.minuteBundle = "Please select a bundle option.";
-        if (!formData.areaCode) newErrors.areaCode = "Please select an area code.";
         if (!formData.numberRental) newErrors.numberRental = "Please select a rental option.";
         if (!acceptedTerms) newErrors.terms = "You must accept the terms and conditions.";
         return newErrors;
@@ -88,6 +88,8 @@ const VodiaSignUpForm: React.FC<VodiaSignUpFormProps> = ({ plan = { name: "Hoste
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         if (submissionInProgress.current) return;
+        const numberSetup = numberSetupRef.current?.validate();
+        if (!numberSetup) return;
         const validationErrors = validate();
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
@@ -102,8 +104,9 @@ const VodiaSignUpForm: React.FC<VodiaSignUpFormProps> = ({ plan = { name: "Hoste
                     ...formData,
                     plan_selection: `${plan.name} (R${plan.price}/user)`,
                     total_extensions: formData.extensions,
-                    number_rental: formData.numberRental,
-                    area_code: formData.areaCode,
+                    number_rental: `${formData.numberRental} × ${numberCount} number${numberCount === 1 ? '' : 's'} = R${rentalTotal}.00`,
+                    line_rental_total: `R${rentalTotal}.00`,
+                    ...getNumberSetupOrderFields(numberSetup),
                     minute_bundle: formData.minuteBundle,
                     total_due_now: `R${totalDueNow}.00`,
                     monthly_recurring: `R${monthlyRecurring}.00`,
@@ -123,6 +126,8 @@ const VodiaSignUpForm: React.FC<VodiaSignUpFormProps> = ({ plan = { name: "Hoste
     };
 
     const handleWhatsAppSubmit = () => {
+        const numberSetup = numberSetupRef.current?.validate();
+        if (!numberSetup) return;
         const validationErrors = validate();
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
@@ -137,8 +142,8 @@ const VodiaSignUpForm: React.FC<VodiaSignUpFormProps> = ({ plan = { name: "Hoste
             `*Email:* ${formData.email}\n` +
             `*Phone:* ${formData.phone}\n` +
             `*Extensions:* ${formData.extensions}\n` +
-            `*Area Code:* ${formData.areaCode}\n` +
-            `*Rental:* ${formData.numberRental}\n` +
+            `*Number Setup:* ${getNumberSetupSummary(numberSetup)}\n` +
+            `*Rental:* ${formData.numberRental} × ${numberCount} = R${rentalTotal}.00\n` +
             `*Bundle:* ${formData.minuteBundle}`;
 
         window.open(`https://wa.me/27836000152?text=${encodeURIComponent(text)}`, '_blank');
@@ -155,11 +160,12 @@ const VodiaSignUpForm: React.FC<VodiaSignUpFormProps> = ({ plan = { name: "Hoste
     // Calculation Logic
     const bundlePrice = getPriceFromOption(formData.minuteBundle);
     const rentalPrice = getPriceFromOption(formData.numberRental);
+    const rentalTotal = rentalPrice * numberCount;
     const extensionCount = parseInt(formData.extensions) || 0;
     const extensionsCost = extensionCount * plan.price;
     const isRentalYearly = formData.numberRental.toLowerCase().includes('year');
-    const totalDueNow = extensionsCost + bundlePrice + rentalPrice;
-    const monthlyRecurring = extensionsCost + bundlePrice + (isRentalYearly ? 0 : rentalPrice);
+    const totalDueNow = extensionsCost + bundlePrice + rentalTotal;
+    const monthlyRecurring = extensionsCost + bundlePrice + (isRentalYearly ? 0 : rentalTotal);
 
     return (
         <div className="grid md:grid-cols-2 gap-8 lg:gap-12 items-start">
@@ -217,14 +223,7 @@ const VodiaSignUpForm: React.FC<VodiaSignUpFormProps> = ({ plan = { name: "Hoste
                             />
                             {errors.extensions && <p className="text-red-600 text-sm mt-1">{errors.extensions}</p>}
                         </div>
-                        <div>
-                            <Label htmlFor="areaCode">Area Dialing Code Required</Label>
-                            <select id="areaCode" name="areaCode" required value={formData.areaCode} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.areaCode ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.areaCode}>
-                                <option value="">Select an Area Code...</option>
-                                {areaCodeOptions.map(code => <option key={code} value={code}>{code}</option>)}
-                            </select>
-                            {errors.areaCode && <p className="text-red-600 text-sm mt-1">{errors.areaCode}</p>}
-                        </div>
+                        <div className="sm:col-span-2"><NumberSetupFields ref={numberSetupRef} idPrefix="vodia-pbx" onNumberCountChange={setNumberCount} /></div>
                     </div>
 
                     <div className="grid sm:grid-cols-2 gap-6">
@@ -298,8 +297,8 @@ const VodiaSignUpForm: React.FC<VodiaSignUpFormProps> = ({ plan = { name: "Hoste
                         <span className="font-bold text-xl">{bundlePrice > 0 ? `R${bundlePrice}.00` : '-'}</span>
                     </div>
                     <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
-                        <span>Number Rental</span>
-                        <span className="font-bold text-xl">{rentalPrice > 0 ? `R${rentalPrice}.00` : '-'}</span>
+                        <span>Number Rental ({numberCount} number{numberCount === 1 ? '' : 's'})</span>
+                        <span className="font-bold text-xl">{rentalTotal > 0 ? `R${rentalTotal}.00` : '-'}</span>
                     </div>
                     
                     <div className="flex justify-between items-baseline pt-4">

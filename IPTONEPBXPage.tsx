@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Hero from './components/Hero';
 import { CheckCircle, Check, WhatsAppSolid, Shield, Headset, Settings, Phone, Users, Zap, Server, Activity } from './components/icons';
 import ServiceInquiryForm from './ServiceInquiryForm';
@@ -11,6 +11,7 @@ import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
 import { submitOrderEmail } from './orderEmailSubmission';
 import { getTelephoneValidationError } from './telephoneValidation';
+import NumberSetupFields, { getNumberSetupOrderFields, getNumberSetupSummary, type NumberSetupHandle } from './NumberSetupFields';
 
 interface FormData {
     name: string;
@@ -34,8 +35,6 @@ interface FormErrors {
     numberRental?: string;
     terms?: string;
 }
-
-const areaCodes = "011,010,012,013,014,015,016,017,018,021,022,023,027,028,031,032,033,034,035,036,039,041,042,043,044,045,046,047,048,049,051,053,054,056,057,058,086,087".split(',');
 
 const rentalOptions = [
     "Monthly Line Rental - R49 Per Month",
@@ -89,6 +88,8 @@ const IPTONEPBXPage: React.FC = () => {
     const [acceptedTerms, setAcceptedTerms] = useState(false);
     const [errors, setErrors] = useState<FormErrors>({});
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+    const numberSetupRef = useRef<NumberSetupHandle>(null);
+    const [numberCount, setNumberCount] = useState(1);
 
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
@@ -104,7 +105,6 @@ const IPTONEPBXPage: React.FC = () => {
         const whatsappNumberError = getTelephoneValidationError(formData.whatsappNumber, 'WhatsApp number');
         if (whatsappNumberError) newErrors.whatsappNumber = whatsappNumberError;
         if (!formData.extensions || parseInt(formData.extensions) < 1) newErrors.extensions = "Please enter a valid number of extensions (minimum 1).";
-        if (!formData.areaCode) newErrors.areaCode = "Please select an area code.";
         if (!formData.numberRental) newErrors.numberRental = "Please select a rental option.";
         if (!acceptedTerms) newErrors.terms = "You must accept the terms and conditions.";
         return newErrors;
@@ -112,6 +112,8 @@ const IPTONEPBXPage: React.FC = () => {
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
+        const numberSetup = numberSetupRef.current?.validate();
+        if (!numberSetup) return;
         const validationErrors = validate();
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
@@ -123,12 +125,13 @@ const IPTONEPBXPage: React.FC = () => {
         try {
             const response = await submitOrderEmail('ipt-pbx', {
                     ...formData,
+                    ...getNumberSetupOrderFields(numberSetup),
                     _subject: `New IPT One PBX Sign-Up: ${formData.company}`,
                     extensions_cost: `R${extensionCount * 199}.00`,
-                    rental_option: formData.numberRental,
+                    rental_option: `${formData.numberRental} × ${numberCount} number${numberCount === 1 ? '' : 's'} = R${rentalTotal}.00`,
+                    line_rental_total: `R${rentalTotal}.00`,
                     total_due_now: `R${totalDueNow}.00`,
-                    monthly_recurring: `R${monthlyRecurring}.00`,
-                    area_code: formData.areaCode
+                    monthly_recurring: `R${monthlyRecurring}.00`
                 }, FORMSPREE_ENDPOINT);
 
             if (response.ok) {
@@ -144,6 +147,8 @@ const IPTONEPBXPage: React.FC = () => {
     };
 
     const handleWhatsAppSubmit = () => {
+        const numberSetup = numberSetupRef.current?.validate();
+        if (!numberSetup) return;
         const validationErrors = validate();
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
@@ -158,8 +163,8 @@ const IPTONEPBXPage: React.FC = () => {
             `*Phone:* ${formData.contactNumber}\n` +
             `*WhatsApp:* ${formData.whatsappNumber}\n` +
             `*Extensions:* ${formData.extensions}\n` +
-            `*Area Code:* ${formData.areaCode}\n` +
-            `*Rental:* ${formData.numberRental}`;
+            `*Number Setup:* ${getNumberSetupSummary(numberSetup)}\n` +
+            `*Rental:* ${formData.numberRental} × ${numberCount} = R${rentalTotal}.00`;
 
         window.open(`https://wa.me/27836000152?text=${encodeURIComponent(text)}`, '_blank');
     };
@@ -178,10 +183,11 @@ const IPTONEPBXPage: React.FC = () => {
     const extensionsCost = extensionCount * pricePerUser;
     
     const rentalPrice = getPriceFromOption(formData.numberRental);
+    const rentalTotal = rentalPrice * numberCount;
     const isRentalYearly = formData.numberRental.toLowerCase().includes('year');
     
-    const totalDueNow = extensionsCost + rentalPrice;
-    const monthlyRecurring = extensionsCost + (isRentalYearly ? 0 : rentalPrice);
+    const totalDueNow = extensionsCost + rentalTotal;
+    const monthlyRecurring = extensionsCost + (isRentalYearly ? 0 : rentalTotal);
 
   return (
     <>
@@ -436,14 +442,7 @@ const IPTONEPBXPage: React.FC = () => {
                                           />
                                           {errors.extensions && <p className="text-red-600 text-sm mt-1">{errors.extensions}</p>}
                                       </div>
-                                      <div>
-                                          <Label htmlFor="areaCode">Area Dialing Code Required</Label>
-                                          <select id="areaCode" value={formData.areaCode} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.areaCode ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.areaCode}>
-                                              <option value="">Select an Area Code...</option>
-                                              {areaCodes.map(code => <option key={code} value={code}>{code}</option>)}
-                                          </select>
-                                          {errors.areaCode && <p className="text-red-600 text-sm mt-1">{errors.areaCode}</p>}
-                                      </div>
+                                       <div className="md:col-span-2"><NumberSetupFields ref={numberSetupRef} idPrefix="ipt-managed-pbx" onNumberCountChange={setNumberCount} /></div>
                                   </div>
 
                                   <div>
@@ -501,8 +500,8 @@ const IPTONEPBXPage: React.FC = () => {
                                   <span className="font-bold text-xl">R{extensionsCost}.00</span>
                               </div>
                               <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
-                                  <span>Landline Rental</span>
-                                  <span className="font-bold text-xl">{rentalPrice > 0 ? `R${rentalPrice}.00` : '-'}</span>
+                                  <span>Number Rental ({numberCount} number{numberCount === 1 ? '' : 's'})</span>
+                                  <span className="font-bold text-xl">{rentalTotal > 0 ? `R${rentalTotal}.00` : '-'}</span>
                               </div>
                               
                               <div className="flex justify-between items-baseline pt-4">

@@ -287,7 +287,7 @@ const NumberPortingPage: React.FC = () => {
 
       <CtaSection />
       <Modal
-        title="Number Porting Order"
+        title="Number Setup Order"
         onClose={() => setIsOrderModalOpen(false)}
         maxWidth="max-w-4xl"
         isOpen={isOrderModalOpen}

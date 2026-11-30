@@ -92,7 +92,7 @@ for (const product of hostedPbxPages) {
         ]);
         await listbox.getByRole('option', { name: 'Monthly Line Rental - R49 Per Month', exact: true }).click();
       }
-      const rentalSummary = modal.getByText('Number Rental', { exact: true }).locator('..');
+      const rentalSummary = modal.getByText(/Number Rental \(1 number\)/).locator('..');
       assert.match(await rentalSummary.innerText(), /R49[,.]00/);
 
       if (await nativeRentalSelect.count()) {
@@ -407,10 +407,10 @@ const fillRequiredHostedPbxForm = async (form: import('playwright-core').Locator
       await input.check();
     } else if (type === 'number') {
       await input.fill((await input.getAttribute('min')) || '1');
+        } else if (type === 'tel') {
+          await input.fill('0105550100');
     } else if (type === 'email') {
       await input.fill('pbx-browser@example.test');
-    } else if (type === 'tel') {
-      await input.fill('0105550100');
     } else {
       await input.fill('PBX Browser Test');
     }
@@ -804,13 +804,14 @@ test('Telkom One order shows a failure and succeeds when the customer retries', 
   }
 });
 
-test('landline number order dropdowns update the summary and submit the selected plan', { timeout: 60_000 }, async () => {
+test('landline number order supports shared number setup and submits the selected plan', { timeout: 60_000 }, async () => {
   const page = await openPage('/services/landline-numbers');
   const submissions = await mockSuccessfulFormspree(page);
   try {
     const form = page.locator('#order-section form');
     await form.waitFor({ state: 'visible' });
-    const areaCode = await chooseCustomOption(page, form.locator('#areaCode'), '010');
+    await form.locator('#landline-numbers-area-code').selectOption('010');
+    const areaCode = await form.locator('#landline-numbers-area-code').inputValue();
     await chooseCustomOption(page, form.locator('#numberRental'), 'Yearly Rental (R199/yr)');
     assert.ok((await page.locator('#order-section').innerText()).includes('R199'));
     const rental = await chooseCustomOption(page, form.locator('#numberRental'), 'Monthly Rental (R49/pm)');
@@ -829,7 +830,8 @@ test('landline number order dropdowns update the summary and submit the selected
     await form.getByRole('button', { name: 'Complete Sign Up', exact: true }).click();
     await page.getByRole('heading', { name: 'Application Received!', exact: true }).waitFor({ state: 'visible' });
     assert.equal(submissions.length, 1);
-    assert.equal(submissions[0].areaCode, areaCode);
+    assert.equal(submissions[0].area_code, areaCode);
+    assert.equal(submissions[0].number_setup_type, 'new');
     assert.equal(submissions[0].numberRental, 'Monthly Rental - R49 pm');
     assert.equal(submissions[0].minuteBundle, '250 minutes');
     assert.equal(submissions[0].total_due_now, 'R148.00');
@@ -838,7 +840,7 @@ test('landline number order dropdowns update the summary and submit the selected
   }
 });
 
-test('landline landing-page area-code dropdown submits the selected code', { timeout: 60_000 }, async () => {
+test('landline landing page submits the selected number setup', { timeout: 60_000 }, async () => {
   const page = await openPage('/landline-deal');
   const submissions = await mockSuccessfulFormspree(page);
   try {
@@ -846,13 +848,14 @@ test('landline landing-page area-code dropdown submits the selected code', { tim
     await form.locator('#name').fill('Landing Page Browser Check');
     await form.locator('#contactNumber').fill('0105550100');
     await form.locator('#email').fill('landing@example.test');
-    const areaCode = await chooseFirstNativeOption(form.locator('#areaCode'));
+    const areaCode = await form.locator('#landline-landing-area-code').inputValue();
     await form.locator('input[type="checkbox"]').check();
 
     await form.getByRole('button', { name: 'Get My Number', exact: true }).click();
     await page.getByRole('heading', { name: 'Request Sent!', exact: true }).waitFor({ state: 'visible' });
     assert.equal(submissions.length, 1);
-    assert.equal(submissions[0].areaCode, areaCode);
+    assert.equal(submissions[0].area_code, areaCode);
+    assert.equal(submissions[0].number_setup_type, 'new');
     assert.equal(submissions[0].email, 'landing@example.test');
   } finally {
     await page.close();
@@ -864,7 +867,7 @@ test('number porting order supports multiple numbers, annual rental, and order-l
   const submissions: Array<{ formKey: string; fields: Record<string, string> }> = [];
   try {
     await page.getByRole('button', { name: 'Build Your Port Order', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Number Porting Order' });
+    const dialog = page.getByRole('dialog', { name: 'Number Setup Order' });
     await dialog.waitFor({ state: 'visible' });
     const form = dialog.locator('form');
     const orderSummary = dialog.locator('#porting-summary-heading').locator('..');
@@ -876,19 +879,19 @@ test('number porting order supports multiple numbers, annual rental, and order-l
     await form.locator('#company').fill('Automated Test Company');
     await form.locator('#email').fill('porting@example.test');
     await form.locator('#contactNumber').fill('010555010');
-    await form.locator('#portedNumber-1').fill('010 555 012');
-    await dialog.getByRole('button', { name: 'Add another number', exact: true }).click();
+    await form.getByLabel('Number to port 1').fill('010 555 012');
+    await dialog.getByRole('button', { name: 'Add a number', exact: true }).click();
     await dialog.getByRole('radio', { name: /Yearly rental.*R199 per number/ }).check();
     await form.locator('#minuteBundle').selectOption('250 minutes');
     await form.locator('#terms').check();
-    await form.getByRole('button', { name: 'Submit Porting Order', exact: true }).click();
+    await form.getByRole('button', { name: 'Submit Number Order', exact: true }).click();
     assert.match(await dialog.innerText(), /Contact number must contain exactly 10 digits/);
-    assert.match(await dialog.innerText(), /Every number to port is required/);
+    assert.match(await dialog.innerText(), /Enter every number you want to port/);
     await form.locator('#contactNumber').fill('0105550100');
-    await form.locator('#portedNumber-2').fill('011 555 0124');
-    await form.getByRole('button', { name: 'Submit Porting Order', exact: true }).click();
-    assert.match(await dialog.innerText(), /Enter each number to port using exactly 10 digits/);
-    await form.locator('#portedNumber-1').fill('010 555 0123');
+    await form.getByLabel('Number to port 2').fill('011 555 0124');
+    await form.getByRole('button', { name: 'Submit Number Order', exact: true }).click();
+    assert.match(await dialog.innerText(), /Each number to port must contain exactly 10 digits/);
+    await form.getByLabel('Number to port 1').fill('010 555 0123');
 
     const summary = await orderSummary.innerText();
     assert.match(summary, /Porting \(2 × R200\)\s+R400\.00/);
@@ -909,11 +912,12 @@ test('number porting order supports multiple numbers, annual rental, and order-l
       page.waitForResponse((response) => (
         response.url().includes('/api/order-emails/submit') && response.request().method() === 'POST'
       )),
-      form.getByRole('button', { name: 'Submit Porting Order', exact: true }).click(),
+      form.getByRole('button', { name: 'Submit Number Order', exact: true }).click(),
     ]);
 
     assert.equal(submissions.length, 1);
     assert.equal(submissions[0].formKey, 'number-porting');
+    assert.equal(submissions[0].fields.number_setup_type, 'port');
     assert.equal(submissions[0].fields.ported_numbers, '010 555 0123\n011 555 0124');
     assert.equal(submissions[0].fields.number_count, '2');
     assert.equal(submissions[0].fields.porting_fee, 'R400.00');
@@ -921,7 +925,54 @@ test('number porting order supports multiple numbers, annual rental, and order-l
     assert.equal(submissions[0].fields.minute_bundle, '250 minutes - R99.00 per month (once per order)');
     assert.equal(submissions[0].fields.total_due_now, 'R897.00');
     assert.equal(submissions[0].fields.monthly_recurring, 'R99.00');
-    await dialog.getByRole('heading', { name: 'Porting order received', exact: true }).waitFor({ state: 'visible' });
+    await dialog.getByRole('heading', { name: 'Number order received', exact: true }).waitFor({ state: 'visible' });
+  } finally {
+    await page.close();
+  }
+});
+
+test('hosted PBX orders use shared number setup and calculate rental per ported number', { timeout: 60_000 }, async () => {
+  const page = await openPage('/services/hosted-pbx/vitalpbx');
+  let submitted: Record<string, unknown> | null = null;
+  await page.route('**/api/order-emails/submit', async (route) => {
+    submitted = route.request().postDataJSON() as Record<string, unknown>;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+  });
+
+  try {
+    await page.getByRole('button', { name: 'Sign Up Now', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Sign Up for VitalPBX' });
+    await dialog.waitFor({ state: 'visible' });
+    const form = dialog.locator('form');
+    await form.locator('#name').fill('PBX Number Setup Browser Check');
+    await form.locator('#company').fill('Automated Test Company');
+    await form.locator('#email').fill('pbx-number@example.test');
+    await form.locator('#phone').fill('0105550100');
+    await form.locator('#minuteBundle').selectOption({ label: '250 minutes - R99 pm' });
+    await form.locator('#numberRental').selectOption({ label: 'Monthly Line Rental - R49 Per Month' });
+    await form.locator('#terms').check();
+    await dialog.getByRole('radio', { name: 'Port existing number(s)' }).check();
+    await dialog.getByLabel('Number to port 1').fill('0105550123');
+    await dialog.getByRole('button', { name: 'Add a number', exact: true }).click();
+    await dialog.getByLabel('Number to port 2').fill('0115550124');
+
+    assert.match(await dialog.getByText('Number Rental (2 numbers)').locator('..').innerText(), /R98/);
+    assert.match(await dialog.getByText('Total Due Now').locator('..').innerText(), /R276/);
+
+    await Promise.all([
+      page.waitForResponse((response) => (
+        response.url().includes('/api/order-emails/submit') && response.request().method() === 'POST'
+      )),
+      page.waitForURL('**/pbx-signup-confirmation'),
+      form.getByRole('button', { name: 'Complete Sign Up', exact: true }).click(),
+    ]);
+
+    const payload = submitted as { formKey?: string; fields?: Record<string, string> } | null;
+    assert.equal(payload?.formKey, 'vitalpbx');
+    assert.equal(payload?.fields?.number_setup_type, 'port');
+    assert.equal(payload?.fields?.ported_numbers, '0105550123\n0115550124');
+    assert.equal(payload?.fields?.number_count, '2');
+    assert.equal(payload?.fields?.line_rental_total, 'R98.00');
   } finally {
     await page.close();
   }
@@ -1343,12 +1394,16 @@ for (const product of hostedPbxPages) {
         const type = await input.getAttribute('type');
         if (type === 'checkbox') {
           await input.check();
+        } else if (type === 'radio') {
+          if (await input.getAttribute('name') === 'number_setup_type' && await input.getAttribute('value') === 'new') {
+            await input.check();
+          }
         } else if (type === 'number') {
           await input.fill((await input.getAttribute('min')) || '1');
-        } else if (type === 'email') {
-          await input.fill('pbx-browser@example.test');
         } else if (type === 'tel') {
           await input.fill('0105550100');
+        } else if (type === 'email') {
+          await input.fill('pbx-browser@example.test');
         } else {
           await input.fill('PBX Browser Test');
         }
@@ -1614,8 +1669,14 @@ for (const product of hostedPbxPages) {
         const type = await input.getAttribute('type');
         if (type === 'checkbox') {
           await input.check();
+        } else if (type === 'radio') {
+          if (await input.getAttribute('name') === 'number_setup_type' && await input.getAttribute('value') === 'new') {
+            await input.check();
+          }
         } else if (type === 'number') {
           await input.fill((await input.getAttribute('min')) || '1');
+        } else if (type === 'tel') {
+          await input.fill('0105550100');
         } else if (type === 'email') {
           await input.fill('pbx-nojs@example.test');
         } else {
@@ -1638,10 +1699,12 @@ for (const product of hostedPbxPages) {
       assert.ok(submittedFields.get('_subject'), 'the enquiry subject should be submitted');
       assert.equal(submittedFields.get('name'), 'No JavaScript Browser Check');
       assert.equal(submittedFields.get('email'), 'pbx-nojs@example.test');
-      assert.equal(submittedFields.get('phone'), 'No JavaScript Browser Check');
+      assert.equal(submittedFields.get('phone'), '0105550100');
       assert.equal(submittedFields.get('accepted_terms'), 'yes');
       assert.equal(submittedFields.get('_next'), PBX_SIGNUP_CONFIRMATION_URL);
-      assert.ok(submittedFields.get('areaCode'), 'the selected area code should be submitted');
+      assert.equal(submittedFields.get('number_setup_type'), 'new');
+      assert.ok(submittedFields.get('area_code'), 'the selected area code should be submitted');
+      assert.equal(submittedFields.get('number_setup'), 'New number');
       assert.ok(submittedFields.get('minuteBundle'), 'the selected minute bundle should be submitted');
       assert.ok(submittedFields.get('numberRental'), 'the selected rental option should be submitted');
 

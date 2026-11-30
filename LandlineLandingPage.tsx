@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Button } from "./components/Button";
 import { CheckCircle, Smartphone, WhatsAppSolid, Globe, Phone, Shield, CreditCard, Zap, Check, Lock, Server } from "./components/icons";
 import { Input } from './components/Input';
@@ -10,12 +10,12 @@ import { Logo } from './components/Logo';
 import Accordion from './Accordion';
 import { useNavigation } from './NavigationContext';
 import { getTelephoneValidationError } from './telephoneValidation';
+import NumberSetupFields, { getNumberSetupOrderFields, type NumberSetupHandle } from './NumberSetupFields';
 
 interface FormErrors {
     name?: string;
     email?: string;
     contactNumber?: string;
-    areaCode?: string;
     minuteBundle?: string;
     terms?: string;
 }
@@ -24,12 +24,11 @@ const LandlineLandingPage: React.FC = () => {
   const navigate = useNavigation();
 
   // Form State
-  const [formData, setFormData] = useState({ name: '', company: '', email: '', contactNumber: '', areaCode: '', minuteBundle: '250 minutes' });
+  const [formData, setFormData] = useState({ name: '', company: '', email: '', contactNumber: '', minuteBundle: '250 minutes' });
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
-
-  const areaCodes = "010,012,013,014,015,016,017,018,021,022,023,027,028,031,032,033,034,035,036,039,041,042,043,044,045,046,047,048,049,051,053,054,056,057,058,086,087".split(',');
+  const numberSetupRef = useRef<NumberSetupHandle>(null);
 
   const minuteBundles = [
     { name: "250 minutes", price: "99" },
@@ -51,7 +50,7 @@ const LandlineLandingPage: React.FC = () => {
     },
     {
         q: "Can I keep my existing number?",
-        a: "Yes! We can port your existing number from Telkom or any other provider to our network. Simply select 'Porting' when our team contacts you."
+        a: "Yes! We can port your existing number from Telkom or any other provider to our network. Choose Port Existing in the number setup options and enter the numbers you want to keep."
     }
   ];
 
@@ -65,13 +64,14 @@ const LandlineLandingPage: React.FC = () => {
       }
       const contactNumberError = getTelephoneValidationError(formData.contactNumber, 'Contact number');
       if (contactNumberError) newErrors.contactNumber = contactNumberError;
-      if (!formData.areaCode) newErrors.areaCode = "Select an area code.";
       if (!acceptedTerms) newErrors.terms = "Please accept the terms.";
       return newErrors;
     };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
+      const numberSetup = numberSetupRef.current?.validate();
+      if (!numberSetup) return;
       const validationErrors = validate();
       if (Object.keys(validationErrors).length > 0) {
           setErrors(validationErrors);
@@ -89,6 +89,7 @@ const LandlineLandingPage: React.FC = () => {
               },
               body: JSON.stringify({
                   ...formData,
+                  ...getNumberSetupOrderFields(numberSetup),
                   _subject: `Landing Page Lead: Landline Number`,
                   source: 'Landing Page'
               }),
@@ -196,14 +197,7 @@ const LandlineLandingPage: React.FC = () => {
                                       <Input id="email" type="email" value={formData.email} onChange={handleChange} className={`h-10 ${errors.email ? 'border-red-500' : ''}`} />
                                       {errors.email && <span className="text-red-500 text-xs">{errors.email}</span>}
                                   </div>
-                                  <div>
-                                      <Label htmlFor="areaCode" className="text-xs">Preferred Area Code</Label>
-                                      <select id="areaCode" value={formData.areaCode} onChange={handleChange} className={`flex h-10 w-full rounded-md border px-3 py-2 text-sm ${errors.areaCode ? 'border-red-500' : 'border-gray-300'}`}>
-                                          <option value="">Select Code...</option>
-                                          {areaCodes.map(code => <option key={code} value={code}>{code}</option>)}
-                                      </select>
-                                      {errors.areaCode && <span className="text-red-500 text-xs">{errors.areaCode}</span>}
-                                  </div>
+                                  <NumberSetupFields ref={numberSetupRef} idPrefix="landline-landing" />
                                   
                                   <div className="flex items-start gap-2 pt-2">
                                       <input type="checkbox" checked={acceptedTerms} onChange={e => setAcceptedTerms(e.target.checked)} className="mt-1 h-4 w-4 text-brand-green rounded border-gray-300" />
