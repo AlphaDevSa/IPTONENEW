@@ -167,6 +167,17 @@ export const ensureCustomerOrderEmailSummary = (html: string, summaryHtml: strin
   return `${html}${summaryHtml}`;
 };
 
+export const ensureSalesOrderEmailFields = (html: string, fieldsHtml: string) => {
+  if (html.includes(fieldsHtml)) return html;
+
+  const details = `<div data-iptone-submitted-order-details="true" style="margin:24px 0;padding:16px 18px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc">
+    <h2 style="margin:0 0 10px;font-size:16px;color:#172033">Submitted order details</h2>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">${fieldsHtml}</table>
+  </div>`;
+  if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, `${details}</body>`);
+  return `${html}${details}`;
+};
+
 const emailShell = (content: string, footer = defaultEmailFooter) => `<!doctype html>
 <html lang="en">
   <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>

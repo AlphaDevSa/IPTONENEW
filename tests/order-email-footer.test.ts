@@ -88,6 +88,81 @@ test('existing saved customer templates receive a summary before their footer', 
   assert.equal((repeated.match(/data-iptone-order-summary="true"/g) || []).length, 1);
 });
 
+test('saved sales templates without the fields placeholder still include submitted order details', async () => {
+  const originalEnv = {
+    smtpUrl: process.env.SMTP_URL,
+    smtpFrom: process.env.SMTP_FROM,
+    salesEmail: process.env.ORDER_SALES_EMAIL,
+  };
+  process.env.SMTP_URL = 'smtp://test-user:test-password@mail.example.test:587';
+  process.env.SMTP_FROM = 'orders@example.test';
+  process.env.ORDER_SALES_EMAIL = 'sales@example.test';
+
+  const sent: Array<{ to: string; html: string }> = [];
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      if (sql.includes('SELECT subject, html_body, updated_at FROM order_email_templates')) {
+        return values?.[1] === 'sales'
+          ? { rows: [{ subject: 'Custom sales email', html_body: '<html><body><p>Custom sales notice.</p></body></html>' }], rowCount: 1 }
+          : { rows: [], rowCount: 0 };
+      }
+      return { rows: sql.includes('INSERT INTO form_submissions') ? [{ id: 3 }] : [], rowCount: 1 };
+    },
+  } as unknown as Pool;
+  const createTestTransport = (() => ({
+    sendMail: async (message: { to: string; html: string }) => {
+      sent.push(message);
+      return {};
+    },
+    close: () => undefined,
+  })) as unknown as typeof createSmtpTransporter;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/order-emails', createOrderEmailRouter(pool, createTestTransport));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/order-emails/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        formKey: 'landline-numbers',
+        fields: {
+          name: 'Alex Example',
+          email: 'customer@example.test',
+          contactNumber: '0105550100',
+          number_setup_type: 'new',
+          number_setup: 'New number',
+          area_code: '021',
+        },
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    const salesEmail = sent.find(({ to }) => to === 'sales@example.test');
+    assert.ok(salesEmail);
+    assert.ok(salesEmail.html.includes('Custom sales notice.'));
+    assert.ok(salesEmail.html.includes('data-iptone-submitted-order-details="true"'));
+    assert.ok(salesEmail.html.includes('Number Setup'));
+    assert.ok(salesEmail.html.includes('New number'));
+    assert.ok(salesEmail.html.includes('Area Code'));
+    assert.ok(salesEmail.html.includes('021'));
+  } finally {
+    server.close();
+    await once(server, 'close');
+    if (originalEnv.smtpUrl === undefined) delete process.env.SMTP_URL;
+    else process.env.SMTP_URL = originalEnv.smtpUrl;
+    if (originalEnv.smtpFrom === undefined) delete process.env.SMTP_FROM;
+    else process.env.SMTP_FROM = originalEnv.smtpFrom;
+    if (originalEnv.salesEmail === undefined) delete process.env.ORDER_SALES_EMAIL;
+    else process.env.ORDER_SALES_EMAIL = originalEnv.salesEmail;
+  }
+});
+
 test('mobile CLI email sample uses a real selected mobile range', () => {
   const sample = orderEmailSampleFields['mobile-cli'];
   assert.equal(sample.cli_range, 'Vodacom - 082 / 076');

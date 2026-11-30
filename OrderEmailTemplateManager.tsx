@@ -3,6 +3,7 @@ import {
   defaultOrderEmailTemplate,
   buildCustomerOrderEmailSummary,
   ensureCustomerOrderEmailSummary,
+  ensureSalesOrderEmailFields,
   orderEmailCatalog,
   orderEmailPlaceholders,
   orderEmailSampleFields,
@@ -56,7 +57,7 @@ const previewHtml = (template: OrderEmailTemplate) => {
   const renderedSubject = render(template.subject, false);
   const renderedHtml = template.recipient === 'customer'
     ? ensureCustomerOrderEmailSummary(render(template.htmlBody, true), variables.order_summary_html)
-    : render(template.htmlBody, true);
+    : ensureSalesOrderEmailFields(render(template.htmlBody, true), variables.fields_html);
   return { subject: renderedSubject, html: renderedHtml };
 };
 
@@ -221,6 +222,11 @@ const OrderEmailTemplateManager: React.FC = () => {
           <label className="block text-sm font-semibold text-slate-700">HTML email body
             <textarea className={`${inputStyle} mt-2 min-h-80 font-mono text-xs leading-5`} required maxLength={30000} spellCheck={false} value={templateForEditing.htmlBody} onChange={(event) => updateTemplate({ htmlBody: event.target.value })} />
           </label>
+          {recipient === 'sales' && !/\{\{\s*fields_html\s*\}\}/i.test(templateForEditing.htmlBody) && (
+            <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">
+              This template does not include {'{{fields_html}}'}. Submitted order details will be added automatically at the end of the sales email.
+            </p>
+          )}
           <div className="rounded-lg bg-slate-50 p-3">
             <p className="text-xs font-bold text-slate-700">Template placeholders</p>
             <p className="mt-1 text-xs leading-5 text-slate-600">{orderEmailPlaceholders.join(' · ')}</p>

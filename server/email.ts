@@ -8,6 +8,7 @@ import {
   buildCustomerOrderEmailSummary,
   ensureCustomerOrderEmailFooter,
   ensureCustomerOrderEmailSummary,
+  ensureSalesOrderEmailFields,
   orderEmailCatalog,
   orderEmailSampleFields,
   type OrderEmailFormKey,
@@ -424,7 +425,10 @@ export function createOrderEmailRouter(
         loadOrderEmailTemplate(pool, input.formKey, 'customer'),
       ]);
       const salesSubject = renderOrderTemplate(salesTemplate.subject, variables, false).slice(0, 200);
-      const salesHtml = renderOrderTemplate(salesTemplate.htmlBody, variables, true);
+      const salesHtml = ensureSalesOrderEmailFields(
+        renderOrderTemplate(salesTemplate.htmlBody, variables, true),
+        variables.fields_html,
+      );
       const customerSubject = renderOrderTemplate(customerTemplate.subject, variables, false).slice(0, 200);
       const customerHtml = ensureCustomerOrderEmailSummary(
         renderOrderTemplate(customerTemplate.htmlBody, variables, true),
@@ -538,7 +542,7 @@ export function createOrderEmailRouter(
       const renderedHtml = renderOrderTemplate(templateHtml, variables, true);
       const html = recipient === 'customer'
         ? ensureCustomerOrderEmailSummary(renderedHtml, variables.order_summary_html)
-        : renderedHtml;
+        : ensureSalesOrderEmailFields(renderedHtml, variables.fields_html);
 
       transporter = createSmtpTransporter(smtp);
       await transporter.sendMail({
