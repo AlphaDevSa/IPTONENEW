@@ -9,6 +9,7 @@ import {
   orderEmailCatalog,
   orderEmailSampleFields,
 } from '../orderEmailCatalog';
+import { buildOrderEmailVariables } from '../server/email';
 
 test('every default customer order email includes the requested contact footer', () => {
   for (const form of orderEmailCatalog) {
@@ -105,6 +106,57 @@ test('number porting order email is available with multi-number sample pricing',
   assert.ok(summary.includes('Numbers to port'));
   assert.ok(summary.includes('Line rental'));
   assert.ok(summary.includes('R897.00'));
+});
+
+test('new-number setup reaches sales and customer emails with the selected area code', () => {
+  const fields = {
+    name: 'Alex Example',
+    email: 'alex@example.com',
+    number_setup_type: 'new',
+    number_setup: 'New number',
+    phone_choice: 'New South African number, area code 021',
+    area_code: '021',
+    total_due_now: 'R248.00',
+    monthly_recurring: 'R248.00',
+  };
+  const sales = buildOrderEmailVariables('Landline numbers order', fields, 'New order');
+  const customer = buildCustomerOrderEmailSummary(fields);
+  const salesTemplate = defaultOrderEmailTemplate('landline-numbers', 'sales').htmlBody;
+
+  assert.ok(salesTemplate.includes('{{fields_html}}'));
+  assert.match(sales.fields_html, /Number Setup[\s\S]*?New number/);
+  assert.match(sales.fields_html, /Area Code[\s\S]*?021/);
+  assert.match(customer, /Number setup[\s\S]*?New number/);
+  assert.match(customer, /Area code[\s\S]*?021/);
+});
+
+test('multi-number port setup appears in both emails and escapes submitted text', () => {
+  const validPortFields = {
+    number_setup_type: 'port',
+    number_setup: 'Port existing number(s)',
+    phone_choice: 'Port existing number(s)',
+    ported_numbers: '010 555 0123\n011 555 0124',
+    number_count: '2',
+    total_due_now: 'R897.00',
+    monthly_recurring: 'R99.00',
+  };
+  const sales = buildOrderEmailVariables('Number Porting order', validPortFields, 'New order');
+  const customer = buildCustomerOrderEmailSummary(validPortFields);
+  for (const summary of [sales.fields_html, customer]) {
+    assert.ok(summary.includes('Port existing number(s)'));
+    assert.ok(summary.includes('010 555 0123'));
+    assert.ok(summary.includes('011 555 0124'));
+    assert.match(summary, /white-space:pre-wrap/);
+  }
+
+  const unsafeNumberText = '<img src=x onerror=alert(1)>';
+  const unsafeFields = { ...validPortFields, ported_numbers: unsafeNumberText };
+  const unsafeSales = buildOrderEmailVariables('Number Porting order', unsafeFields, 'New order');
+  const unsafeCustomer = buildCustomerOrderEmailSummary(unsafeFields);
+  for (const summary of [unsafeSales.fields_html, unsafeCustomer]) {
+    assert.ok(summary.includes('&lt;img src=x onerror=alert(1)&gt;'));
+    assert.ok(!summary.includes(unsafeNumberText));
+  }
 });
 
 test('MobiContact orders have an admin email template key and a complete pricing example', () => {

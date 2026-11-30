@@ -124,7 +124,7 @@ export const buildCustomerOrderEmailSummary = (fields: Record<string, string>) =
     ['CLI range', getOrderField(fields, 'cli_range', 'cliRange')],
   ].filter(([, value]) => value !== 'To be confirmed');
   const selections = selectedRows.map(([label, value]) =>
-    `<tr><th align="left" style="width:38%;padding:8px;border-bottom:1px solid #e2e8f0;color:#475569;font-size:13px;font-weight:600">${label}</th><td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#172033;font-size:13px">${escapeEmailHtml(value)}</td></tr>`,
+    `<tr><th align="left" style="width:38%;padding:8px;border-bottom:1px solid #e2e8f0;color:#475569;font-size:13px;font-weight:600">${label}</th><td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#172033;font-size:13px;white-space:pre-wrap">${escapeEmailHtml(value)}</td></tr>`,
   ).join('');
 
   return `<div data-iptone-order-summary="true" style="margin:0 0 24px;padding:16px 18px;border:1px solid #dbeafe;border-radius:10px;background:#f8fbff">

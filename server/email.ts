@@ -147,7 +147,7 @@ const orderFieldLabel = (key: string) => {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 };
 
-const buildOrderEmailVariables = (
+export const buildOrderEmailVariables = (
   formLabel: string,
   fields: Record<string, string>,
   subject: string,
