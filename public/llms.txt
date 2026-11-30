@@ -90,7 +90,7 @@ These pages explain the geographic numbering area associated with each listed co
 
 ## Call Centre and BPO
 
-- [Call Center Solutions](https://iptone.co.za/services/call-center): Inbound and outbound contact centre telephony, diallers, call recording and agent tooling.
+- [Call Center Solutions](https://iptone.co.za/services/call-center-solutions): MobiContact CCaaS contact centre seats at R275 per seat per month, including inbound contact centre and outbound progressive campaigns with queues and features. MobileUC provides cloud telephony and unified communications; omnichannel inbox supports web chat, WhatsApp, Facebook, Instagram, email and SMS.
 - [BPO and Outsourced Contact Centres](https://iptone.co.za/services/call-center/bpo): Voice infrastructure for business process outsourcing and outsourced contact centres, including agent seats (up to 250+), high monthly minute volumes (up to 100,000+), Mobile CLI and number rotation.
 
 ## Connectivity

@@ -547,6 +547,57 @@ for (const request of noJavaScriptPackageRequests) {
   });
 }
 
+test('MobiContact order captures seats, porting, rental, and the selected minute bundle', { timeout: 60_000 }, async () => {
+  const page = await openPage('/services/call-center-solutions');
+  let submitted: Record<string, unknown> | null = null;
+  await page.route('**/api/order-emails/submit', async (route) => {
+    submitted = route.request().postDataJSON() as Record<string, unknown>;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+  });
+
+  try {
+    await page.getByText('Every channel, one agent workspace.', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Build your MobiContact order' }).click();
+    const modal = page.getByRole('dialog', { name: 'Build your MobiContact order' });
+    await modal.waitFor({ state: 'visible' });
+
+    await modal.getByLabel('Contact name').fill('Test Contact');
+    await modal.getByLabel('Company').fill('Example Business');
+    await modal.getByLabel('Email address').fill('contact@example.test');
+    await modal.getByLabel('MobiContact seats / users').fill('3');
+    await modal.locator('input[name="phone-choice"][value="port"]').check();
+    await modal.getByLabel('Number to port 1').fill('0105550123');
+    await modal.getByRole('button', { name: 'Add a number' }).click();
+    await modal.getByLabel('Number to port 2').fill('0115550124');
+    await modal.getByRole('radio', { name: /Yearly rental/ }).check();
+    await modal.locator('#mobi-bundle').selectOption('500');
+
+    assert.match(await modal.getByText('Due now estimate').locator('..').innerText(), /R1,822/);
+    assert.match(await modal.getByText('Monthly recurring after upfront charges').locator('..').innerText(), /R1,024/);
+
+    await modal.locator('form').evaluate((form) => (form as HTMLFormElement).requestSubmit());
+    await modal.getByText('Telephone is required.', { exact: false }).waitFor({ state: 'visible' });
+    assert.equal(submitted, null, 'invalid contact telephone must not submit');
+
+    await modal.getByLabel('Telephone').fill('0125550100');
+    await modal.getByRole('button', { name: 'Request MobiContact' }).click();
+    await modal.getByRole('status').waitFor({ state: 'visible' });
+
+    const payload = submitted as { formKey?: string; fields?: Record<string, string> } | null;
+    assert.equal(payload?.formKey, 'mobicontact');
+    assert.equal(payload?.fields?.telephone, '0125550100');
+    assert.equal(payload?.fields?.seats, '3');
+    assert.equal(payload?.fields?.number_setup_type, 'port');
+    assert.equal(payload?.fields?.ported_numbers, '0105550123\n0115550124');
+    assert.equal(payload?.fields?.number_rental, 'Yearly rental: R199 x 2 numbers = R398 per year');
+    assert.equal(payload?.fields?.minute_bundle, '500 minutes — R199 per month');
+    assert.equal(payload?.fields?.total_due_now, 'R1,822');
+    assert.equal(payload?.fields?.monthly_recurring, 'R1,024');
+  } finally {
+    await page.close();
+  }
+});
+
 test('LTE navigation reaches the MTN data SIM order form after hydration', { timeout: 45_000 }, async () => {
   const page = await openPage('/connectivity/lte-5g');
   try {

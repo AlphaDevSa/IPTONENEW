@@ -12,6 +12,7 @@ export const orderEmailCatalog = [
   { key: 'vpbx', label: 'vPBX order' },
   { key: 'landline-numbers', label: 'Landline numbers order' },
   { key: 'number-porting', label: 'Number Porting order' },
+  { key: 'mobicontact', label: 'MobiContact order' },
   { key: 'sip-trunks', label: 'SIP trunks order' },
   { key: 'telkom-one', label: 'Telkom One order' },
   { key: 'telkom-data-sim', label: 'Telkom Data SIM order' },
@@ -113,6 +114,8 @@ export const buildCustomerOrderEmailSummary = (fields: Record<string, string>) =
     ? `R${new Intl.NumberFormat('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(bundleAmount)} / month`
     : 'To be confirmed';
   const selectedRows = [
+    ['Seats / users', getOrderField(fields, 'seats', 'users', 'seat_quantity')],
+    ['Number setup', getOrderField(fields, 'number_setup')],
     ['Numbers to port', getOrderField(fields, 'ported_numbers', 'numbers_to_port')],
     ['Line rental', getOrderField(fields, 'number_rental', 'numberRental')],
     ['Area code', getOrderField(fields, 'area_code', 'areaCode')],
@@ -233,6 +236,7 @@ export const orderEmailSampleFields: Record<OrderEmailFormKey, Record<string, st
   vpbx: { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: 'vPBX Business Plan', areaCode: '021', minuteBundle: '500 minutes - R199 pm', total_due_now: 'R1,498.00', monthly_recurring: 'R1,498.00' },
   'landline-numbers': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', areaCode: '021', minuteBundle: '500 minutes', numberRental: 'Monthly Line Rental - R49 Per Month', total_due_now: 'R248.00', monthly_recurring: 'R248.00' },
   'number-porting': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', ported_numbers: '010 555 0123\n011 555 0124', number_count: '2', porting_fee: 'R400.00', once_off_fee: 'R400.00', number_rental: 'Yearly line rental: R199.00 × 2 numbers = R398.00 per year', minute_bundle: '250 minutes - R99.00 per month (once per order)', total_due_now: 'R897.00', monthly_recurring: 'R99.00' },
+  mobicontact: { name: 'Alex Example', email: 'alex@example.com', telephone: '012 555 0100', company: 'Example Business', service: 'MobiContact CCaaS', campaignType: 'Inbound contact centre and outbound progressive campaigns', seats: '10', number_setup: 'New number', number_setup_type: 'new', area_code: '021', number_rental: 'Monthly line rental - R49 per number per month', minute_bundle: '500 minutes - R199 per month', total_due_now: 'R2,998.00', monthly_recurring: 'R2,998.00' },
   'sip-trunks': { name: 'Alex Example', email: 'alex@example.com', phone: '012 555 0100', company: 'Example Company', plan_selection: '10 SIP channels', minuteBundle: '500 minutes - R199 pm', total_due_now: 'R1,149.00', monthly_recurring: 'R1,149.00' },
   'telkom-one': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', plan_selection: 'Telkom One 100 GB', activation_fee: 'R99.00', total_signup_cost: 'R1,828.00', monthly_recurring: 'R1,729.00' },
   'telkom-data-sim': { name: 'Alex Example', email: 'alex@example.com', contactNumber: '012 555 0100', company: 'Example Company', plan_selection: 'Telkom Data 100 GB', activation_fee: 'R99.00', total_signup_cost: 'R1,828.00', monthly_recurring: 'R1,729.00' },

@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  calculateMobiContactEstimate,
+  MOBICONTACT_AREA_CODES,
+  MOBICONTACT_MINUTE_BUNDLES,
+} from '../mobiContactPricing';
+
+test('MobiContact monthly order estimate includes seats, line rental, and one bundle', () => {
+  const estimate = calculateMobiContactEstimate({
+    seats: 2,
+    numberCount: 1,
+    rentalFrequency: 'monthly',
+    numberSetup: 'new',
+    minuteBundle: 500,
+  });
+
+  assert.equal(estimate.seatTotal, 550);
+  assert.equal(estimate.rentalTotal, 49);
+  assert.equal(estimate.portingTotal, 0);
+  assert.equal(estimate.monthlyRecurring, 798);
+  assert.equal(estimate.upfrontTotal, 0);
+  assert.equal(estimate.dueNow, 798);
+});
+
+test('MobiContact porting estimate separates annual rental and port fees from monthly charges', () => {
+  const estimate = calculateMobiContactEstimate({
+    seats: 3,
+    numberCount: 2,
+    rentalFrequency: 'yearly',
+    numberSetup: 'port',
+    minuteBundle: 500,
+  });
+
+  assert.equal(estimate.seatTotal, 825);
+  assert.equal(estimate.rentalTotal, 398);
+  assert.equal(estimate.portingTotal, 400);
+  assert.equal(estimate.monthlyRecurring, 1024);
+  assert.equal(estimate.upfrontTotal, 798);
+  assert.equal(estimate.dueNow, 1822);
+});
+
+test('MobiContact order uses the published area codes and minute bundle price points', () => {
+  assert.ok(MOBICONTACT_AREA_CODES.includes('011'));
+  assert.ok(MOBICONTACT_AREA_CODES.includes('087'));
+  assert.deepEqual(MOBICONTACT_MINUTE_BUNDLES, [
+    { minutes: 250, price: 99 },
+    { minutes: 500, price: 199 },
+    { minutes: 750, price: 289 },
+    { minutes: 1000, price: 395 },
+    { minutes: 2000, price: 790 },
+    { minutes: 2500, price: 980 },
+    { minutes: 5000, price: 1750 },
+    { minutes: 10000, price: 2950 },
+  ]);
+});

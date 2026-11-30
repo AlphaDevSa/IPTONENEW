@@ -25,6 +25,11 @@ import {
   type SmtpSettingsPayload,
 } from './smtpSettings';
 import { isValidTenDigitTelephone } from '../telephoneValidation';
+import {
+  calculateMobiContactEstimate,
+  MOBICONTACT_AREA_CODES,
+  MOBICONTACT_MINUTE_BUNDLES,
+} from '../mobiContactPricing';
 
 const publicSiteOrigin = 'https://iptone.co.za';
 
@@ -54,6 +59,7 @@ const requiredTelephoneFieldsByForm: Record<OrderEmailFormKey, readonly string[]
   vpbx: ['phone'],
   'landline-numbers': ['contactNumber'],
   'number-porting': ['contactNumber'],
+  mobicontact: ['telephone'],
   'sip-trunks': ['phone'],
   'telkom-one': ['phone'],
   'telkom-data-sim': ['phone'],
@@ -232,6 +238,61 @@ const orderEmailInput = (body: Record<string, unknown>) => {
       || portedNumbers.some((value) => !isValidTenDigitTelephone(value))
       || new Set(portedNumbers.map((value) => value.replace(/[\s().-]/g, ''))).size !== portedNumbers.length
     ) return null;
+  }
+  if (formKey === 'mobicontact') {
+    const seats = Number(fields.seats);
+    const numberSetup = fields.number_setup_type;
+    const rentalFrequency = fields.line_rental_frequency;
+    const bundleMatch = fields.minute_bundle?.match(/^\s*([\d,]+)\s*minutes?\b/i);
+    const bundleMinutes = bundleMatch ? Number(bundleMatch[1].replace(/,/g, '')) : NaN;
+    const selectedBundle = MOBICONTACT_MINUTE_BUNDLES.find(({ minutes }) => minutes === bundleMinutes);
+    if (
+      !Number.isSafeInteger(seats)
+      || seats < 1
+      || (numberSetup !== 'new' && numberSetup !== 'port')
+      || (rentalFrequency !== 'monthly' && rentalFrequency !== 'yearly')
+      || !selectedBundle
+    ) return null;
+
+    const portedNumbers = (fields.ported_numbers || '').split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
+    if (numberSetup === 'port') {
+      if (
+        portedNumbers.length < 1
+        || portedNumbers.length > 25
+        || portedNumbers.some((value) => !isValidTenDigitTelephone(value))
+        || new Set(portedNumbers.map((value) => value.replace(/[\s().-]/g, ''))).size !== portedNumbers.length
+      ) return null;
+    } else if (!MOBICONTACT_AREA_CODES.includes(fields.area_code as (typeof MOBICONTACT_AREA_CODES)[number]) || portedNumbers.length) {
+      return null;
+    }
+
+    const numberCount = numberSetup === 'port' ? portedNumbers.length : 1;
+    const estimate = calculateMobiContactEstimate({
+      seats,
+      numberCount,
+      rentalFrequency,
+      numberSetup,
+      minuteBundle: bundleMinutes,
+    });
+    const money = (value: number) => `R${value.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+    const rentalRate = rentalFrequency === 'monthly' ? 49 : 199;
+    fields.number_count = String(numberCount);
+    fields.number_setup = numberSetup === 'new' ? 'New number' : 'Port existing number(s)';
+    fields.phone_choice = numberSetup === 'new' ? `New South African number, area code ${fields.area_code}` : 'Port existing number(s)';
+    fields.number_rental = `${rentalFrequency === 'monthly' ? 'Monthly' : 'Yearly'} rental: ${money(rentalRate)} x ${numberCount} number${numberCount === 1 ? '' : 's'} = ${money(estimate.rentalTotal)} per ${rentalFrequency === 'monthly' ? 'month' : 'year'}`;
+    fields.minute_bundle = `${selectedBundle.minutes.toLocaleString('en-US')} minutes - ${money(selectedBundle.price)} per month`;
+    fields.porting_fee = money(estimate.portingTotal);
+    fields.once_off_fee = money(estimate.portingTotal);
+    fields.seat_price = 'R275 per seat per month';
+    fields.seat_total = `${money(estimate.seatTotal)} / month`;
+    fields.total_due_now = money(estimate.dueNow);
+    fields.upfront_payment_due = money(estimate.dueNow);
+    fields.monthly_recurring = money(estimate.monthlyRecurring);
+    fields.upfront_estimate = money(estimate.upfrontTotal);
+    fields.monthly_estimate = money(estimate.monthlyRecurring);
   }
   const requestedSubject = fields._subject || '';
   const subject = requestedSubject.replace(/[\r\n]+/g, ' ').slice(0, 180);

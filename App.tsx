@@ -265,9 +265,9 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     keywords: "Number Porting, Port Phone Number, GNP, LNP, Keep My Number, Switch Telecoms, Number Migration, Business Number Porting, Porting SA",
   },
   '/services/call-center-solutions': {
-    title: 'Cloud Call Center Software | Omnichannel Contact Center | IPT One',
-    description: 'Empower your agents with our Cloud Contact Center software. Features include predictive dialers, skills-based routing, and real-time analytics.',
-    keywords: "Call Center Software, Contact Center Solution, Omnichannel Support, Predictive Dialer, Call Center Analytics, Cloud Contact Center, Call Center VoIP",
+    title: 'MobiContact Contact Centre & MobileUC | IPT One',
+    description: 'MobiContact CCaaS contact centre seats from R275 per user/month, with inbound and progressive outbound campaigns. Explore MobileUC unified communications.',
+    keywords: "MobiContact, CCaaS, Contact Centre South Africa, Call Center Software, Inbound Contact Centre, Outbound Progressive Campaigns, Omnichannel Contact Centre, MobileUC, Unified Communications, Business Cloud Phone System, Web Chat, WhatsApp Contact Centre",
   },
   '/partners': {
     title: 'Telecoms Partner Programs | Reseller, Agent & Wholesale | IPT One',

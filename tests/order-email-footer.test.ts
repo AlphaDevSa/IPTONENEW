@@ -107,6 +107,23 @@ test('number porting order email is available with multi-number sample pricing',
   assert.ok(summary.includes('R897.00'));
 });
 
+test('MobiContact orders have an admin email template key and a complete pricing example', () => {
+  const form = orderEmailCatalog.find((entry) => entry.key === 'mobicontact');
+  assert.equal(form?.label, 'MobiContact order');
+
+  const sample = orderEmailSampleFields.mobicontact;
+  assert.equal(sample.seats, '10');
+  assert.equal(sample.number_rental, 'Monthly line rental - R49 per number per month');
+  assert.equal(sample.minute_bundle, '500 minutes - R199 per month');
+  assert.equal(sample.monthly_recurring, 'R2,998.00');
+  const summary = buildCustomerOrderEmailSummary(sample);
+  assert.ok(summary.includes('R2,998.00'));
+  assert.ok(summary.includes('Area code'));
+  assert.ok(summary.includes('Line rental'));
+  assert.ok(summary.includes('Seats / users'));
+  assert.ok(summary.includes('Number setup'));
+});
+
 test('customer email summaries include the monthly price for a selected minute bundle', () => {
   const fromNameOnly = buildCustomerOrderEmailSummary({ minuteBundle: '500 minutes' });
   const fromPricedOption = buildCustomerOrderEmailSummary({ minute_bundle: '500 minutes - R199 pm' });
