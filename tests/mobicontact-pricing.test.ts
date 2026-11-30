@@ -41,7 +41,8 @@ test('MobiContact porting estimate separates annual rental and port fees from mo
 });
 
 test('MobiContact order uses the published area codes and minute bundle price points', () => {
-  assert.ok(MOBICONTACT_AREA_CODES.includes('011'));
+  assert.equal(MOBICONTACT_AREA_CODES.includes('011'), false);
+  assert.equal(MOBICONTACT_AREA_CODES[0], '010');
   assert.ok(MOBICONTACT_AREA_CODES.includes('087'));
   assert.deepEqual(MOBICONTACT_MINUTE_BUNDLES, [
     { minutes: 250, price: 99 },

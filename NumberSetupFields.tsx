@@ -50,7 +50,7 @@ export const getNumberSetupSummary = (selection: NumberSetupSelection) =>
 const NumberSetupFields = forwardRef<NumberSetupHandle, NumberSetupFieldsProps>(
   ({ idPrefix, initialChoice = 'new', onNumberCountChange, onSelectionChange, hideAreaCode = false }, ref) => {
     const [choice, setChoice] = useState<NumberSetupChoice>(initialChoice);
-    const [areaCode, setAreaCode] = useState(MOBICONTACT_AREA_CODES[0] || '011');
+    const [areaCode, setAreaCode] = useState(MOBICONTACT_AREA_CODES[0] || '');
     const [numbers, setNumbers] = useState<PortNumberEntry[]>([{ id: 1, value: '' }]);
     const [error, setError] = useState('');
 

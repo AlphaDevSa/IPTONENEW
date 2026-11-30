@@ -23,7 +23,7 @@ const money = (value: number) => `R${value.toLocaleString('en-ZA')}`;
 const MobiContactOrderForm: React.FC = () => {
   const [details, setDetails] = useState({ seats: '1', name: '', company: '', email: '', telephone: '', bundle: '' });
   const [phoneChoice, setPhoneChoice] = useState<PhoneChoice>('new');
-  const [areaCode, setAreaCode] = useState('011');
+  const [areaCode, setAreaCode] = useState(MOBICONTACT_AREA_CODES[0] || '');
   const [rental, setRental] = useState<RentalFrequency>('monthly');
   const [numbers, setNumbers] = useState<PortNumber[]>([{ id: 1, value: '' }]);
   const [errors, setErrors] = useState<Errors>({});

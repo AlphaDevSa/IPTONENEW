@@ -58,6 +58,24 @@ test('order-email API rejects invalid contact and ported telephone numbers befor
       }),
     });
     assert.equal(invalidForwardedTelephone.status, 400);
+
+    const unavailableAreaCode = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        formKey: 'mobicontact',
+        fields: {
+          email: 'customer@example.test',
+          telephone: '0105550100',
+          number_setup_type: 'new',
+          area_code: '011',
+          seats: '1',
+          line_rental_frequency: 'monthly',
+          minute_bundle: '250 minutes - R99 per month',
+        },
+      }),
+    });
+    assert.equal(unavailableAreaCode.status, 400);
   } finally {
     server.close();
     await once(server, 'close');
