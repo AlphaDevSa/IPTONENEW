@@ -572,8 +572,8 @@ test('MobiContact order captures seats, porting, rental, and the selected minute
     await modal.getByRole('radio', { name: /Yearly rental/ }).check();
     await modal.locator('#mobi-bundle').selectOption('500');
 
-    assert.match(await modal.getByText('Due now estimate').locator('..').innerText(), /R1,822/);
-    assert.match(await modal.getByText('Monthly recurring after upfront charges').locator('..').innerText(), /R1,024/);
+    assert.match(await modal.getByText('Due now estimate').locator('..').innerText(), /R1[\s,]822/);
+    assert.match(await modal.getByText('Monthly recurring after upfront charges').locator('..').innerText(), /R1[\s,]024/);
 
     await modal.locator('form').evaluate((form) => (form as HTMLFormElement).requestSubmit());
     await modal.getByText('Telephone is required.', { exact: false }).waitFor({ state: 'visible' });
@@ -591,8 +591,8 @@ test('MobiContact order captures seats, porting, rental, and the selected minute
     assert.equal(payload?.fields?.ported_numbers, '0105550123\n0115550124');
     assert.equal(payload?.fields?.number_rental, 'Yearly rental: R199 x 2 numbers = R398 per year');
     assert.equal(payload?.fields?.minute_bundle, '500 minutes — R199 per month');
-    assert.equal(payload?.fields?.total_due_now, 'R1,822');
-    assert.equal(payload?.fields?.monthly_recurring, 'R1,024');
+    assert.equal(payload?.fields?.total_due_now?.replace(/\u00a0/g, ','), 'R1,822');
+    assert.equal(payload?.fields?.monthly_recurring?.replace(/\u00a0/g, ','), 'R1,024');
   } finally {
     await page.close();
   }

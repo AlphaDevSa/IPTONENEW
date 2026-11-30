@@ -21,9 +21,12 @@ import ServiceInquiryForm from './ServiceInquiryForm';
 import CtaSection from './components/CtaSection';
 import { Button } from './components/Button';
 import { useNavigation } from './NavigationContext';
+import Modal from './Modal';
+import MobiContactOrderForm from './MobiContactOrderForm';
 
 const CallCenterPage: React.FC = () => {
   const navigate = useNavigation();
+  const [isMobiContactOrderOpen, setIsMobiContactOrderOpen] = React.useState(false);
 
   const features = [
     {
@@ -218,6 +221,27 @@ const CallCenterPage: React.FC = () => {
         </div>
       </Hero>
 
+      <section className="relative overflow-hidden border-b border-slate-200 bg-slate-950 py-16 text-white sm:py-20">
+        <div className="absolute -right-24 -top-24 h-80 w-80 rounded-full bg-brand-green/10 blur-3xl" aria-hidden="true" />
+        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_0.8fr] lg:px-8">
+          <div>
+            <span className="text-xs font-bold uppercase tracking-[0.2em] text-brand-green">CCaaS · Contact Centre</span>
+            <h2 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-5xl">Meet MobiContact.</h2>
+            <p className="mt-5 max-w-2xl text-lg leading-8 text-slate-300">
+              Run inbound contact centre service and outbound progressive campaigns from one cloud platform. Both campaign types are charged per seat, with all available contact-centre features, queues and functions included.
+            </p>
+            <p className="mt-4 text-sm font-semibold text-slate-200">No separate feature or queue tiers are listed in this per-seat offer.</p>
+          </div>
+          <div className="rounded-2xl border border-slate-700 bg-slate-900/80 p-6 shadow-xl sm:p-8">
+            <p className="text-sm font-semibold text-slate-300">MobiContact seats / users</p>
+            <p className="mt-2 text-4xl font-extrabold tracking-tight">R275<span className="text-lg font-semibold text-slate-300"> / seat / month</span></p>
+            <p className="mt-4 text-sm leading-6 text-slate-300">Select your user count, South African number setup, line rental and monthly minute bundle.</p>
+            <Button size="lg" onClick={() => setIsMobiContactOrderOpen(true)} className="mt-6 w-full font-bold">Build your MobiContact order</Button>
+            <p className="mt-3 text-center text-xs text-slate-400">Inbound contact centre and outbound progressive campaigns included.</p>
+          </div>
+        </div>
+      </section>
+
       <section id="inquiry" className="py-16 bg-white scroll-mt-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid md:grid-cols-2 gap-16 items-start">
           <div className="space-y-8">
@@ -326,6 +350,27 @@ const CallCenterPage: React.FC = () => {
           </div>
       </section>
 
+      <section className="border-b border-gray-100 bg-white py-16 sm:py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:items-start">
+            <div>
+              <span className="text-sm font-bold uppercase tracking-wider text-brand-blue">Unified communications</span>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">MobileUC connects your team.</h2>
+              <p className="mt-4 leading-7 text-gray-600">
+                MobileUC is IPT One Telecoms’ cloud phone system and unified-communications platform. Use voice, chat, file sharing, video meetings and collaboration across desktop, web, mobile and supported IP phones.
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 sm:p-8">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-blue">Omnichannel</p>
+              <h3 className="mt-2 text-2xl font-bold text-gray-900">Every channel, one agent workspace.</h3>
+              <p className="mt-3 max-w-4xl text-base leading-7 text-gray-700">
+                Web chat, WhatsApp, Facebook, Instagram, email and SMS arrive in one inbox and are routed to the same agents and queues that handle your calls.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section className="py-20 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center mb-12">
@@ -364,6 +409,14 @@ const CallCenterPage: React.FC = () => {
       </section>
 
        <CtaSection />
+       <Modal
+         title="Build your MobiContact order"
+         isOpen={isMobiContactOrderOpen}
+         onClose={() => setIsMobiContactOrderOpen(false)}
+         maxWidth="max-w-3xl"
+       >
+         <MobiContactOrderForm />
+       </Modal>
     </>
   );
 };
