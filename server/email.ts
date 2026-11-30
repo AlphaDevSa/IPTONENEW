@@ -383,7 +383,10 @@ const parseOrderTemplateInput = (body: Record<string, unknown>) => {
   return { subject, htmlBody };
 };
 
-export function createOrderEmailRouter(pool: Pool) {
+export function createOrderEmailRouter(
+  pool: Pool,
+  createTransporter: typeof createSmtpTransporter = createSmtpTransporter,
+) {
   const router = Router();
   const limitOrderSubmission = createRateLimiter('public-order-email', 20, 10 * 60 * 1000);
 
@@ -428,7 +431,7 @@ export function createOrderEmailRouter(pool: Pool) {
         variables.order_summary_html,
       );
 
-      transporter = createSmtpTransporter(smtp);
+      transporter = createTransporter(smtp);
       const salesResults = await Promise.allSettled(salesRecipients.map((recipient) => transporter!.sendMail({
         from: smtp.fromEmail,
         to: recipient,

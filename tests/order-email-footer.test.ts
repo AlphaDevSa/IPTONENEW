@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import express from 'express';
+import type { Pool } from 'pg';
 import test from 'node:test';
 import {
   buildCustomerOrderEmailSummary,
@@ -9,7 +12,8 @@ import {
   orderEmailCatalog,
   orderEmailSampleFields,
 } from '../orderEmailCatalog';
-import { buildOrderEmailVariables } from '../server/email';
+import { buildOrderEmailVariables, createOrderEmailRouter } from '../server/email';
+import { createSmtpTransporter } from '../server/smtpSettings';
 
 test('every default customer order email includes the requested contact footer', () => {
   for (const form of orderEmailCatalog) {
@@ -156,6 +160,154 @@ test('multi-number port setup appears in both emails and escapes submitted text'
   for (const summary of [unsafeSales.fields_html, unsafeCustomer]) {
     assert.ok(summary.includes('&lt;img src=x onerror=alert(1)&gt;'));
     assert.ok(!summary.includes(unsafeNumberText));
+  }
+});
+
+test('order endpoint delivers validated new-number details to sales and customer emails', async () => {
+  const originalEnv = {
+    smtpUrl: process.env.SMTP_URL,
+    smtpFrom: process.env.SMTP_FROM,
+    salesEmail: process.env.ORDER_SALES_EMAIL,
+  };
+  process.env.SMTP_URL = 'smtp://test-user:test-password@mail.example.test:587';
+  process.env.SMTP_FROM = 'orders@example.test';
+  process.env.ORDER_SALES_EMAIL = 'sales@example.test';
+
+  const sent: Array<{ to: string; html: string }> = [];
+  const pool = {
+    query: async (sql: string) => ({
+      rows: sql.includes('INSERT INTO form_submissions') ? [{ id: 1 }] : [],
+      rowCount: 1,
+    }),
+  } as unknown as Pool;
+  const createTestTransport = (() => ({
+    sendMail: async (message: { to: string; html: string }) => {
+      sent.push(message);
+      return {};
+    },
+    close: () => undefined,
+  })) as unknown as typeof createSmtpTransporter;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/order-emails', createOrderEmailRouter(pool, createTestTransport));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/order-emails/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        formKey: 'landline-numbers',
+        fields: {
+          name: '<img src=x onerror=alert(1)>',
+          email: 'customer@example.test',
+          contactNumber: '0105550100',
+          number_setup_type: 'new',
+          area_code: '021',
+        },
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { sent: true, salesSent: true, customerSent: true });
+    assert.equal(sent.length, 2);
+    for (const message of sent) {
+      assert.ok(message.html.includes('New number'));
+      assert.ok(message.html.includes('021'));
+      assert.ok(message.html.includes('&lt;img src=x onerror=alert(1)&gt;'));
+      assert.ok(!message.html.includes('<img src=x onerror=alert(1)>'));
+    }
+    assert.ok(sent.some(({ to }) => to === 'sales@example.test'));
+    assert.ok(sent.some(({ to }) => to === 'customer@example.test'));
+  } finally {
+    server.close();
+    await once(server, 'close');
+    if (originalEnv.smtpUrl === undefined) delete process.env.SMTP_URL;
+    else process.env.SMTP_URL = originalEnv.smtpUrl;
+    if (originalEnv.smtpFrom === undefined) delete process.env.SMTP_FROM;
+    else process.env.SMTP_FROM = originalEnv.smtpFrom;
+    if (originalEnv.salesEmail === undefined) delete process.env.ORDER_SALES_EMAIL;
+    else process.env.ORDER_SALES_EMAIL = originalEnv.salesEmail;
+  }
+});
+
+test('order endpoint delivers validated multi-number port details to both email recipients', async () => {
+  const originalEnv = {
+    smtpUrl: process.env.SMTP_URL,
+    smtpFrom: process.env.SMTP_FROM,
+    salesEmail: process.env.ORDER_SALES_EMAIL,
+  };
+  process.env.SMTP_URL = 'smtp://test-user:test-password@mail.example.test:587';
+  process.env.SMTP_FROM = 'orders@example.test';
+  process.env.ORDER_SALES_EMAIL = 'sales@example.test';
+
+  const sent: Array<{ to: string; html: string }> = [];
+  const pool = {
+    query: async (sql: string) => ({
+      rows: sql.includes('INSERT INTO form_submissions') ? [{ id: 2 }] : [],
+      rowCount: 1,
+    }),
+  } as unknown as Pool;
+  const createTestTransport = (() => ({
+    sendMail: async (message: { to: string; html: string }) => {
+      sent.push(message);
+      return {};
+    },
+    close: () => undefined,
+  })) as unknown as typeof createSmtpTransporter;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/order-emails', createOrderEmailRouter(pool, createTestTransport));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/order-emails/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        formKey: 'number-porting',
+        fields: {
+          name: '<img src=x onerror=alert(1)>',
+          email: 'customer@example.test',
+          contactNumber: '0105550100',
+          number_setup_type: 'port',
+          ported_numbers: '010 555 0123\n011 555 0124',
+          number_count: '2',
+          line_rental_frequency: 'yearly',
+          minute_bundle: '250 minutes',
+        },
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { sent: true, salesSent: true, customerSent: true });
+    assert.equal(sent.length, 2);
+    for (const message of sent) {
+      assert.ok(message.html.includes('Port existing number(s)'));
+      assert.ok(message.html.includes('010 555 0123'));
+      assert.ok(message.html.includes('011 555 0124'));
+      assert.ok(message.html.includes('&lt;img src=x onerror=alert(1)&gt;'));
+      assert.ok(!message.html.includes('<img src=x onerror=alert(1)>'));
+    }
+    assert.ok(sent.some(({ to }) => to === 'sales@example.test'));
+    assert.ok(sent.some(({ to }) => to === 'customer@example.test'));
+  } finally {
+    server.close();
+    await once(server, 'close');
+    if (originalEnv.smtpUrl === undefined) delete process.env.SMTP_URL;
+    else process.env.SMTP_URL = originalEnv.smtpUrl;
+    if (originalEnv.smtpFrom === undefined) delete process.env.SMTP_FROM;
+    else process.env.SMTP_FROM = originalEnv.smtpFrom;
+    if (originalEnv.salesEmail === undefined) delete process.env.ORDER_SALES_EMAIL;
+    else process.env.ORDER_SALES_EMAIL = originalEnv.salesEmail;
   }
 });
 
