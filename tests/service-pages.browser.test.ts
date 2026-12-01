@@ -1177,7 +1177,7 @@ const hostedPbxNumberSetupChangeCases: HostedPbxRentalCase[] = [
 ];
 
 for (const product of hostedPbxNumberSetupChangeCases) {
-  test(`${product.path} updates rental after switching ported numbers to new`, { timeout: 90_000 }, async () => {
+  test(`${product.path} updates rental after repeated number setup switches`, { timeout: 90_000 }, async () => {
     for (const rental of [
       { label: 'Monthly Line Rental - R49 Per Month', expectedTotal: 49, frequency: 'monthly' },
       { label: 'Yearly Line Rental - R199 Per Year', expectedTotal: 199, frequency: 'yearly' },
@@ -1218,10 +1218,36 @@ for (const product of hostedPbxNumberSetupChangeCases) {
 
         const threeNumberRental = scope.getByText('Number Rental (3 numbers)').locator('..');
         assert.match(await threeNumberRental.innerText(), new RegExp(`R${rental.expectedTotal * 3}(?:\\.00)?`));
+        assert.equal(await form.locator('input[name="number_count"]').inputValue(), '3');
 
         await scope.getByRole('radio', { name: 'New number', exact: true }).check();
         const oneNumberRental = scope.getByText('Number Rental (1 number)').locator('..');
         assert.match(await oneNumberRental.innerText(), new RegExp(`R${rental.expectedTotal}(?:\\.00)?`));
+        assert.equal(await form.locator('input[name="number_count"]').inputValue(), '1');
+
+        await scope.getByRole('radio', { name: 'Port existing number(s)' }).check();
+        assert.equal(await form.locator('input[name="number_count"]').inputValue(), '3');
+        assert.equal(await scope.locator('input[name="ported_numbers"]').count(), 3);
+        assert.deepEqual(
+          await Promise.all([
+            scope.getByLabel('Number to port 1').inputValue(),
+            scope.getByLabel('Number to port 2').inputValue(),
+            scope.getByLabel('Number to port 3').inputValue(),
+          ]),
+          ['0105550123', '0115550124', '0125550125'],
+        );
+        assert.match(
+          await scope.getByText('Number Rental (3 numbers)').locator('..').innerText(),
+          new RegExp(`R${rental.expectedTotal * 3}(?:\\.00)?`),
+        );
+
+        await scope.getByRole('radio', { name: 'New number', exact: true }).check();
+        assert.equal(await form.locator('input[name="number_count"]').inputValue(), '1');
+        assert.equal(await scope.locator('input[name="ported_numbers"]').count(), 0);
+        assert.match(
+          await scope.getByText('Number Rental (1 number)').locator('..').innerText(),
+          new RegExp(`R${rental.expectedTotal}(?:\\.00)?`),
+        );
 
         const totalDueNow = Number((await scope.getByText('Total Due Now').locator('..').innerText())
           .match(/R([\d,]+(?:\.\d{2})?)/)?.[1].replace(/,/g, ''));
@@ -1244,6 +1270,7 @@ for (const product of hostedPbxNumberSetupChangeCases) {
 
         assert.equal(submitted?.formKey, product.formKey);
         assert.equal(submitted?.fields?.number_setup_type, 'new');
+        assert.equal(submitted?.fields?.number_setup, 'New number');
         assert.equal(submitted?.fields?.ported_numbers, '');
         assert.equal(submitted?.fields?.number_count, '1');
         assert.equal(Number(submitted?.fields?.line_rental_total?.replace(/[^\d.]/g, '')), rental.expectedTotal);
