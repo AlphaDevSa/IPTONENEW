@@ -25,6 +25,7 @@ const placeholders = [
   '{{source_path}}',
   '{{customer_name}}',
   '{{customer_email}}',
+  '{{street_address}}',
   '{{request_type}}',
   '{{fields_html}}',
 ];
@@ -217,6 +218,7 @@ const WebsiteEmailTemplateManager: React.FC = () => {
             <p className="mt-1 text-xs text-slate-500">
               Submitted fields are also available as placeholders, such as {'{{city}}'} or {'{{company_name}}'}.
               Use {'{{fields_html}}'} to include the formatted field table.
+              Use {'{{street_address}}'} for the full address by itself. If neither {'{{street_address}}'} nor {'{{fields_html}}'} is included, an entered street address is added automatically.
             </p>
           </div>
           <button type="submit" disabled={saving || loading} className={buttonStyle}>

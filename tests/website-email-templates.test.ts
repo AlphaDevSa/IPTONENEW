@@ -89,6 +89,33 @@ test('saved customer bodies are branded consistently and only have one footer an
   assert.equal((repeated.match(/data-iptone-customer-logo="true"/g) || []).length, 1);
 });
 
+test('full entered street address appears in sales and customer email bodies', () => {
+  const streetAddress = 'Unit 5B, West Wing, Building A & B, 123 Example Street, Example Business Park, Pretoria, Gauteng, 0181';
+  const fields = {
+    name: 'Alex Example',
+    email: 'alex@example.test',
+    streetAddress,
+    _subject: 'New Service Inquiry: Fibre',
+  };
+
+  for (const recipient of ['sales', 'customer'] as const) {
+    const template = { subject: 'Request received', htmlBody: '<html><body><main><p>Request received.</p></main></body></html>' };
+    const rendered = renderWebsiteEmailTemplate(template, fields, '/contact', 'contact', recipient);
+    assert.ok(rendered.html.includes('Street address:'));
+    assert.ok(rendered.html.includes('Unit 5B, West Wing, Building A &amp; B, 123 Example Street, Example Business Park, Pretoria, Gauteng, 0181'));
+    assert.ok(rendered.text.includes(streetAddress));
+
+    const placeholderTemplate = { ...template, htmlBody: '<html><body><main>{{street_address}}</main></body></html>' };
+    const withPlaceholder = renderWebsiteEmailTemplate(placeholderTemplate, fields, '/contact', 'contact', recipient);
+    assert.ok(withPlaceholder.html.includes('Unit 5B, West Wing, Building A &amp; B, 123 Example Street, Example Business Park, Pretoria, Gauteng, 0181'));
+    assert.equal((withPlaceholder.html.match(/Unit 5B, West Wing/g) || []).length, 1);
+
+    const fieldsTemplate = { ...template, htmlBody: '<html><body><main><table>{{fields_html}}</table></main></body></html>' };
+    const withFields = renderWebsiteEmailTemplate(fieldsTemplate, fields, '/contact', 'contact', recipient);
+    assert.ok(withFields.html.includes('Unit 5B, West Wing, Building A &amp; B, 123 Example Street, Example Business Park, Pretoria, Gauteng, 0181'));
+  }
+});
+
 test('legacy Website Email footers lose the order-only information request but keep contact links', () => {
   const legacy = ensureWebsiteCustomerEmailBranding(`<html><body>${customerOrderEmailFooter}</body></html>`);
   assert.doesNotMatch(legacy, /We still require some additional information from you/);

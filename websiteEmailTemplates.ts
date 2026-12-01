@@ -145,6 +145,13 @@ const escapeHtml = (value: string) => value
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#39;');
 
+const decodeHtmlEntities = (value: string) => value
+  .replace(/&quot;/g, '"')
+  .replace(/&#39;|&apos;/g, "'")
+  .replace(/&lt;/g, '<')
+  .replace(/&gt;/g, '>')
+  .replace(/&amp;/g, '&');
+
 const fieldLabel = (key: string) => key
   .replace(/^_/, '')
   .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
@@ -174,9 +181,25 @@ const submissionRows = (fields: Record<string, unknown>, includePrivacy: boolean
     return {
       key: fieldVariableKey(key),
       value: text,
-      html: `<tr><th align="left" style="padding:9px;border-bottom:1px solid #e2e8f0;color:#475569;font-size:13px">${escapeHtml(fieldLabel(key))}</th><td style="padding:9px;border-bottom:1px solid #e2e8f0;color:#172033;font-size:13px;white-space:pre-wrap">${escapeHtml(text)}</td></tr>`,
+      html: `<tr><th align="left" style="padding:9px;border-bottom:1px solid #e2e8f0;color:#475569;font-size:13px">${escapeHtml(fieldLabel(key))}</th><td style="padding:9px;border-bottom:1px solid #e2e8f0;color:#172033;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word">${escapeHtml(text)}</td></tr>`,
     };
   });
+
+const streetAddressField = (fields: Record<string, unknown>) => Object.entries(fields).find(([key, value]) => {
+  const normalizedKey = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return ['streetaddress', 'streetaddressline1', 'addressline1'].includes(normalizedKey)
+    && typeof value === 'string'
+    && value.trim().length > 0;
+});
+
+const insertStreetAddress = (html: string, address: string) => {
+  const addressHtml = `<p data-iptone-street-address="true" style="margin:18px 0;padding:12px;border:1px solid #e2e8f0;border-radius:6px;color:#172033;font-size:14px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word"><strong>Street address:</strong><br>${escapeHtml(address)}</p>`;
+  const customerFooter = /<div[^>]*data-iptone-customer-footer=["']true["']/i;
+  if (customerFooter.test(html)) return html.replace(customerFooter, `${addressHtml}$&`);
+  if (/<\/main>/i.test(html)) return html.replace(/<\/main>/i, `${addressHtml}</main>`);
+  if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, `${addressHtml}</body>`);
+  return `${html}${addressHtml}`;
+};
 
 export const websiteEmailSampleFields: Record<WebsiteEmailFormKey, Record<string, string>> = {
   'coverage-check': {
@@ -246,9 +269,14 @@ export const renderWebsiteEmailTemplate = (
     && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
   ))?.[1] as string | undefined;
   const rows = submissionRows(fields, recipient === 'sales');
+  const addressEntry = streetAddressField(fields);
   const templateBody = recipient === 'customer'
     ? ensureWebsiteCustomerEmailBranding(template.htmlBody)
     : template.htmlBody;
+  const includesAddressInTemplate = /\{\{\s*(?:fields_html|street_address|streetaddress|street_address_line_1|address_line_1)\s*\}\}/i.test(templateBody);
+  const bodyWithAddress = addressEntry && !includesAddressInTemplate
+    ? insertStreetAddress(templateBody, String(addressEntry[1]).slice(0, 4000))
+    : templateBody;
   const variables: Record<string, string> = {
     form_label: websiteEmailFormLabel(formKey),
     submission_subject: (submissionSubject || subjectValue || fields.service || fields.interest || 'Website form').toString().replace(/[\r\n]+/g, ' ').slice(0, 180),
@@ -270,7 +298,7 @@ export const renderWebsiteEmailTemplate = (
   );
   return {
     subject: replace(template.subject, false).replace(/[\r\n]+/g, ' ').slice(0, 200),
-    html: replace(templateBody, true),
-    text: replace(templateBody, false).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
+    html: replace(bodyWithAddress, true),
+    text: decodeHtmlEntities(replace(bodyWithAddress, false).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()),
   };
 };
