@@ -31,7 +31,9 @@ const defaultSalesBody = `<!doctype html><html lang="en"><body style="margin:0;p
   </main>
 </body></html>`;
 
-const websiteCustomerEmailFooterRow = customerOrderEmailFooter.replaceAll('admin@iptone.co.za', 'info@iptone.co.za');
+const websiteCustomerEmailFooterRow = customerOrderEmailFooter
+  .replaceAll('admin@iptone.co.za', 'info@iptone.co.za')
+  .replace(/<p[^>]*>\s*We still require some additional information from you:\s*<\/p>\s*<p[^>]*>Physical Address:<\/p>\s*<p[^>]*>ID Number\/Passport Number:<\/p>\s*<p[^>]*>Email Address:<\/p>\s*<p[^>]*>Phone Number:<\/p>\s*<p[^>]*>Please reply to this email with the above information\.<\/p>/i, '');
 const websiteCustomerEmailFooterContent = websiteCustomerEmailFooterRow
   .replace(/^<tr><td[^>]*>/i, '')
   .replace(/<\/td><\/tr>$/i, '');

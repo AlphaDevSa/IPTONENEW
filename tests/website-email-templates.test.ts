@@ -7,6 +7,7 @@ import {
   renderWebsiteEmailTemplate,
   websiteEmailSampleFields,
 } from '../websiteEmailTemplates';
+import { customerOrderEmailFooter } from '../orderEmailCatalog';
 
 test('website submissions are classified into editable template groups', () => {
   assert.equal(getWebsiteEmailFormKey({ _subject: 'New General Coverage Check: 12 Road' }, '/'), 'coverage-check');
@@ -69,6 +70,10 @@ test('customer website templates include the IPT One logo and Order Emails conta
     assert.match(rendered.html, /0836000152/);
     assert.doesNotMatch(rendered.html, /admin@iptone\.co\.za/);
     assert.match(rendered.text, /info@iptone\.co\.za/);
+    assert.doesNotMatch(rendered.html, /We still require some additional information from you/);
+    assert.doesNotMatch(rendered.html, /Physical Address:/);
+    assert.doesNotMatch(rendered.html, /ID Number\/Passport Number:/);
+    assert.doesNotMatch(rendered.html, /Please reply to this email with the above information/);
   }
 });
 
@@ -82,4 +87,17 @@ test('saved customer bodies are branded consistently and only have one footer an
   assert.doesNotMatch(repeated, /admin@iptone\.co\.za/);
   assert.equal((repeated.match(/data-iptone-customer-footer="true"/g) || []).length, 1);
   assert.equal((repeated.match(/data-iptone-customer-logo="true"/g) || []).length, 1);
+});
+
+test('legacy Website Email footers lose the order-only information request but keep contact links', () => {
+  const legacy = ensureWebsiteCustomerEmailBranding(`<html><body>${customerOrderEmailFooter}</body></html>`);
+  assert.doesNotMatch(legacy, /We still require some additional information from you/);
+  assert.doesNotMatch(legacy, /Physical Address:/);
+  assert.doesNotMatch(legacy, /ID Number\/Passport Number:/);
+  assert.doesNotMatch(legacy, /Email Address:/);
+  assert.doesNotMatch(legacy, /Phone Number:/);
+  assert.doesNotMatch(legacy, /Please reply to this email with the above information/);
+  assert.match(legacy, /info@iptone\.co\.za/);
+  assert.match(legacy, /https:\/\/wa\.me\/27735491101/);
+  assert.match(legacy, /https:\/\/wa\.me\/27836000152/);
 });
