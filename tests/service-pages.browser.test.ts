@@ -384,8 +384,17 @@ const mockDelayedFormspree = async (page: Page) => {
   return { submissions, releaseResponse };
 };
 
-const fillRequiredHostedPbxForm = async (form: import('playwright-core').Locator) => {
+const fillRequiredHostedPbxForm = async (
+  form: import('playwright-core').Locator,
+  useNativeSelects = false,
+) => {
   for (const select of await form.locator('select:visible').all()) {
+    if (useNativeSelects) {
+      const optionCount = await select.locator('option').count();
+      assert.ok(optionCount > 0, 'required selects should include an option');
+      await select.selectOption({ index: Math.min(1, optionCount - 1) });
+      continue;
+    }
     await select.click();
     const listbox = form.page().getByRole('listbox').last();
     await listbox.waitFor({ state: 'visible' });
@@ -403,12 +412,14 @@ const fillRequiredHostedPbxForm = async (form: import('playwright-core').Locator
 
   for (const input of await form.locator('input[required]').all()) {
     const type = await input.getAttribute('type');
-    if (type === 'checkbox') {
+    if (type === 'radio') {
+      continue;
+    } else if (type === 'checkbox') {
       await input.check();
     } else if (type === 'number') {
       await input.fill((await input.getAttribute('min')) || '1');
-        } else if (type === 'tel') {
-          await input.fill('0105550100');
+    } else if (type === 'tel') {
+      await input.fill('0105550100');
     } else if (type === 'email') {
       await input.fill('pbx-browser@example.test');
     } else {
@@ -1096,6 +1107,64 @@ for (const product of hostedPbxRentalCases) {
       } finally {
         await page.close();
       }
+    }
+  });
+}
+
+const hostedPbxDuplicateCases = [
+  ...hostedPbxPages,
+  {
+    path: '/tests/hosted-pbx-form-harness.html?form=uxc',
+    harnessForm: 'uxc',
+  },
+  {
+    path: '/tests/hosted-pbx-form-harness.html?form=vpbx',
+    harnessForm: 'vpbx',
+  },
+];
+
+for (const product of hostedPbxDuplicateCases) {
+  test(`${product.path} blocks an order with duplicate ported numbers`, { timeout: 90_000 }, async () => {
+    const page = await openPage(product.path);
+    let orderEmailSubmissions = 0;
+    let fallbackSubmissions = 0;
+
+    await page.route('**/api/order-emails/submit', async (route) => {
+      orderEmailSubmissions += 1;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+    });
+    await page.route(formSubmissionRoute, async (route) => {
+      if (route.request().method() === 'POST') fallbackSubmissions += 1;
+      await route.fulfill({ status: 200, body: 'Intercepted test submission' });
+    });
+
+    try {
+      let scope = page.locator('body');
+      if ('harnessForm' in product) {
+        await page.locator('#root form').waitFor({ state: 'visible' });
+        scope = page.locator('#root');
+      } else {
+        await page.getByRole('button', { name: product.orderButton }).first().click();
+        const dialog = page.locator(`#${product.modalId} [role="dialog"]`);
+        await dialog.waitFor({ state: 'visible' });
+        scope = dialog;
+      }
+
+      const form = scope.locator('form').first();
+      await fillRequiredHostedPbxForm(form, 'harnessForm' in product);
+      await scope.getByRole('radio', { name: 'Port existing number(s)' }).check();
+      await scope.getByLabel('Number to port 1').fill('010 555 0123');
+      await scope.getByRole('button', { name: 'Add a number', exact: true }).click();
+      await scope.getByLabel('Number to port 2').fill('0105550123');
+
+      await form.locator('button[type="submit"]').click();
+
+      await scope.getByRole('alert').getByText('Each number to port must be unique.').waitFor({ state: 'visible' });
+      await page.waitForTimeout(100);
+      assert.equal(orderEmailSubmissions, 0, 'duplicate numbers must not send an order email');
+      assert.equal(fallbackSubmissions, 0, 'duplicate numbers must not send a fallback form submission');
+    } finally {
+      await page.close();
     }
   });
 }
@@ -1863,8 +1932,10 @@ for (const product of hostedPbxPages) {
       const form = page.locator(`#${product.modalId} form`).first();
       for (const input of await form.locator('input[required]').all()) {
         const type = await input.getAttribute('type');
+        if (type === 'radio') continue;
         if (type === 'checkbox') await input.check();
         else if (type === 'number') await input.fill((await input.getAttribute('min')) || '1');
+        else if (type === 'tel') await input.fill('0105550100');
         else if (type === 'email') await input.fill('pbx-failure@example.test');
         else await input.fill('Failed Submission Check');
       }
