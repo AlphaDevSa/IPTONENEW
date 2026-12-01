@@ -5,7 +5,7 @@ import ReferralPortalHeader from './components/ReferralPortalHeader';
 import { Logo } from './components/Logo';
 import { TelephoneInput } from './components/TelephoneInput';
 import { useAuth } from './AuthContext';
-import { affiliateCommissionServiceLabel, affiliateLandingPages } from './affiliateLandingPages';
+import { affiliateCommissionServiceLabel, affiliateLandingPages, affiliateTrackedUrl } from './affiliateLandingPages';
 import { getTelephoneValidationError } from './telephoneValidation';
 
 interface DashboardData {
@@ -19,8 +19,6 @@ interface DashboardData {
 
 const fieldClass = 'mt-2 w-full rounded-xl border border-gray-200 px-4 py-3 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const labelClass = 'text-sm font-semibold text-gray-700';
-const affiliatePublicSiteOrigin = 'https://iptone.co.za';
-
 const ReferralDashboardPage: React.FC = () => {
   const { isLoaded, user, logout } = useAuth();
   const isSignedIn = Boolean(user);
@@ -33,6 +31,7 @@ const ReferralDashboardPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [profileForm, setProfileForm] = useState({ displayName: '', companyName: '', phone: '' });
   const [selectedLandingPath, setSelectedLandingPath] = useState('/');
+  const [copiedLandingPath, setCopiedLandingPath] = useState('');
   const [bankForm, setBankForm] = useState<BankDetails>({
     accountHolder: '', bankName: '', branchCode: '', accountType: '', accountNumber: '',
   });
@@ -67,7 +66,7 @@ const ReferralDashboardPage: React.FC = () => {
   const referralLink = useMemo(() => {
     if (!data?.profile) return '';
     const landingPath = data.profile.landing_path || '/';
-    return `${affiliatePublicSiteOrigin}${landingPath}?ref=${encodeURIComponent(data.profile.referral_code)}`;
+    return affiliateTrackedUrl(landingPath, data.profile.referral_code);
   }, [data?.profile?.landing_path, data?.profile?.referral_code]);
 
   const saveProfile = async (event: React.FormEvent) => {
@@ -189,12 +188,13 @@ const ReferralDashboardPage: React.FC = () => {
   const totalOwed = (data.commissions || []).filter((item) => item.status !== 'paid').reduce((sum, item) => sum + Number(item.amount_cents), 0);
   const totalPaid = (data.commissions || []).filter((item) => item.status === 'paid').reduce((sum, item) => sum + Number(item.amount_cents), 0);
   const welcomeEmailStatus = (location.state as { welcomeEmailStatus?: string } | null)?.welcomeEmailStatus;
-  const copyLink = async () => {
+  const copyLink = async (link: string, label: string, path: string) => {
     try {
-      await navigator.clipboard.writeText(referralLink);
-      setNotice('Referral link copied.');
+      await navigator.clipboard.writeText(link);
+      setCopiedLandingPath(path);
+      setNotice(`${label} referral link copied.`);
     } catch {
-      setNotice(referralLink);
+      setNotice(`Copy unavailable. Select and copy this ${label} link: ${link}`);
     }
   };
 
@@ -225,7 +225,7 @@ const ReferralDashboardPage: React.FC = () => {
                 ? 'Your account was created, but no active welcome email template is set. Contact IPT One.'
                 : 'Your account was created, but the welcome email could not be sent. Contact IPT One.'}
         </p>}
-        {!data.profile.is_active && <p className="mt-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{user?.emailVerified ? 'Your referral account is paused. New clicks will not be credited; contact IPT One for help.' : 'Your profile is awaiting IPT One approval. Referral activity will be enabled after approval.'}</p>}
+        {!data.profile.is_active && <p className="mt-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">{user?.emailVerified ? 'Your referral account is paused. Links below will not record clicks or enquiries, and no referral credit will be earned until IPT One reactivates your account. Contact IPT One for help.' : 'Your profile is awaiting IPT One approval. Links below will not record referral activity until IPT One activates your account.'}</p>}
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
@@ -242,11 +242,11 @@ const ReferralDashboardPage: React.FC = () => {
 
         <div className="mt-8 grid gap-6 lg:grid-cols-2">
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-xl font-extrabold text-slate-950">Your referral link</h2>
-            <p className="mt-2 text-sm text-slate-600">Share this link to track visits and enquiries from your referrals.</p>
+            <h2 className="text-xl font-extrabold text-slate-950">Your saved referral link</h2>
+            <p className="mt-2 text-sm text-slate-600">Share this link to record visits and enquiries from your referrals when your account is active.</p>
             <div className="mt-4 flex flex-col gap-3 sm:flex-row">
               <input aria-label="Referral link" readOnly value={referralLink} className={fieldClass} />
-              <button onClick={() => void copyLink()} className="shrink-0 rounded-xl bg-blue-700 px-5 py-3 font-bold text-white hover:bg-blue-800">Copy link</button>
+              <button onClick={() => void copyLink(referralLink, 'Saved', data.profile?.landing_path || '/')} className="shrink-0 rounded-xl bg-blue-700 px-5 py-3 font-bold text-white hover:bg-blue-800">Copy link</button>
             </div>
             <p className="mt-3 text-xs text-slate-500">Code: <strong>{data.profile.referral_code}</strong></p>
             <form onSubmit={saveLandingPage} className="mt-5 border-t border-slate-100 pt-5">
@@ -270,6 +270,36 @@ const ReferralDashboardPage: React.FC = () => {
                 {saving ? 'Saving…' : 'Save landing page'}
               </button>
             </form>
+            <div className="mt-6 border-t border-slate-100 pt-5">
+              <h3 className="text-lg font-extrabold text-slate-950">Links for every destination</h3>
+              <p className="mt-2 text-sm text-slate-600">Choose the page that best fits your audience. Each link uses your referral code and the IPT One website.</p>
+              <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
+                <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
+                  <thead className="bg-slate-50 text-slate-600">
+                    <tr><th className="px-4 py-3">Destination</th><th className="px-4 py-3">Referral link</th><th className="px-4 py-3">Copy</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {affiliateLandingPages.map((page) => {
+                      const link = affiliateTrackedUrl(page.path, data.profile!.referral_code);
+                      return <tr key={page.path}>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <span className="font-semibold text-slate-900">{page.label}</span>
+                          <span className="ml-2 text-xs text-slate-500">{page.path}</span>
+                        </td>
+                        <td className="min-w-[300px] px-4 py-3">
+                          <input aria-label={`Referral link: ${page.label}`} className={fieldClass} readOnly value={link} />
+                        </td>
+                        <td className="px-4 py-3">
+                          <button type="button" className="whitespace-nowrap font-bold text-blue-700 underline" onClick={() => void copyLink(link, page.label, page.path)}>
+                            {copiedLandingPath === page.path ? 'Copied' : `Copy ${page.label} link`}
+                          </button>
+                        </td>
+                      </tr>;
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </section>
 
           <form onSubmit={saveProfile} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">

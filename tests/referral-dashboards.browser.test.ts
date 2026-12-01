@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser, type Page, type Route } from 'playwright-core';
-import { affiliateLandingPages } from '../affiliateLandingPages';
+import { affiliateLandingPages, affiliateTrackedUrl } from '../affiliateLandingPages';
 
 const baseUrl = (process.env.SSR_TEST_BASE_URL || 'http://127.0.0.1:5000').replace(/\/+$/, '');
 const appOrigin = new URL(baseUrl).origin;
@@ -66,6 +66,7 @@ const installApiMocks = async (
   page: Page,
   user: typeof affiliateUser | typeof adminUser,
   requests: { path: string; method: string; body?: Record<string, unknown> }[],
+  referralProfile = profile,
 ) => {
   let submissionDeleted = false;
   let serviceRates: { profile_id: number; service_path: string; commission_percent: string }[] = [];
@@ -91,7 +92,7 @@ const installApiMocks = async (
     if (path === '/api/referrals/me' && request.method() === 'GET') {
       await sendJson(route, 200, {
         role: 'affiliate',
-        profile,
+        profile: referralProfile,
         activity: { clicks: 2, leads: 1 },
         commissions: [],
         bankDetails: null,
@@ -235,6 +236,9 @@ test('affiliate dashboard profile, link, and bank forms submit their values', { 
   await installApiMocks(page, affiliateUser, requests);
 
   try {
+    await page.addInitScript({
+      content: "Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (value) => { window.sessionStorage.setItem('copiedReferralLink', value); return Promise.resolve(); } } });",
+    });
     await page.goto(`${baseUrl}/referral/dashboard`, { waitUntil: 'load', timeout: 30_000 });
     await page.getByRole('heading', { name: 'Welcome, Browser Affiliate', exact: true }).waitFor({ state: 'visible' });
     const forms = page.locator('form');
@@ -247,8 +251,24 @@ test('affiliate dashboard profile, link, and bank forms submit their values', { 
     await landingForm.getByRole('button', { name: 'Save landing page', exact: true }).click();
     await page.getByRole('status').getByText('Referral link destination saved. Your tracking code is unchanged.', { exact: true })
       .waitFor({ state: 'visible' });
-    const referralLink = await page.getByRole('textbox', { name: 'Referral link' }).inputValue();
+    const referralLink = await page.getByRole('textbox', { name: 'Referral link', exact: true }).inputValue();
     assert.ok(referralLink.startsWith(`https://iptone.co.za${landingPath}?ref=`));
+    const destinationLinks = page.getByRole('textbox', { name: /^Referral link: / });
+    assert.equal(await destinationLinks.count(), affiliateLandingPages.length);
+    for (const destination of affiliateLandingPages) {
+      assert.equal(
+        await page.getByRole('textbox', { name: `Referral link: ${destination.label}` }).inputValue(),
+        affiliateTrackedUrl(destination.path, profile.referral_code),
+      );
+    }
+    for (const destination of affiliateLandingPages) {
+      await page.getByRole('button', { name: `Copy ${destination.label} link`, exact: true }).click();
+      assert.equal(
+        await page.evaluate(() => window.sessionStorage.getItem('copiedReferralLink')),
+        affiliateTrackedUrl(destination.path, profile.referral_code),
+      );
+      await page.getByRole('status').getByText(`${destination.label} referral link copied.`, { exact: true }).waitFor({ state: 'visible' });
+    }
 
     const profileForm = forms.nth(1);
     await profileForm.getByLabel('Full name').fill('Updated Browser Affiliate');
@@ -280,6 +300,25 @@ test('affiliate dashboard profile, link, and bank forms submit their values', { 
       accountType: 'Cheque',
       accountNumber: '0001234567',
     });
+  } finally {
+    await page.close();
+  }
+});
+
+test('paused affiliate dashboard warns that destination links do not track activity', { timeout: 30_000 }, async () => {
+  const page = await browser.newPage();
+  const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];
+  await installApiMocks(page, affiliateUser, requests, { ...profile, is_active: false });
+
+  try {
+    await page.goto(`${baseUrl}/referral/dashboard`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByRole('heading', { name: 'Welcome, Browser Affiliate', exact: true }).waitFor({ state: 'visible' });
+    await page.getByText(/Links below will not record clicks or enquiries, and no referral credit will be earned/).waitFor({ state: 'visible' });
+    assert.equal(await page.getByRole('textbox', { name: /^Referral link: / }).count(), affiliateLandingPages.length);
+    assert.equal(
+      await page.getByRole('textbox', { name: 'Referral link: Home page' }).inputValue(),
+      affiliateTrackedUrl('/', profile.referral_code),
+    );
   } finally {
     await page.close();
   }
@@ -317,7 +356,7 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
     for (const destination of affiliateLandingPages) {
       assert.equal(
         await page.getByRole('textbox', { name: `Tracked link: ${destination.label}` }).inputValue(),
-        `https://iptone.co.za${destination.path}?ref=IPT-BROWSER-001`,
+        affiliateTrackedUrl(destination.path, 'IPT-BROWSER-001'),
       );
     }
 

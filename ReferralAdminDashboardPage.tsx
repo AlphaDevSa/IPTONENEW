@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BankDetails, ReferralCommission, ReferralProfile, ReferralServiceCommissionRate, dateLabel, referralApi, zar } from './referralApi';
-import { affiliateCommissionServiceLabel, affiliateCommissionServices, affiliateLandingPages } from './affiliateLandingPages';
+import { affiliateCommissionServiceLabel, affiliateCommissionServices, affiliateLandingPages, affiliateTrackedUrl } from './affiliateLandingPages';
 import { TelephoneInput } from './components/TelephoneInput';
 import { getTelephoneValidationError } from './telephoneValidation';
 import { useAuth } from './AuthContext';
@@ -36,12 +36,6 @@ interface SmtpSettingsData {
 const newSmtpForm = { host: '', port: '587', secure: false, username: '', fromEmail: '', password: '', submissionRecipients: '' };
 const inputStyle = 'w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const buttonStyle = 'rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50';
-const affiliatePublicSiteOrigin = 'https://iptone.co.za';
-const trackedAffiliateUrl = (path: string, referralCode: string) => {
-  const url = new URL(path, affiliatePublicSiteOrigin);
-  url.searchParams.set('ref', referralCode);
-  return url.toString();
-};
 const adminNavigation = [
   { label: 'Admin Dashboard', path: '/admin', description: 'Admin overview at a glance' },
   { label: 'Referral Profiles', path: '/admin/profiles', description: 'Affiliate accounts and rates' },
@@ -280,7 +274,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
   };
 
   const copyTrackedLink = async (path: string, referralCode: string) => {
-    const url = trackedAffiliateUrl(path, referralCode);
+    const url = affiliateTrackedUrl(path, referralCode);
     try {
       await navigator.clipboard.writeText(url);
       setLinkCopiedPath(path);
@@ -624,7 +618,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
                 <tbody className="divide-y divide-slate-100">
                   {affiliateLandingPages.map((page) => <tr key={page.path}>
                     <td className="whitespace-nowrap px-4 py-3"><span className="font-semibold text-slate-900">{page.label}</span><span className="ml-2 text-xs text-slate-500">{page.path}</span></td>
-                    <td className="min-w-[300px] px-4 py-3"><input aria-label={`Tracked link: ${page.label}`} className={inputStyle} readOnly value={trackedAffiliateUrl(page.path, trackedLinkProfile.referral_code)} /></td>
+                    <td className="min-w-[300px] px-4 py-3"><input aria-label={`Tracked link: ${page.label}`} className={inputStyle} readOnly value={affiliateTrackedUrl(page.path, trackedLinkProfile.referral_code)} /></td>
                     <td className="px-4 py-3"><button type="button" className="font-bold text-blue-700 underline" onClick={() => void copyTrackedLink(page.path, trackedLinkProfile.referral_code)}>{linkCopiedPath === page.path ? 'Copied' : `Copy ${page.label} link`}</button></td>
                   </tr>)}
                 </tbody>

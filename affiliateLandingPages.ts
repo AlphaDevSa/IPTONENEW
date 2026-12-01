@@ -37,6 +37,14 @@ export const affiliateLandingPages = [
   { path: '/contact', label: 'Contact IPT One' },
 ] as const;
 
+export const affiliatePublicSiteOrigin = 'https://iptone.co.za';
+
+export const affiliateTrackedUrl = (path: string, referralCode: string) => {
+  const url = new URL(path, affiliatePublicSiteOrigin);
+  url.searchParams.set('ref', referralCode);
+  return url.toString();
+};
+
 export type AffiliateLandingPath = typeof affiliateLandingPages[number]['path'];
 
 const nonServiceLandingPaths = new Set<AffiliateLandingPath>([
