@@ -18,6 +18,7 @@ type SavedCommission = {
   servicePath: string | null;
   status: 'pending' | 'approved' | 'paid';
   paidAt: string | null;
+  idempotencyKey: string | null;
 };
 
 const makePool = (affiliateRate = '5') => {
@@ -84,6 +85,22 @@ const makePool = (affiliateRate = '5') => {
         commission.paidAt = status === 'paid' ? commission.paidAt ?? new Date().toISOString() : null;
         return { rows: [{ id: commission.id }], rowCount: 1 };
       }
+      if (sql.includes('FROM referral_commissions') && sql.includes('idempotency_key =')) {
+        const commission = commissions.find((entry) => entry.createdBy === String(values[0])
+          && entry.idempotencyKey === String(values[1]));
+        return {
+          rows: commission ? [{
+            id: commission.id,
+            profile_id: commission.profileId,
+            amount_cents: commission.amountCents,
+            description: commission.description,
+            sale_amount_cents: commission.saleAmountCents,
+            commission_rate_percent: commission.commissionRatePercent,
+            service_path: commission.servicePath,
+          }] : [],
+          rowCount: commission ? 1 : 0,
+        };
+      }
       if (sql.includes('SELECT id FROM referral_profiles')) {
         return { rows: profileExists ? [{ id: values[0] }] : [], rowCount: profileExists ? 1 : 0 };
       }
@@ -120,13 +137,29 @@ const makePool = (affiliateRate = '5') => {
         if (sql.includes('SELECT commission_percent FROM referral_profiles')) {
           return { rows: [{ commission_percent: affiliateRate }], rowCount: 1 };
         }
+        if (sql.includes('FROM referral_commissions') && sql.includes('idempotency_key =')) {
+          const commission = commissions.find((entry) => entry.createdBy === String(values[0])
+            && entry.idempotencyKey === String(values[1]));
+          return {
+            rows: commission ? [{
+              id: commission.id,
+              profile_id: commission.profileId,
+              amount_cents: commission.amountCents,
+              description: commission.description,
+              sale_amount_cents: commission.saleAmountCents,
+              commission_rate_percent: commission.commissionRatePercent,
+              service_path: commission.servicePath,
+            }] : [],
+            rowCount: commission ? 1 : 0,
+          };
+        }
         if (sql.includes('FROM referral_service_commission_rates')) {
           const rate = serviceRates.get(rateKey(values[0], values[1]));
           return { rows: rate === undefined ? [] : [{ commission_percent: rate }], rowCount: rate === undefined ? 0 : 1 };
         }
         if (sql.includes('INSERT INTO referral_commissions')) {
-          const [profileId, amountCents, description, createdBy, saleAmountCents, commissionRatePercent, servicePath] = values;
-          commissions.push({
+          const [profileId, amountCents, description, createdBy, saleAmountCents, commissionRatePercent, servicePath, idempotencyKey] = values;
+          const commission: SavedCommission = {
             id: commissions.length + 1,
             profileId: Number(profileId),
             amountCents: Number(amountCents),
@@ -137,8 +170,10 @@ const makePool = (affiliateRate = '5') => {
             servicePath: servicePath === null ? null : String(servicePath),
             status: 'pending',
             paidAt: null,
-          });
-          return { rows: [], rowCount: 1 };
+            idempotencyKey: String(idempotencyKey),
+          };
+          commissions.push(commission);
+          return { rows: [{ id: commission.id }], rowCount: 1 };
         }
         throw new Error(`Unexpected client query: ${sql}`);
       },
@@ -217,6 +252,7 @@ const saleDetails = (servicePath: string, saleAmount = '1000') => ({
   servicePath,
   saleAmount,
   description: 'API commission regression test',
+  idempotencyKey: '00000000-0000-4000-8000-000000000001',
 });
 
 test('sale commission uses the service-specific rate and preserves its snapshot after a rate change', async () => {
@@ -230,6 +266,8 @@ test('sale commission uses the service-specific rate and preserves its snapshot 
     assert.equal(created.status, 201);
     assert.deepEqual(await created.json(), {
       saved: true,
+      duplicate: false,
+      commissionId: 1,
       amountCents: 7500,
       saleAmountCents: 100000,
       commissionRatePercent: 7.5,
@@ -249,6 +287,7 @@ test('sale commission uses the service-specific rate and preserves its snapshot 
       servicePath,
       status: 'pending',
       paidAt: null,
+      idempotencyKey: saleDetails(servicePath).idempotencyKey,
     });
   });
 });
@@ -260,6 +299,8 @@ test('sale commission falls back to the affiliate-wide rate when no service over
     assert.equal(response.status, 201);
     assert.deepEqual(await response.json(), {
       saved: true,
+      duplicate: false,
+      commissionId: 1,
       amountCents: 8500,
       saleAmountCents: 200000,
       commissionRatePercent: 4.25,
@@ -307,10 +348,13 @@ test('manual commission entries do not read or store service-rate settings', asy
       profileId: 1,
       amount: '12.34',
       description: 'Manual adjustment',
+      idempotencyKey: '00000000-0000-4000-8000-000000000002',
     });
     assert.equal(response.status, 201);
     assert.deepEqual(await response.json(), {
       saved: true,
+      duplicate: false,
+      commissionId: 1,
       amountCents: 1234,
       saleAmountCents: null,
       commissionRatePercent: null,
@@ -328,6 +372,7 @@ test('manual commission entries do not read or store service-rate settings', asy
       servicePath: null,
       status: 'pending',
       paidAt: null,
+      idempotencyKey: '00000000-0000-4000-8000-000000000002',
     });
   });
 });
@@ -339,6 +384,7 @@ test('commission status changes keep dashboard totals and amount stable on repea
       profileId: 1,
       amount: '12.34',
       description: 'Status transition regression test',
+      idempotencyKey: '00000000-0000-4000-8000-000000000003',
     });
     assert.equal(created.status, 201);
 
@@ -367,6 +413,51 @@ test('commission status changes keep dashboard totals and amount stable on repea
     assert.equal(dashboard.referrals[0].paid_cents, 1234);
     assert.equal(dashboard.commissions[0].amount_cents, 1234);
     assert.equal(dashboard.commissions[0].paid_at, paidAt);
+    assert.equal(commissions.length, 1);
+  });
+});
+
+test('retries of the same commission return the saved result without adding a ledger entry', async () => {
+  const { pool, commissions } = makePool('5');
+  await withApi(pool, async (baseUrl) => {
+    const request = saleDetails('/services/hosted-pbx');
+    const initial = await postCommission(baseUrl, request);
+    assert.equal(initial.status, 201);
+    const retry = await postCommission(baseUrl, request);
+    assert.equal(retry.status, 200);
+    assert.deepEqual(await retry.json(), {
+      saved: true,
+      duplicate: true,
+      commissionId: 1,
+      amountCents: 5000,
+      saleAmountCents: 100000,
+      commissionRatePercent: 5,
+      servicePath: '/services/hosted-pbx',
+    });
+    assert.equal(commissions.length, 1);
+  });
+});
+
+test('a new request ID allows a separate commission with otherwise identical details', async () => {
+  const { pool, commissions } = makePool('5');
+  await withApi(pool, async (baseUrl) => {
+    const first = await postCommission(baseUrl, saleDetails('/services/hosted-pbx'));
+    const second = await postCommission(baseUrl, {
+      ...saleDetails('/services/hosted-pbx'),
+      idempotencyKey: '00000000-0000-4000-8000-000000000004',
+    });
+    assert.equal(first.status, 201);
+    assert.equal(second.status, 201);
+    assert.equal(commissions.length, 2);
+  });
+});
+
+test('an idempotency key cannot be reused for a different commission', async () => {
+  const { pool, commissions } = makePool('5');
+  await withApi(pool, async (baseUrl) => {
+    assert.equal((await postCommission(baseUrl, saleDetails('/services/hosted-pbx'))).status, 201);
+    const conflict = await postCommission(baseUrl, saleDetails('/services/hosted-pbx', '2000'));
+    assert.equal(conflict.status, 409);
     assert.equal(commissions.length, 1);
   });
 });

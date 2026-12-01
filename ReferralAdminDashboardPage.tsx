@@ -82,6 +82,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
     amount: '',
     description: '',
   });
+  const commissionSaveAttempt = useRef<{ fingerprint: string; idempotencyKey: string } | null>(null);
   const [selectedProfile, setSelectedProfile] = useState<ReferralProfile | null>(null);
   const [bankDetails, setBankDetails] = useState<BankDetails | null>(null);
   const [resetLink, setResetLink] = useState('');
@@ -209,16 +210,24 @@ const ReferralAdminDashboardPage: React.FC = () => {
 
   const addCommission = async (event: React.FormEvent) => {
     event.preventDefault();
+    const fingerprint = JSON.stringify(form);
+    if (!commissionSaveAttempt.current || commissionSaveAttempt.current.fingerprint !== fingerprint) {
+      commissionSaveAttempt.current = { fingerprint, idempotencyKey: crypto.randomUUID() };
+    }
+    const idempotencyKey = commissionSaveAttempt.current.idempotencyKey;
     setSaving(true);
     setError('');
     setNotice('');
     try {
-      await referralApi('/api/admin/commissions', {
+      const result = await referralApi<{ duplicate?: boolean }>('/api/admin/commissions', {
         method: 'POST',
-        body: JSON.stringify({ ...form, profileId: Number(form.profileId) }),
+        body: JSON.stringify({ ...form, profileId: Number(form.profileId), idempotencyKey }),
       });
+      commissionSaveAttempt.current = null;
       setForm({ profileId: '', calculationMode: 'sale', servicePath: '', saleAmount: '', amount: '', description: '' });
-      setNotice('Commission added to the referral account.');
+      setNotice(result.duplicate
+        ? 'This commission was already saved. No duplicate was added.'
+        : 'Commission added to the referral account.');
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to add commission.');

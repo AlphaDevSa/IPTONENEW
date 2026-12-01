@@ -124,6 +124,7 @@ export function createAdminReferralCommissionRouter(pool: Pool) {
 
   router.post('/commissions', requireAdmin, async (req, res) => {
     const profileId = Number(req.body?.profileId);
+    const idempotencyKey = validText(req.body?.idempotencyKey, 100);
     const calculationMode = req.body?.calculationMode === undefined ? 'manual' : req.body.calculationMode;
     const manualAmountCents = calculationMode === 'manual' ? zarToCents(req.body?.amount) : null;
     const saleAmountCents = calculationMode === 'sale' ? zarToCents(req.body?.saleAmount) : null;
@@ -131,6 +132,9 @@ export function createAdminReferralCommissionRouter(pool: Pool) {
     const description = validText(req.body?.description, 240);
     if (!Number.isSafeInteger(profileId) || profileId < 1 || !description) {
       return res.status(400).json({ error: 'Enter a referral and a description.' });
+    }
+    if (!/^[a-f\d-]{36}$/i.test(idempotencyKey)) {
+      return res.status(400).json({ error: 'Refresh the page and try saving the commission again.' });
     }
     if (calculationMode !== 'sale' && calculationMode !== 'manual') {
       return res.status(400).json({ error: 'Choose a valid commission method.' });
@@ -148,6 +152,51 @@ export function createAdminReferralCommissionRouter(pool: Pool) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      const adminId = (req as AuthRequest).authUser!.id;
+      const findSavedCommission = () => client.query<{
+        id: number;
+        profile_id: number;
+        amount_cents: number | string;
+        description: string;
+        sale_amount_cents: number | string | null;
+        commission_rate_percent: number | string | null;
+        service_path: string | null;
+      }>(
+        `SELECT id, profile_id, amount_cents, description, sale_amount_cents,
+            commission_rate_percent, service_path
+         FROM referral_commissions
+         WHERE created_by = $1 AND idempotency_key = $2`,
+        [adminId, idempotencyKey],
+      );
+      const respondWithSavedCommission = async (saved: Awaited<ReturnType<typeof findSavedCommission>>) => {
+        const commission = saved.rows[0];
+        if (!commission) return false;
+        const sameIntent = Number(commission.profile_id) === profileId
+          && commission.description === description
+          && (calculationMode === 'sale'
+            ? Number(commission.sale_amount_cents) === saleAmountCents && commission.service_path === servicePath
+            : commission.sale_amount_cents === null
+              && commission.service_path === null
+              && Number(commission.amount_cents) === manualAmountCents);
+        if (!sameIntent) {
+          await client.query('ROLLBACK');
+          res.status(409).json({ error: 'This save request was already used for a different commission. Start a new commission entry.' });
+          return true;
+        }
+        await client.query('COMMIT');
+        res.status(200).json({
+          saved: true,
+          duplicate: true,
+          commissionId: commission.id,
+          amountCents: Number(commission.amount_cents),
+          saleAmountCents: commission.sale_amount_cents === null ? null : Number(commission.sale_amount_cents),
+          commissionRatePercent: commission.commission_rate_percent === null ? null : Number(commission.commission_rate_percent),
+          servicePath: commission.service_path,
+        });
+        return true;
+      };
+      if (await respondWithSavedCommission(await findSavedCommission())) return;
+
       const profile = await client.query<{ commission_percent: number | string }>(
         'SELECT commission_percent FROM referral_profiles WHERE id = $1 AND is_active = TRUE FOR UPDATE',
         [profileId],
@@ -156,6 +205,8 @@ export function createAdminReferralCommissionRouter(pool: Pool) {
         await client.query('ROLLBACK');
         return res.status(404).json({ error: 'Active referral profile not found.' });
       }
+      // A concurrent retry may have completed while this request waited for the profile lock.
+      if (await respondWithSavedCommission(await findSavedCommission())) return;
 
       let amountCents: number;
       let rateSnapshot: number | null = null;
@@ -183,22 +234,34 @@ export function createAdminReferralCommissionRouter(pool: Pool) {
         amountCents = manualAmountCents!;
       }
 
-      await client.query(
+      const inserted = await client.query<{ id: number }>(
         `INSERT INTO referral_commissions
-           (profile_id, amount_cents, description, created_by, sale_amount_cents, commission_rate_percent, service_path)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+           (profile_id, amount_cents, description, created_by, sale_amount_cents, commission_rate_percent, service_path, idempotency_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (created_by, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
+         RETURNING id`,
         [
           profileId,
           amountCents,
           description,
-          (req as AuthRequest).authUser!.id,
+          adminId,
           calculationMode === 'sale' ? saleAmountCents : null,
           rateSnapshot,
           servicePathSnapshot,
+          idempotencyKey,
         ],
       );
+      if (!inserted.rowCount && await respondWithSavedCommission(await findSavedCommission())) return;
       await client.query('COMMIT');
-      res.status(201).json({ saved: true, amountCents, saleAmountCents, commissionRatePercent: rateSnapshot, servicePath: servicePathSnapshot });
+      res.status(201).json({
+        saved: true,
+        duplicate: false,
+        commissionId: inserted.rows[0]?.id,
+        amountCents,
+        saleAmountCents: calculationMode === 'sale' ? saleAmountCents : null,
+        commissionRatePercent: rateSnapshot,
+        servicePath: servicePathSnapshot,
+      });
     } catch {
       await client.query('ROLLBACK').catch(() => undefined);
       res.status(500).json({ error: 'Unable to add commission.' });
