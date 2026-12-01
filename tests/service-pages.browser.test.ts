@@ -580,9 +580,20 @@ test('MobiContact order captures seats, porting, rental, and the selected minute
     await modal.getByLabel('Number to port 1').fill('0105550123');
     await modal.getByRole('button', { name: 'Add a number' }).click();
     await modal.getByLabel('Number to port 2').fill('0115550124');
+    await modal.getByRole('button', { name: 'Add a number' }).click();
+    await modal.getByLabel('Number to port 3').fill('0135550125');
     await modal.getByRole('radio', { name: /Yearly rental/ }).check();
     await modal.locator('#mobi-bundle').selectOption('500');
 
+    assert.match(await modal.getByText('Yearly line rental (3 numbers)').locator('..').innerText(), /R597/);
+    assert.match(await modal.getByText('Porting (3 × R200)').locator('..').innerText(), /R600/);
+    await modal.getByRole('button', { name: 'Remove number 2' }).click();
+
+    assert.equal(await modal.getByLabel('Number to port 1').inputValue(), '0105550123');
+    assert.equal(await modal.getByLabel('Number to port 2').inputValue(), '0135550125');
+    assert.match(await modal.getByText('Yearly line rental (2 numbers)').locator('..').innerText(), /R398/);
+    assert.match(await modal.getByText('Porting (2 × R200)').locator('..').innerText(), /R400/);
+    assert.match(await modal.getByText('Upfront rental and porting').locator('..').innerText(), /R798/);
     assert.match(await modal.getByText('Due now estimate').locator('..').innerText(), /R1[\s,]822/);
     assert.match(await modal.getByText('Monthly recurring after upfront charges').locator('..').innerText(), /R1[\s,]024/);
 
@@ -599,7 +610,9 @@ test('MobiContact order captures seats, porting, rental, and the selected minute
     assert.equal(payload?.fields?.telephone, '0125550100');
     assert.equal(payload?.fields?.seats, '3');
     assert.equal(payload?.fields?.number_setup_type, 'port');
-    assert.equal(payload?.fields?.ported_numbers, '0105550123\n0115550124');
+    assert.equal(payload?.fields?.ported_numbers, '0105550123\n0135550125');
+    assert.equal(payload?.fields?.number_count, '2');
+    assert.equal(payload?.fields?.porting_fee, 'R400');
     assert.equal(payload?.fields?.number_rental, 'Yearly rental: R199 x 2 numbers = R398 per year');
     assert.equal(payload?.fields?.minute_bundle, '500 minutes — R199 per month');
     assert.equal(payload?.fields?.total_due_now?.replace(/\u00a0/g, ','), 'R1,822');
