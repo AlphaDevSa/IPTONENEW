@@ -54,17 +54,58 @@ export function createAdminReferralCommissionRouter(pool: Pool) {
     if (!Number.isSafeInteger(id) || id < 1 || !['pending', 'approved', 'paid'].includes(status)) {
       return res.status(400).json({ error: 'Invalid commission update.' });
     }
+    const client = await pool.connect();
     try {
-      const result = await pool.query(
+      await client.query('BEGIN');
+      const commission = await client.query<{ status: string }>(
+        'SELECT status FROM referral_commissions WHERE id = $1 FOR UPDATE',
+        [id],
+      );
+      if (!commission.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Commission not found.' });
+      }
+      const admin = (req as AuthRequest).authUser!;
+      const previousStatus = commission.rows[0].status;
+      await client.query(
         `UPDATE referral_commissions SET status = $1, updated_at = NOW(),
            paid_at = CASE WHEN $1 = 'paid' THEN COALESCE(paid_at, NOW()) ELSE NULL END
-         WHERE id = $2 RETURNING id`,
+         WHERE id = $2`,
         [status, id],
       );
-      if (!result.rowCount) return res.status(404).json({ error: 'Commission not found.' });
+      await client.query(
+        `INSERT INTO referral_commission_status_history
+           (commission_id, previous_status, new_status, changed_by, changed_by_email)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [id, previousStatus, status, admin.id, admin.email],
+      );
+      await client.query('COMMIT');
       res.json({ saved: true });
     } catch {
+      await client.query('ROLLBACK').catch(() => undefined);
       res.status(500).json({ error: 'Unable to update commission.' });
+    } finally {
+      client.release();
+    }
+  });
+
+  router.get('/commissions/:id/status-history', requireAdmin, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return res.status(400).json({ error: 'Invalid commission.' });
+    }
+    try {
+      const result = await pool.query(
+        `SELECT id, commission_id, previous_status, new_status, changed_by,
+            changed_by_email, changed_at
+         FROM referral_commission_status_history
+         WHERE commission_id = $1
+         ORDER BY changed_at DESC, id DESC`,
+        [id],
+      );
+      res.json({ history: result.rows });
+    } catch {
+      res.status(500).json({ error: 'Unable to load commission status history.' });
     }
   });
 

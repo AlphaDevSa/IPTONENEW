@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { BankDetails, ReferralCommission, ReferralProfile, ReferralServiceCommissionRate, dateLabel, referralApi, zar } from './referralApi';
+import { BankDetails, ReferralCommission, ReferralCommissionStatusHistory, ReferralProfile, ReferralServiceCommissionRate, dateLabel, referralApi, zar } from './referralApi';
 import { affiliateCommissionServiceLabel, affiliateCommissionServices, affiliateLandingPages, affiliateTrackedUrl } from './affiliateLandingPages';
 import { TelephoneInput } from './components/TelephoneInput';
 import { getTelephoneValidationError } from './telephoneValidation';
@@ -65,6 +65,12 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [expandedCommissionHistory, setExpandedCommissionHistory] = useState<Record<number, boolean>>({});
+  const [commissionHistory, setCommissionHistory] = useState<Record<number, {
+    loading: boolean;
+    entries: ReferralCommissionStatusHistory[];
+    error: string;
+  }>>({});
   const [saving, setSaving] = useState(false);
   const [smtpConfigured, setSmtpConfigured] = useState(false);
   const [smtpSettings, setSmtpSettings] = useState<SmtpSettingsData | null>(null);
@@ -301,8 +307,67 @@ const ReferralAdminDashboardPage: React.FC = () => {
       });
       setNotice(`Commission marked ${status}.`);
       await refresh();
+      if (expandedCommissionHistory[item.id]) {
+        setCommissionHistory((current) => ({
+          ...current,
+          [item.id]: { loading: true, entries: [], error: '' },
+        }));
+        try {
+          const result = await referralApi<{ history: ReferralCommissionStatusHistory[] }>(
+            `/api/admin/commissions/${item.id}/status-history`,
+          );
+          setCommissionHistory((current) => ({
+            ...current,
+            [item.id]: { loading: false, entries: result.history, error: '' },
+          }));
+        } catch (historyError) {
+          setCommissionHistory((current) => ({
+            ...current,
+            [item.id]: {
+              loading: false,
+              entries: [],
+              error: historyError instanceof Error ? historyError.message : 'Unable to load commission history.',
+            },
+          }));
+        }
+      } else {
+        setCommissionHistory((current) => {
+          const next = { ...current };
+          delete next[item.id];
+          return next;
+        });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update commission.');
+    }
+  };
+
+  const toggleCommissionHistory = async (commissionId: number) => {
+    const isExpanded = Boolean(expandedCommissionHistory[commissionId]);
+    setExpandedCommissionHistory((current) => ({ ...current, [commissionId]: !isExpanded }));
+    const cachedHistory = commissionHistory[commissionId];
+    if (isExpanded || (cachedHistory && !cachedHistory.error)) return;
+    setCommissionHistory((current) => ({
+      ...current,
+      [commissionId]: { loading: true, entries: [], error: '' },
+    }));
+    try {
+      const result = await referralApi<{ history: ReferralCommissionStatusHistory[] }>(
+        `/api/admin/commissions/${commissionId}/status-history`,
+      );
+      setCommissionHistory((current) => ({
+        ...current,
+        [commissionId]: { loading: false, entries: result.history, error: '' },
+      }));
+    } catch (err) {
+      setCommissionHistory((current) => ({
+        ...current,
+        [commissionId]: {
+          loading: false,
+          entries: [],
+          error: err instanceof Error ? err.message : 'Unable to load commission history.',
+        },
+      }));
     }
   };
 
@@ -679,12 +744,13 @@ const ReferralAdminDashboardPage: React.FC = () => {
           <div className="border-b border-slate-100 px-6 py-5"><h2 className="text-xl font-extrabold text-slate-950">Commission ledger</h2><p className="mt-1 text-sm text-slate-600">Update each entry as it is approved or paid.</p></div>
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
-              <thead className="bg-slate-50 text-slate-600"><tr><th className="px-4 py-3">Partner</th><th className="px-4 py-3">Commission</th><th className="px-4 py-3">Amount</th><th className="px-4 py-3">Added</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Update</th></tr></thead>
+              <thead className="bg-slate-50 text-slate-600"><tr><th className="px-4 py-3">Partner</th><th className="px-4 py-3">Commission</th><th className="px-4 py-3">Amount</th><th className="px-4 py-3">Added</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Update</th><th className="px-4 py-3">History</th></tr></thead>
               <tbody className="divide-y divide-slate-100">
-                {!data.commissions.length && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">No commissions have been entered.</td></tr>}
+                {!data.commissions.length && <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-500">No commissions have been entered.</td></tr>}
                 {data.commissions.map((item) => {
                   const nextStatus: ReferralCommission['status'] = item.status === 'pending' ? 'approved' : item.status === 'approved' ? 'paid' : 'pending';
-                  return <tr key={item.id}>
+                  return <React.Fragment key={item.id}>
+                  <tr>
                     <td className="px-4 py-4"><p className="font-bold">{item.display_name}</p><p className="text-xs text-slate-500">{item.referral_code}</p></td>
                     <td className="px-4 py-4">
                       <p>{item.description}</p>
@@ -693,7 +759,28 @@ const ReferralAdminDashboardPage: React.FC = () => {
                     </td><td className="px-4 py-4 font-bold">{zar(item.amount_cents)}</td><td className="px-4 py-4">{dateLabel(item.created_at)}</td>
                     <td className="px-4 py-4"><span className="font-bold capitalize">{item.status}</span></td>
                     <td className="px-4 py-4"><button className="font-bold text-blue-700 underline" onClick={() => void updateCommission(item, nextStatus)}>Mark {nextStatus}</button></td>
-                  </tr>;
+                    <td className="px-4 py-4"><button className="font-bold text-blue-700 underline" aria-expanded={Boolean(expandedCommissionHistory[item.id])} onClick={() => void toggleCommissionHistory(item.id)}>{expandedCommissionHistory[item.id] ? 'Hide history' : 'View history'}</button></td>
+                  </tr>
+                  {expandedCommissionHistory[item.id] && <tr>
+                    <td colSpan={7} className="bg-slate-50 px-6 py-4">
+                      <h3 className="font-bold text-slate-900">Status history · Commission #{item.id}</h3>
+                      <p className="mt-1 text-xs text-slate-500">Each saved update is listed, including repeated statuses.</p>
+                      {commissionHistory[item.id]?.loading && <p className="mt-3 text-sm text-slate-600">Loading history…</p>}
+                      {commissionHistory[item.id]?.error && <p role="alert" className="mt-3 text-sm text-red-700">{commissionHistory[item.id].error}</p>}
+                      {!commissionHistory[item.id]?.loading && !commissionHistory[item.id]?.error && (
+                        commissionHistory[item.id]?.entries.length
+                          ? <ol className="mt-3 space-y-2">
+                              {commissionHistory[item.id].entries.map((entry) => <li key={entry.id} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                                <span className="font-semibold capitalize">Update #{entry.id}: {entry.previous_status} → {entry.new_status}</span>
+                                <span className="ml-2 text-slate-600">by {entry.changed_by_email}</span>
+                                <time className="ml-2 text-slate-500" dateTime={entry.changed_at}>{new Date(entry.changed_at).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' })}</time>
+                              </li>)}
+                            </ol>
+                          : <p className="mt-3 text-sm text-slate-600">No status updates recorded yet.</p>
+                      )}
+                    </td>
+                  </tr>}
+                  </React.Fragment>;
                 })}
               </tbody>
             </table>

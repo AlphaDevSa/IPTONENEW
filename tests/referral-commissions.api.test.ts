@@ -21,9 +21,20 @@ type SavedCommission = {
   idempotencyKey: string | null;
 };
 
+type SavedStatusHistory = {
+  id: number;
+  commission_id: number;
+  previous_status: SavedCommission['status'];
+  new_status: SavedCommission['status'];
+  changed_by: string;
+  changed_by_email: string;
+  changed_at: string;
+};
+
 const makePool = (affiliateRate = '5') => {
   const serviceRates = new Map<string, string>();
   const commissions: SavedCommission[] = [];
+  const statusHistory: SavedStatusHistory[] = [];
   const queries: string[] = [];
   const profileExists = true;
   const rateKey = (profileId: unknown, servicePath: unknown) => `${profileId}:${servicePath}`;
@@ -77,13 +88,13 @@ const makePool = (affiliateRate = '5') => {
           rowCount: commissions.length,
         };
       }
-      if (sql.includes('UPDATE referral_commissions SET status =')) {
-        const [status, id] = values as ['pending' | 'approved' | 'paid', number];
-        const commission = commissions.find((entry) => entry.id === Number(id));
-        if (!commission) return { rows: [], rowCount: 0 };
-        commission.status = status;
-        commission.paidAt = status === 'paid' ? commission.paidAt ?? new Date().toISOString() : null;
-        return { rows: [{ id: commission.id }], rowCount: 1 };
+      if (sql.includes('FROM referral_commission_status_history')) {
+        return {
+          rows: statusHistory
+            .filter((entry) => entry.commission_id === Number(values[0]))
+            .sort((a, b) => b.id - a.id),
+          rowCount: statusHistory.filter((entry) => entry.commission_id === Number(values[0])).length,
+        };
       }
       if (sql.includes('FROM referral_commissions') && sql.includes('idempotency_key =')) {
         const commission = commissions.find((entry) => entry.createdBy === String(values[0])
@@ -134,6 +145,32 @@ const makePool = (affiliateRate = '5') => {
       query: async (sql: string, values: unknown[] = []) => {
         queries.push(sql);
         if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [], rowCount: 0 };
+        if (sql.includes('SELECT status FROM referral_commissions')) {
+          const commission = commissions.find((entry) => entry.id === Number(values[0]));
+          return { rows: commission ? [{ status: commission.status }] : [], rowCount: commission ? 1 : 0 };
+        }
+        if (sql.includes('UPDATE referral_commissions SET status =')) {
+          const [status, id] = values as ['pending' | 'approved' | 'paid', number];
+          const commission = commissions.find((entry) => entry.id === Number(id));
+          if (!commission) return { rows: [], rowCount: 0 };
+          commission.status = status;
+          commission.paidAt = status === 'paid' ? commission.paidAt ?? new Date().toISOString() : null;
+          return { rows: [{ id: commission.id }], rowCount: 1 };
+        }
+        if (sql.includes('INSERT INTO referral_commission_status_history')) {
+          const [commissionId, previousStatus, newStatus, changedBy, changedByEmail] = values;
+          const entry: SavedStatusHistory = {
+            id: statusHistory.length + 1,
+            commission_id: Number(commissionId),
+            previous_status: previousStatus as SavedCommission['status'],
+            new_status: newStatus as SavedCommission['status'],
+            changed_by: String(changedBy),
+            changed_by_email: String(changedByEmail),
+            changed_at: new Date(Date.now() + statusHistory.length).toISOString(),
+          };
+          statusHistory.push(entry);
+          return { rows: [entry], rowCount: 1 };
+        }
         if (sql.includes('SELECT commission_percent FROM referral_profiles')) {
           return { rows: [{ commission_percent: affiliateRate }], rowCount: 1 };
         }
@@ -181,7 +218,7 @@ const makePool = (affiliateRate = '5') => {
     }),
   };
 
-  return { pool: pool as unknown as Pool, serviceRates, commissions, queries };
+  return { pool: pool as unknown as Pool, serviceRates, commissions, statusHistory, queries };
 };
 
 const withApi = async (pool: Pool, run: (baseUrl: string) => Promise<void>) => {
@@ -236,6 +273,9 @@ const setCommissionStatus = (baseUrl: string, id: number, status: string) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ status }),
   });
+
+const getCommissionStatusHistory = (baseUrl: string, id: number) =>
+  fetch(`${baseUrl}/api/admin/commissions/${id}/status-history`);
 
 const getAdminDashboard = async (baseUrl: string) => {
   const response = await fetch(`${baseUrl}/api/admin/referrals`);
@@ -378,7 +418,7 @@ test('manual commission entries do not read or store service-rate settings', asy
 });
 
 test('commission status changes keep dashboard totals and amount stable on repeated paid updates', async () => {
-  const { pool, commissions } = makePool();
+  const { pool, commissions, statusHistory } = makePool();
   await withApi(pool, async (baseUrl) => {
     const created = await postCommission(baseUrl, {
       profileId: 1,
@@ -414,6 +454,20 @@ test('commission status changes keep dashboard totals and amount stable on repea
     assert.equal(dashboard.commissions[0].amount_cents, 1234);
     assert.equal(dashboard.commissions[0].paid_at, paidAt);
     assert.equal(commissions.length, 1);
+    assert.equal(statusHistory.length, 3);
+    assert.deepEqual(statusHistory.map(({ previous_status, new_status }) => [previous_status, new_status]), [
+      ['pending', 'approved'],
+      ['approved', 'paid'],
+      ['paid', 'paid'],
+    ]);
+    assert.ok(statusHistory.every((entry) => entry.changed_by === 'admin-user'
+      && entry.changed_by_email === 'admin@example.test'));
+
+    const historyResponse = await getCommissionStatusHistory(baseUrl, 1);
+    assert.equal(historyResponse.status, 200);
+    const historyPayload = await historyResponse.json() as { history: SavedStatusHistory[] };
+    assert.deepEqual(historyPayload.history.map((entry) => entry.id), [3, 2, 1]);
+    assert.equal(historyPayload.history[0].changed_by_email, 'admin@example.test');
   });
 });
 

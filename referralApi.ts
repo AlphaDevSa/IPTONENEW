@@ -28,6 +28,16 @@ export interface ReferralCommission {
   referral_code?: string;
 }
 
+export interface ReferralCommissionStatusHistory {
+  id: number;
+  commission_id: number;
+  previous_status: ReferralCommission['status'];
+  new_status: ReferralCommission['status'];
+  changed_by: string | null;
+  changed_by_email: string;
+  changed_at: string;
+}
+
 export interface ReferralServiceCommissionRate {
   profile_id: number;
   service_path: string;
