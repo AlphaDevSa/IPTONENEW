@@ -916,11 +916,26 @@ test('number porting order supports multiple numbers, annual rental, and order-l
     await form.getByRole('button', { name: 'Submit Number Order', exact: true }).click();
     assert.match(await dialog.innerText(), /Each number to port must contain exactly 10 digits/);
     await form.getByLabel('Number to port 1').fill('010 555 0123');
+    await dialog.getByRole('button', { name: 'Add a number', exact: true }).click();
+    await form.getByLabel('Number to port 3').fill('012 555 0125');
 
+    const threeNumberSummary = await orderSummary.innerText();
+    assert.match(threeNumberSummary, /Port 3 existing numbers/);
+    assert.match(threeNumberSummary, /Porting \(3 × R200\)\s+R600\.00/);
+    assert.match(threeNumberSummary, /Yearly line rental \(3 numbers\)\s+R597\.00 \/ year/);
+    assert.match(threeNumberSummary, /R1,296\.00/);
+    assert.match(threeNumberSummary, /Monthly recurring\s+R99\.00/);
+
+    await dialog.getByRole('button', { name: 'Remove number 2', exact: true }).click();
+    await orderSummary.getByText('Port 2 existing numbers', { exact: true }).waitFor({ state: 'visible' });
     const summary = await orderSummary.innerText();
+    assert.match(summary, /Port 2 existing numbers/);
     assert.match(summary, /Porting \(2 × R200\)\s+R400\.00/);
+    assert.match(summary, /Yearly line rental \(2 numbers\)\s+R398\.00 \/ year/);
     assert.match(summary, /R897\.00/);
     assert.match(summary, /Monthly recurring\s+R99\.00/);
+    assert.equal(await form.getByLabel('Number to port 1').inputValue(), '010 555 0123');
+    assert.equal(await form.getByLabel('Number to port 2').inputValue(), '012 555 0125');
 
     await page.route('**/api/order-emails/submit', async (route) => {
       const body = JSON.parse(route.request().postData() || '{}') as { formKey: string; fields: Record<string, string> };
@@ -942,7 +957,7 @@ test('number porting order supports multiple numbers, annual rental, and order-l
     assert.equal(submissions.length, 1);
     assert.equal(submissions[0].formKey, 'number-porting');
     assert.equal(submissions[0].fields.number_setup_type, 'port');
-    assert.equal(submissions[0].fields.ported_numbers, '010 555 0123\n011 555 0124');
+    assert.equal(submissions[0].fields.ported_numbers, '010 555 0123\n012 555 0125');
     assert.equal(submissions[0].fields.number_count, '2');
     assert.equal(submissions[0].fields.porting_fee, 'R400.00');
     assert.equal(submissions[0].fields.number_rental, 'Yearly line rental: R199.00 × 2 numbers = R398.00 per year');
