@@ -989,6 +989,61 @@ test('hosted PBX orders use shared number setup and calculate rental per ported 
   }
 });
 
+test('hosted PBX removal updates the rental summary and submitted ported numbers', { timeout: 60_000 }, async () => {
+  const page = await openPage('/services/hosted-pbx/vitalpbx');
+  let submitted: { formKey?: string; fields?: Record<string, string> } | null = null;
+  await page.route('**/api/order-emails/submit', async (route) => {
+    submitted = route.request().postDataJSON() as { formKey?: string; fields?: Record<string, string> };
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+  });
+
+  try {
+    await page.getByRole('button', { name: 'Sign Up Now', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Sign Up for VitalPBX' });
+    await dialog.waitFor({ state: 'visible' });
+    const form = dialog.locator('form');
+    await form.locator('#name').fill('PBX Ported Number Removal Browser Check');
+    await form.locator('#company').fill('Automated Test Company');
+    await form.locator('#email').fill('pbx-number-removal@example.test');
+    await form.locator('#phone').fill('0105550100');
+    await form.locator('#minuteBundle').selectOption({ label: '250 minutes - R99 pm' });
+    await form.locator('#numberRental').selectOption({ label: 'Monthly Line Rental - R49 Per Month' });
+    await form.locator('#terms').check();
+    await dialog.getByRole('radio', { name: 'Port existing number(s)' }).check();
+    await dialog.getByLabel('Number to port 1').fill('0105550123');
+    for (const [index, number] of ['0115550124', '0125550125'].entries()) {
+      await dialog.getByRole('button', { name: 'Add a number', exact: true }).click();
+      await dialog.getByLabel(`Number to port ${index + 2}`).fill(number);
+    }
+
+    assert.match(await dialog.getByText('Number Rental (3 numbers)').locator('..').innerText(), /R147/);
+    await dialog.getByRole('button', { name: 'Remove number 2', exact: true }).click();
+
+    const remainingNumbers = dialog.locator('input[name="ported_numbers"]');
+    assert.equal(await remainingNumbers.count(), 2);
+    assert.equal(await dialog.getByLabel('Number to port 1').inputValue(), '0105550123');
+    assert.equal(await dialog.getByLabel('Number to port 2').inputValue(), '0125550125');
+    assert.equal(await form.locator('input[name="number_count"]').inputValue(), '2');
+    assert.match(await dialog.getByText('Number Rental (2 numbers)').locator('..').innerText(), /R98/);
+    await dialog.getByText('Number Rental (3 numbers)').waitFor({ state: 'detached' });
+
+    await Promise.all([
+      page.waitForResponse((response) => (
+        response.url().includes('/api/order-emails/submit') && response.request().method() === 'POST'
+      )),
+      form.getByRole('button', { name: 'Complete Sign Up', exact: true }).click(),
+    ]);
+
+    assert.equal(submitted?.formKey, 'vitalpbx');
+    assert.equal(submitted?.fields?.number_setup_type, 'port');
+    assert.equal(submitted?.fields?.ported_numbers, '0105550123\n0125550125');
+    assert.equal(submitted?.fields?.number_count, '2');
+    assert.equal(submitted?.fields?.line_rental_total, 'R98.00');
+  } finally {
+    await page.close();
+  }
+});
+
 type HostedPbxRentalCase = {
   path: string;
   formKey: string;
