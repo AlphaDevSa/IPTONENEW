@@ -34,9 +34,9 @@ const LocationsPage: React.FC = () => {
     <li id={`place-${entry.geonameId}`} key={entry.geonameId} className="location-place">
       <div>
         <span className="place-name">{entry.name}</span>
-        {normalizedQuery && entry.aliases.some((alias) => normalize(alias).includes(normalizedQuery)) && (
+        {entry.aliases.length > 0 && (
           <span className="place-aliases">
-            Matched alternate name: {entry.aliases.find((alias) => normalize(alias).includes(normalizedQuery))}
+            Alternate names: {entry.aliases.join(', ')}
           </span>
         )}
       </div>

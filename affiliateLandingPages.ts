@@ -39,9 +39,32 @@ export const affiliateLandingPages = [
 
 export type AffiliateLandingPath = typeof affiliateLandingPages[number]['path'];
 
+const nonServiceLandingPaths = new Set<AffiliateLandingPath>([
+  '/',
+  '/services',
+  '/connectivity',
+  '/contact',
+]);
+
+export const affiliateCommissionServices = affiliateLandingPages.filter(
+  ({ path }) => !nonServiceLandingPaths.has(path),
+);
+
+export type AffiliateCommissionServicePath = typeof affiliateCommissionServices[number]['path'];
+
 const affiliateLandingPathSet = new Set<string>(
   affiliateLandingPages.map(({ path }) => path),
 );
 
+const affiliateCommissionServicePathSet = new Set<string>(
+  affiliateCommissionServices.map(({ path }) => path),
+);
+
 export const isAffiliateLandingPath = (value: unknown): value is AffiliateLandingPath =>
   typeof value === 'string' && affiliateLandingPathSet.has(value);
+
+export const isAffiliateCommissionServicePath = (value: unknown): value is AffiliateCommissionServicePath =>
+  typeof value === 'string' && affiliateCommissionServicePathSet.has(value);
+
+export const affiliateCommissionServiceLabel = (path: string | null | undefined) =>
+  affiliateCommissionServices.find((service) => service.path === path)?.label || path || '';

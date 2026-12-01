@@ -1,8 +1,10 @@
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import type { RequestHandler } from 'express';
+import type { Pool } from 'pg';
 import { pageMetadata, routeComponents } from '../App';
 import { faqData, serviceFaqData } from '../faqData';
+import { locationEntries, provinces } from '../locationDirectoryData';
 import { isCrawlablePage, renderCrawlablePage } from './ssr';
 
 const SITE_ORIGIN = 'https://iptone.co.za';
@@ -79,6 +81,44 @@ const CITY_LABELS: Record<string, string> = {
   'polokwane': 'Polokwane',
   'pretoria': 'Pretoria',
 };
+const CITY_AREA_CODES: Record<string, string> = {
+  'bloemfontein': '051',
+  'cape-town': '021',
+  'durban': '031',
+  'east-london': '043',
+  'george': '044',
+  'gqeberha': '041',
+  'johannesburg': '010 and 011',
+  'nelspruit': '013',
+  'polokwane': '015',
+  'pretoria': '012',
+};
+
+export interface SeoMetadataOverride {
+  title: string;
+  description: string;
+  keywords: string;
+  updatedAt: string | null;
+}
+
+export interface SeoPageCatalogEntry {
+  path: string;
+  loc: string;
+  canonical: string;
+  title: string;
+  description: string;
+  keywords: string;
+  defaultTitle: string;
+  defaultDescription: string;
+  defaultKeywords: string;
+  indexable: boolean;
+  robots: string;
+  socialTitle: string;
+  socialDescription: string;
+  structuredData: string[];
+  hasCustomMetadata: boolean;
+  updatedAt: string | null;
+}
 
 const escapeHtml = (value: string) => value
   .replace(/&/g, '&amp;')
@@ -139,18 +179,95 @@ const updateHreflangTags = (html: string, canonicalUrl: string) => {
   return withoutOldTags.replace('</head>', `  ${tags}\n</head>`);
 };
 
+const decodeHtmlEntities = (value: string) => value
+  .replace(/&quot;/gi, '"')
+  .replace(/&#39;|&apos;/gi, "'")
+  .replace(/&lt;/gi, '<')
+  .replace(/&gt;/gi, '>')
+  .replace(/&amp;/gi, '&');
+
+const extractMetaContent = (html: string, name: string) => {
+  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = html.match(new RegExp(
+    `<meta\\b(?=[^>]*\\bname=["']${escapedName}["'])[^>]*\\bcontent=["']([^"']*)["'][^>]*>`,
+    'i',
+  ));
+  return decodeHtmlEntities(match?.[1] || '');
+};
+
+const cityKeywords = (city: string) => {
+  const label = CITY_LABELS[city];
+  const areaCode = CITY_AREA_CODES[city];
+  return [
+    `${label} landline numbers`,
+    `business phone numbers ${label}`,
+    `${areaCode} geographic number`,
+    `virtual landline ${label}`,
+    `number porting ${label}`,
+    'IPT One Telecoms',
+  ].join(', ');
+};
+
+const renderCitySeoHtml = (
+  html: string,
+  pathname: string,
+  city: string,
+  metadata?: Pick<SeoMetadataOverride, 'title' | 'description' | 'keywords'>,
+) => {
+  const canonicalUrl = `${SITE_ORIGIN}${pathname}`;
+  const title = metadata?.title || html.match(/<title>([\s\S]*?)<\/title>/i)?.[1]?.trim() || `${CITY_LABELS[city]} Landline Numbers | IPT One`;
+  const description = metadata?.description || extractMetaContent(html, 'description');
+  const keywords = metadata?.keywords || cityKeywords(city);
+  let result = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
+  result = updateTag(result, 'meta', 'name', 'description', { content: description });
+  result = updateTag(result, 'meta', 'name', 'keywords', { content: keywords });
+  result = updateTag(result, 'meta', 'name', 'robots', {
+    content: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+  });
+  result = updateTag(result, 'meta', 'property', 'og:title', { content: title });
+  result = updateTag(result, 'meta', 'property', 'og:description', { content: description });
+  result = updateTag(result, 'meta', 'property', 'og:url', { content: canonicalUrl });
+  result = updateTag(result, 'meta', 'name', 'twitter:title', { content: title });
+  result = updateTag(result, 'meta', 'name', 'twitter:description', { content: description });
+  result = updateTag(result, 'meta', 'name', 'twitter:url', { content: canonicalUrl });
+  result = updateHreflangTags(result, canonicalUrl);
+  result = result.replace(
+    /<script\b(?=[^>]*\btype=["']application\/ld\+json["'])[^>]*>([\s\S]*?)<\/script>/gi,
+    (script, content: string) => {
+      try {
+        const schema = JSON.parse(content);
+        const graph = Array.isArray(schema['@graph']) ? schema['@graph'] : [];
+        schema['@graph'] = graph.map((item: Record<string, unknown>) => {
+          if (item['@type'] === 'Service') return { ...item, name: title, description, url: canonicalUrl };
+          if (item['@type'] === 'BreadcrumbList' && Array.isArray(item.itemListElement)) {
+            const elements = [...item.itemListElement];
+            const last = elements[elements.length - 1];
+            if (last) elements[elements.length - 1] = { ...last, name: title.split('|')[0].trim(), item: canonicalUrl };
+            return { ...item, itemListElement: elements };
+          }
+          return item;
+        });
+        return script.replace(content, escapeJsonForHtml(schema));
+      } catch {
+        return script;
+      }
+    },
+  );
+  return result;
+};
+
 const humanizePath = (segment: string) => segment
   .split('-')
   .map((word) => word ? word[0].toUpperCase() + word.slice(1) : '')
   .join(' ');
 
-const makeBreadcrumbs = (pathname: string) => {
+const makeBreadcrumbs = (pathname: string, activeMetadata: Record<string, { title: string; description: string; keywords?: string }>) => {
   const segments = pathname.split('/').filter(Boolean);
   const crumbs = [{ '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_ORIGIN}/` }];
   let currentPath = '';
   for (const [index, segment] of segments.entries()) {
     currentPath += `/${segment}`;
-    const name = pageMetadata[currentPath]?.title.split('|')[0].trim() || humanizePath(segment);
+    const name = activeMetadata[currentPath]?.title.split('|')[0].trim() || humanizePath(segment);
     crumbs.push({
       '@type': 'ListItem',
       position: index + 2,
@@ -161,13 +278,17 @@ const makeBreadcrumbs = (pathname: string) => {
   return crumbs;
 };
 
-const getPageSchemas = (pathname: string, metadata: { title: string; description: string }) => {
+const getPageSchemas = (
+  pathname: string,
+  metadata: { title: string; description: string },
+  activeMetadata: Record<string, { title: string; description: string; keywords?: string }>,
+) => {
   const url = `${SITE_ORIGIN}${pathname}`;
   const schemas: Record<string, unknown>[] = [{
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     '@id': `${url}#breadcrumb`,
-    itemListElement: makeBreadcrumbs(pathname),
+    itemListElement: makeBreadcrumbs(pathname, activeMetadata),
   }];
 
   if (pathname === '/faq') {
@@ -243,6 +364,7 @@ const renderSeoHtml = (
   metadata: { title: string; description: string; keywords?: string },
   indexable: boolean,
   renderedPageContent?: string,
+  activeMetadata: Record<string, { title: string; description: string; keywords?: string }> = pageMetadata,
 ) => {
   const canonicalUrl = `${SITE_ORIGIN}${pathname}`;
   const pageMetadata = {
@@ -279,10 +401,13 @@ const renderSeoHtml = (
   }
   result = updateTag(result, 'meta', 'name', 'twitter:card', { content: 'summary_large_image' });
 
-  const schemaScripts = getPageSchemas(pathname, pageMetadata)
+  const schemaScripts = getPageSchemas(pathname, pageMetadata, activeMetadata)
     .map((schema, index) => `<script id="server-page-schema${index ? `-${index}` : ''}" type="application/ld+json">${escapeJsonForHtml(schema)}</script>`)
     .join('\n  ');
-  result = result.replace('</head>', `  ${schemaScripts}\n</head>`);
+  const clientMetadata = Object.fromEntries(Object.entries(activeMetadata)
+    .map(([route, value]) => [route, { title: value.title, description: value.description, keywords: value.keywords || '' }]));
+  const metadataScript = `<script id="ipt-active-seo-metadata" type="application/json">${escapeJsonForHtml(clientMetadata)}</script>`;
+  result = result.replace('</head>', `  ${schemaScripts}\n  ${metadataScript}\n</head>`);
 
   if (renderedPageContent !== undefined) {
     const rootElement = /<div\s+id=(["'])root\1\s*>\s*<\/div>/i;
@@ -319,6 +444,149 @@ const sitemapPaths = () => {
   return Array.from(new Set(paths)).sort((a, b) => a === '/' ? -1 : b === '/' ? 1 : a.localeCompare(b));
 };
 
+const routeSchemaTypes = (pathname: string) => {
+  const types = ['BreadcrumbList'];
+  if (pathname === '/faq' || serviceFaqData[pathname]) types.push('FAQPage');
+  if (pathname === '/locations') types.push('CollectionPage');
+  else if (pathname.startsWith('/services/') || pathname.startsWith('/connectivity/') || pathname.startsWith('/partners/')) types.push('Service');
+  else if (pathname !== '/faq') types.push('WebPage');
+  return types;
+};
+
+export const loadSeoMetadataOverrides = async (pool: Pool) => {
+  const result = await pool.query<{
+    destinationPath: string;
+    title: string;
+    description: string;
+    keywords: string;
+    updatedAt: Date | string;
+  }>(
+    `SELECT destination_path AS "destinationPath", title, description, keywords, updated_at AS "updatedAt"
+     FROM seo_page_metadata`,
+  );
+  return new Map(result.rows.map((row) => [row.destinationPath, {
+    title: row.title,
+    description: row.description,
+    keywords: row.keywords,
+    updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : null,
+  } satisfies SeoMetadataOverride]));
+};
+
+const getDefaultPublicRouteMetadata = async (pathname: string, root: string) => {
+  const city = pathname.match(/^\/services\/landline-numbers\/([a-z-]+)$/)?.[1];
+  if (city && CITY_LANDING_PAGES.includes(city)) {
+    const cityHtml = await readFile(path.join(root, 'public', 'services', 'landline-numbers', `${city}.html`), 'utf8');
+    return {
+      path: pathname,
+      title: decodeHtmlEntities(cityHtml.match(/<title>([\s\S]*?)<\/title>/i)?.[1]?.trim() || `${CITY_LABELS[city]} Landline Numbers | IPT One`),
+      description: extractMetaContent(cityHtml, 'description'),
+      keywords: cityKeywords(city),
+    };
+  }
+  const metadata = pageMetadata[pathname];
+  if (!metadata) throw new Error(`No SEO metadata is configured for public route ${pathname}.`);
+  return {
+    path: pathname,
+    title: metadata.title,
+    description: metadata.description,
+    keywords: metadata.keywords,
+  };
+};
+
+const getPublicRouteMetadata = async (
+  pathname: string,
+  root: string,
+  overrides: Map<string, SeoMetadataOverride>,
+): Promise<SeoPageCatalogEntry> => {
+  const defaults = await getDefaultPublicRouteMetadata(pathname, root);
+  const active = overrides.get(pathname);
+  const title = active?.title || defaults.title;
+  const description = active?.description || defaults.description;
+  const keywords = active?.keywords || defaults.keywords;
+  return {
+    path: pathname,
+    loc: `${SITE_ORIGIN}${pathname === '/' ? '/' : pathname}`,
+    canonical: `${SITE_ORIGIN}${pathname === '/' ? '/' : pathname}`,
+    title,
+    description,
+    keywords,
+    defaultTitle: defaults.title,
+    defaultDescription: defaults.description,
+    defaultKeywords: defaults.keywords,
+    indexable: true,
+    robots: 'index, follow',
+    socialTitle: title,
+    socialDescription: description,
+    structuredData: routeSchemaTypes(pathname),
+    hasCustomMetadata: Boolean(active),
+    updatedAt: active?.updatedAt || null,
+  };
+};
+
+export const getSeoPageCatalog = async (root: string, pool: Pool) => {
+  const overrides = await loadSeoMetadataOverrides(pool);
+  return Promise.all(sitemapPaths().map((pathname) => getPublicRouteMetadata(pathname, root, overrides)));
+};
+
+export const createMetadataHandler = (root: string, pool: Pool): RequestHandler => async (_req, res, next) => {
+  try {
+    const routes = await getSeoPageCatalog(root, pool);
+    const home = pageMetadata['/'];
+    res
+      .status(200)
+      .type('application/json')
+      .set('Cache-Control', 'public, max-age=60')
+      .json({
+        siteName: 'IPT One Telecoms',
+        siteUrl: SITE_ORIGIN,
+        language: 'en-ZA',
+        defaultTitle: home.title,
+        defaultDescription: home.description,
+        defaultKeywords: home.keywords,
+        llmsUrl: `${SITE_ORIGIN}/llms.txt`,
+        sitemap: `${SITE_ORIGIN}/sitemap.xml`,
+        locations: [
+          'South Africa',
+          ...provinces.map((province) => province.name),
+          ...CITY_LANDING_PAGES.map((city) => CITY_LABELS[city]),
+        ],
+        locationDirectory: locationEntries.map((entry) => ({
+          name: entry.name,
+          province: provinces.find((province) => province.code === entry.provinceCode)?.name || '',
+          alternateNames: entry.aliases,
+        })),
+        serviceAvailability: 'Product, number and address availability must be confirmed with IPT One.',
+        routes,
+      });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createLlmsHandler = (root: string, pool: Pool): RequestHandler => async (_req, res, next) => {
+  try {
+    const existingGuidance = await readFile(path.join(root, 'public', 'llms.txt'), 'utf8');
+    const routes = await getSeoPageCatalog(root, pool);
+    const routeIndex = [
+      '## All current indexable public pages',
+      '',
+      'The live indexable page list follows. These links are canonical; product and address availability must still be confirmed.',
+      '',
+      `The [metadata directory](${SITE_ORIGIN}/metadata.json) includes place names and alternate names for ${locationEntries.length} South African populated places across all nine provinces. It is a place-name index, not a service-coverage list.`,
+      '',
+      ...routes.map((route) => `- [${route.title}](${route.loc}): ${route.description}`),
+      '',
+    ].join('\n');
+    res
+      .status(200)
+      .type('text/plain')
+      .set('Cache-Control', 'public, max-age=60')
+      .send(`${existingGuidance.trim()}\n\n${routeIndex}`);
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const createSitemapHandler: RequestHandler = (_req, res) => {
   const urls = sitemapPaths()
     .map((pathname) => `  <url><loc>${SITE_ORIGIN}${pathname === '/' ? '/' : pathname}</loc></url>`)
@@ -332,12 +600,14 @@ export const createSitemapHandler: RequestHandler = (_req, res) => {
 
 interface SeoMiddlewareOptions {
   root: string;
+  pool: Pool;
   loadIndexHtml: () => Promise<string>;
   transformIndexHtml?: (url: string, html: string) => Promise<string>;
 }
 
 export const createSeoMiddleware = ({
   root,
+  pool,
   loadIndexHtml,
   transformIndexHtml,
 }: SeoMiddlewareOptions): RequestHandler => async (req, res, next) => {
@@ -358,15 +628,32 @@ export const createSeoMiddleware = ({
   if (city && CITY_LANDING_PAGES.includes(city)) {
     try {
       const cityHtml = await readFile(path.join(root, 'public', 'services', 'landline-numbers', `${city}.html`), 'utf8');
-      return res.status(200).type('html').send(cityHtml);
+      const overrides = await loadSeoMetadataOverrides(pool);
+      const defaults = await getDefaultPublicRouteMetadata(pathname, root);
+      const active = overrides.get(pathname) || defaults;
+      return res.status(200).type('html').send(renderCitySeoHtml(cityHtml, pathname, city, active));
     } catch (error) {
       return next(error);
     }
   }
 
-  const metadata = pageMetadata[pathname];
   const knownRoute = Boolean(routeComponents[pathname]);
   const isPrivate = PRIVATE_PATHS.has(pathname);
+  let activeMetadata: Record<string, { title: string; description: string; keywords?: string }> = pageMetadata;
+  let metadataOverrides = new Map<string, SeoMetadataOverride>();
+  if (!isPrivate) {
+    try {
+      metadataOverrides = await loadSeoMetadataOverrides(pool);
+      activeMetadata = Object.fromEntries(Object.entries(pageMetadata).map(([route, metadata]) => [
+        route,
+        metadataOverrides.has(route) ? { ...metadata, ...metadataOverrides.get(route) } : metadata,
+      ]));
+    } catch (error) {
+      return next(error);
+    }
+  }
+
+  const metadata = activeMetadata[pathname];
   const isIndexable = Boolean(metadata && knownRoute && !isPrivate);
   const fallbackMetadata = metadata || (isPrivate ? {
     title: pathname === '/sign-up' ? 'Affiliate Account Registration | IPT One Telecoms' : 'Affiliate Portal | IPT One Telecoms',
@@ -382,7 +669,7 @@ export const createSeoMiddleware = ({
     const renderedPageContent = shouldServerRender && isCrawlablePage(pathname)
       ? renderCrawlablePage(pathname)
       : undefined;
-    const output = renderSeoHtml(html, pathname, fallbackMetadata, isIndexable, renderedPageContent);
+    const output = renderSeoHtml(html, pathname, fallbackMetadata, isIndexable, renderedPageContent, activeMetadata);
     res
       .status(statusCode)
       .type('html')

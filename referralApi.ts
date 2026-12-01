@@ -22,9 +22,17 @@ export interface ReferralCommission {
   paid_at: string | null;
   sale_amount_cents?: number | string | null;
   commission_rate_percent?: number | string | null;
+  service_path?: string | null;
   display_name?: string;
   email?: string;
   referral_code?: string;
+}
+
+export interface ReferralServiceCommissionRate {
+  profile_id: number;
+  service_path: string;
+  commission_percent: number | string;
+  updated_at?: string;
 }
 
 export interface BankDetails {

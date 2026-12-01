@@ -90,7 +90,7 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     keywords: "about IPT One, telecoms company South Africa, ICT partner South Africa, business communications provider, VoIP provider in South Africa, business fibre provider, telecoms support South Africa, cloud PBX partner, VoIP provider Pretoria, telecoms provider Johannesburg",
   },
   '/locations': {
-    title: 'South Africa Cities and Towns Directory | IPT One',
+    title: 'South African Cities & Towns Directory | IPT One',
     description: 'Search cities and towns across all nine South African provinces. Find place names and alternate spellings, then explore relevant IPT One services.',
     keywords: 'South Africa locations, cities and towns South Africa, South African provinces, geographic number area codes',
   },
@@ -265,7 +265,7 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     keywords: "Number Porting, Port Phone Number, GNP, LNP, Keep My Number, Switch Telecoms, Number Migration, Business Number Porting, Porting SA",
   },
   '/services/call-center-solutions': {
-    title: 'MobiContact Contact Centre & MobileUC | IPT One',
+    title: 'MobiContact CCaaS & MobileUC | IPT One South Africa',
     description: 'MobiContact CCaaS contact centre seats from R275 per user/month, with inbound and progressive outbound campaigns. Explore MobileUC unified communications.',
     keywords: "MobiContact, CCaaS, Contact Centre South Africa, Call Center Software, Inbound Contact Centre, Outbound Progressive Campaigns, Omnichannel Contact Centre, MobileUC, Unified Communications, Business Cloud Phone System, Web Chat, WhatsApp Contact Centre",
   },
@@ -555,6 +555,21 @@ const updateSeoTags = (metadata: { title: string; description: string; keywords:
     robotsTag.setAttribute('content', indexable ? 'index, follow' : 'noindex, nofollow');
 };
 
+const getActivePageMetadata = (path: string) => {
+    const defaults = pageMetadata[path] || pageMetadata['/'];
+    const metadataScript = document.getElementById('ipt-active-seo-metadata');
+    if (!metadataScript?.textContent) return defaults;
+    try {
+        const activeMetadata = JSON.parse(metadataScript.textContent) as Record<string, { title?: string; description?: string; keywords?: string }>;
+        const active = activeMetadata[path];
+        return active?.title && active.description
+            ? { title: active.title, description: active.description, keywords: active.keywords || '' }
+            : defaults;
+    } catch {
+        return defaults;
+    }
+};
+
 const SERVICE_AREA_SERVED = [
     { "@type": "Country", "name": "South Africa" },
     { "@type": "City", "name": "Pretoria" },
@@ -574,7 +589,7 @@ const updateStructuredData = (path: string, trail: { name: string; path: string 
     document.getElementById(scriptId)?.remove();
     document.querySelectorAll('script[id^="server-page-schema"]').forEach((script) => script.remove());
     
-    const metadata = pageMetadata[path] || pageMetadata['/'];
+    const metadata = getActivePageMetadata(path);
     if (!metadata) return;
 
     const origin = 'https://iptone.co.za';
@@ -804,7 +819,7 @@ export default function App() {
     const isAuthRoute = ['/sign-in', '/sign-up', '/forgot-password', '/reset-password'].includes(currentPath);
     const isNotFound = !routeComponents[currentPath] && !isAuthRoute;
     const metadataKey = isNotFound && !isAuthRoute ? '404' : currentPath;
-    const metadata = pageMetadata[metadataKey] || pageMetadata['/'];
+    const metadata = getActivePageMetadata(metadataKey);
     const breadcrumbTrail = generateBreadcrumbTrail(currentPath);
     
     const privatePaths = ['/referral/dashboard', '/sign-in', '/sign-up', '/forgot-password', '/reset-password', '/pbx-signup-confirmation'];

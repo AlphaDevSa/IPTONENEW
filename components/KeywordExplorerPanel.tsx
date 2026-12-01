@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import PageSeoMetadataManager from './PageSeoMetadataManager';
 
 export interface KeywordCluster {
   id: number;
@@ -55,6 +56,7 @@ const KeywordExplorerPanel: React.FC = () => {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [pageMetadataOpen, setPageMetadataOpen] = useState(false);
   const requestId = useRef(0);
   const termInputRef = useRef<HTMLInputElement>(null);
   const stableDestinations = useMemo(() => destinations, [destinations]);
@@ -195,6 +197,10 @@ const KeywordExplorerPanel: React.FC = () => {
     return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
   };
 
+  if (pageMetadataOpen) {
+    return <PageSeoMetadataManager onBack={() => setPageMetadataOpen(false)} />;
+  }
+
   return (
     <section className="overflow-hidden rounded-2xl border border-[#d8e2e8] bg-[#f7f9fa] shadow-[0_8px_28px_rgba(27,58,76,.06)]">
       <header className="relative overflow-hidden border-b border-[#d7e1e7] bg-white px-5 py-6 sm:px-7">
@@ -205,10 +211,15 @@ const KeywordExplorerPanel: React.FC = () => {
             <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#143750]">Keyword explorer</h2>
             <p className="mt-1 max-w-2xl text-sm leading-6 text-[#657b89]">Keep the phrases visitors use connected to the right live page.</p>
           </div>
-          <button type="button" onClick={openCreate} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-lg bg-[#00539B] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#003f76] focus:outline-none focus:ring-4 focus:ring-[#00539B]/20 sm:self-auto">
-            <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M10 3v14M3 10h14" strokeLinecap="round" /></svg>
-            Add keyword
-          </button>
+          <div className="flex flex-wrap gap-2 self-start sm:self-auto">
+            <button type="button" onClick={() => setPageMetadataOpen(true)} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[#c7d8e2] bg-white px-4 text-sm font-bold text-[#00539B] shadow-sm transition hover:bg-[#f2f7fa] focus:outline-none focus:ring-4 focus:ring-[#00539B]/15">
+              Page SEO &amp; Metadata
+            </button>
+            <button type="button" onClick={openCreate} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#00539B] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#003f76] focus:outline-none focus:ring-4 focus:ring-[#00539B]/20">
+              <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M10 3v14M3 10h14" strokeLinecap="round" /></svg>
+              Add keyword
+            </button>
+          </div>
         </div>
       </header>
 

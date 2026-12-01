@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser, type Page, type Route } from 'playwright-core';
+import { affiliateLandingPages } from '../affiliateLandingPages';
 
 const baseUrl = (process.env.SSR_TEST_BASE_URL || 'http://127.0.0.1:5000').replace(/\/+$/, '');
 const appOrigin = new URL(baseUrl).origin;
@@ -67,6 +68,7 @@ const installApiMocks = async (
   requests: { path: string; method: string; body?: Record<string, unknown> }[],
 ) => {
   let submissionDeleted = false;
+  let serviceRates: { profile_id: number; service_path: string; commission_percent: string }[] = [];
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin === appOrigin || url.protocol === 'data:' || url.protocol === 'blob:') {
@@ -98,6 +100,28 @@ const installApiMocks = async (
     }
     if (path === '/api/admin/referrals' && request.method() === 'GET') {
       await sendJson(route, 200, { referrals: [profile], commissions: [] });
+      return;
+    }
+    if (path === '/api/admin/referral-service-rates' && request.method() === 'GET') {
+      await sendJson(route, 200, { serviceRates });
+      return;
+    }
+    if (/^\/api\/admin\/referrals\/\d+\/service-rates$/.test(path) && request.method() === 'PUT') {
+      const profileId = Number(path.split('/')[4]);
+      serviceRates = serviceRates.filter((rate) => !(
+        rate.profile_id === profileId && rate.service_path === parsedBody?.servicePath
+      ));
+      if (parsedBody?.commissionPercent !== null) {
+        serviceRates.push({
+          profile_id: profileId,
+          service_path: String(parsedBody?.servicePath),
+          commission_percent: String(parsedBody?.commissionPercent),
+        });
+      }
+      await sendJson(route, 200, {
+        saved: true,
+        serviceRate: serviceRates.find((rate) => rate.profile_id === profileId && rate.service_path === parsedBody?.servicePath),
+      });
       return;
     }
     if (path === '/api/admin/form-submissions' && request.method() === 'GET') {
@@ -277,12 +301,41 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
     await page.getByRole('heading', { name: 'Commissions', exact: true }).waitFor({ state: 'visible' });
 
     const commissionForm = page.locator('form').nth(0);
-    const referralPartner = commissionForm.locator('select');
+    const referralPartner = commissionForm.getByLabel('Referral partner');
     await chooseNativeOptionByLabel(referralPartner, (await referralPartner.locator('option').nth(1).innerText()).trim());
+    await chooseNativeOptionByLabel(commissionForm.getByLabel('Service'), 'Hosted PBX');
     await commissionForm.getByLabel('Commissionable sale amount (ZAR)').fill('1000');
+    await page.getByText('Affiliate-wide fallback rate:', { exact: false }).waitFor({ state: 'visible' });
     await commissionForm.getByLabel('Description').fill('Browser test sale commission');
     await commissionForm.getByRole('button', { name: 'Add commission', exact: true }).click();
     await page.getByRole('status').getByText('Commission added to the referral account.', { exact: true }).waitFor({ state: 'visible' });
+
+    const trackedProfile = page.getByLabel('Referral profile').first();
+    await chooseNativeOptionByLabel(trackedProfile, 'Browser Affiliate · IPT-BROWSER-001');
+    const linksTable = page.getByRole('heading', { name: 'Tracked links for every page' }).locator('..').getByRole('table');
+    assert.equal(await linksTable.getByRole('row').count(), affiliateLandingPages.length + 1);
+    for (const destination of affiliateLandingPages) {
+      assert.equal(
+        await page.getByRole('textbox', { name: `Tracked link: ${destination.label}` }).inputValue(),
+        `https://iptone.co.za${destination.path}?ref=IPT-BROWSER-001`,
+      );
+    }
+
+    const serviceSettingsProfile = page.getByLabel('Referral profile').nth(1);
+    await chooseNativeOptionByLabel(serviceSettingsProfile, 'Browser Affiliate');
+    const serviceSettingsForm = page.getByRole('heading', { name: 'Service commission rates' }).locator('..').locator('form');
+    await chooseNativeOptionByLabel(serviceSettingsForm.getByLabel('Service'), 'Hosted PBX');
+    await serviceSettingsForm.getByLabel('Commission rate (%)').fill('7.5');
+    await serviceSettingsForm.getByRole('button', { name: 'Save service rate', exact: true }).click();
+    await page.getByRole('status').getByText('Hosted PBX rate saved for Browser Affiliate.', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('row').filter({ hasText: 'Hosted PBX' }).getByText('7.50%', { exact: true }).waitFor({ state: 'visible' });
+    await chooseNativeOptionByLabel(commissionForm.getByLabel('Service'), 'Hosted PBX');
+    await chooseNativeOptionByLabel(commissionForm.getByLabel('Referral partner'), 'Browser Affiliate · IPT-BROWSER-001 · 5.00%');
+    await commissionForm.getByLabel('Commissionable sale amount (ZAR)').fill('1000');
+    await page.getByText('Service-specific rate:', { exact: false }).waitFor({ state: 'visible' });
+    await page.getByRole('row').filter({ hasText: 'Hosted PBX' }).getByRole('button', { name: 'Remove override', exact: true }).click();
+    await page.getByRole('status').getByText('Hosted PBX now uses the affiliate-wide fallback rate.', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByText('Affiliate-wide fallback rate:', { exact: false }).waitFor({ state: 'visible' });
 
     await page.goto(`${baseUrl}/admin/smtp-settings`, { waitUntil: 'load', timeout: 30_000 });
     await page.getByRole('heading', { name: 'SMTP Settings', exact: true }).waitFor({ state: 'visible' });
@@ -363,8 +416,13 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
 
     const commissionRequest = requests.find((request) => request.path === '/api/admin/commissions' && request.method === 'POST');
     assert.equal(commissionRequest?.body?.profileId, 1);
+    assert.equal(commissionRequest?.body?.servicePath, '/services/hosted-pbx');
     assert.equal(commissionRequest?.body?.saleAmount, '1000');
     assert.equal(commissionRequest?.body?.description, 'Browser test sale commission');
+    const serviceRateRequest = requests.find((request) => request.path === '/api/admin/referrals/1/service-rates' && request.method === 'PUT');
+    assert.deepEqual(serviceRateRequest?.body, { servicePath: '/services/hosted-pbx', commissionPercent: '7.5' });
+    const removeServiceRateRequest = requests.find((request) => request.path === '/api/admin/referrals/1/service-rates' && request.method === 'PUT' && request.body?.commissionPercent === null);
+    assert.equal(removeServiceRateRequest?.body?.servicePath, '/services/hosted-pbx');
     const smtpRequest = requests.find((request) => request.path === '/api/admin/smtp-settings' && request.method === 'PUT');
     assert.equal(smtpRequest?.body?.secure, true);
     assert.equal(smtpRequest?.body?.port, 465);

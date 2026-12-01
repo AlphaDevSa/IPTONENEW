@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { BankDetails, ReferralCommission, ReferralProfile, dateLabel, referralApi, zar } from './referralApi';
+import { BankDetails, ReferralCommission, ReferralProfile, ReferralServiceCommissionRate, dateLabel, referralApi, zar } from './referralApi';
+import { affiliateCommissionServiceLabel, affiliateCommissionServices, affiliateLandingPages } from './affiliateLandingPages';
 import { TelephoneInput } from './components/TelephoneInput';
 import { getTelephoneValidationError } from './telephoneValidation';
 import { useAuth } from './AuthContext';
@@ -35,6 +36,12 @@ interface SmtpSettingsData {
 const newSmtpForm = { host: '', port: '587', secure: false, username: '', fromEmail: '', password: '', submissionRecipients: '' };
 const inputStyle = 'w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const buttonStyle = 'rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50';
+const affiliatePublicSiteOrigin = 'https://iptone.co.za';
+const trackedAffiliateUrl = (path: string, referralCode: string) => {
+  const url = new URL(path, affiliatePublicSiteOrigin);
+  url.searchParams.set('ref', referralCode);
+  return url.toString();
+};
 const adminNavigation = [
   { label: 'Admin Dashboard', path: '/admin', description: 'Admin overview at a glance' },
   { label: 'Referral Profiles', path: '/admin/profiles', description: 'Affiliate accounts and rates' },
@@ -76,6 +83,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const [form, setForm] = useState({
     profileId: '',
     calculationMode: 'sale' as 'sale' | 'manual',
+    servicePath: '',
     saleAmount: '',
     amount: '',
     description: '',
@@ -90,6 +98,21 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const [profileEdit, setProfileEdit] = useState({
     displayName: '', companyName: '', phone: '', commissionPercent: '0', isActive: true,
   });
+  const [serviceRates, setServiceRates] = useState<ReferralServiceCommissionRate[]>([]);
+  const [serviceRatesError, setServiceRatesError] = useState('');
+  const [serviceRateSaving, setServiceRateSaving] = useState(false);
+  const [serviceRateProfileId, setServiceRateProfileId] = useState('');
+  const [serviceRatePath, setServiceRatePath] = useState<string>(affiliateCommissionServices[0]?.path || '');
+  const [serviceRatePercent, setServiceRatePercent] = useState('');
+  const [trackedLinkProfileId, setTrackedLinkProfileId] = useState('');
+  const [linkCopiedPath, setLinkCopiedPath] = useState('');
+
+  useEffect(() => {
+    const existingRate = serviceRates.find((rate) => (
+      String(rate.profile_id) === serviceRateProfileId && rate.service_path === serviceRatePath
+    ));
+    setServiceRatePercent(existingRate ? String(existingRate.commission_percent) : '');
+  }, [serviceRates, serviceRateProfileId, serviceRatePath]);
 
   const updateSmtpForm = (changes: Partial<typeof newSmtpForm>) => {
     smtpFormTouched.current = true;
@@ -117,14 +140,24 @@ const ReferralAdminDashboardPage: React.FC = () => {
         }
       })
       .catch((err) => setSmtpError(err instanceof Error ? err.message : 'Unable to load SMTP settings.'));
+    const serviceRatesRequest = referralApi<{ serviceRates: ReferralServiceCommissionRate[] }>('/api/admin/referral-service-rates')
+      .then((result) => {
+        setServiceRates(result.serviceRates || []);
+        setServiceRatesError('');
+      })
+      .catch((err) => setServiceRatesError(err instanceof Error ? err.message : 'Unable to load service commission rates.'));
     try {
-      setData(await referralApi<AdminData>('/api/admin/referrals'));
+      const result = await referralApi<AdminData>('/api/admin/referrals');
+      setData(result);
+      const firstProfileId = result.referrals[0]?.id ? String(result.referrals[0].id) : '';
+      setServiceRateProfileId((current) => current || firstProfileId);
+      setTrackedLinkProfileId((current) => current || firstProfileId);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load referral records.');
     } finally {
       setLoading(false);
     }
-    await smtpRequest;
+    await Promise.all([smtpRequest, serviceRatesRequest]);
   }, []);
 
   const saveSmtpSettings = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -190,13 +223,70 @@ const ReferralAdminDashboardPage: React.FC = () => {
         method: 'POST',
         body: JSON.stringify({ ...form, profileId: Number(form.profileId) }),
       });
-      setForm({ profileId: '', calculationMode: 'sale', saleAmount: '', amount: '', description: '' });
+      setForm({ profileId: '', calculationMode: 'sale', servicePath: '', saleAmount: '', amount: '', description: '' });
       setNotice('Commission added to the referral account.');
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to add commission.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const saveServiceRate = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!serviceRateProfileId || !serviceRatePath) return;
+    setServiceRateSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await referralApi<{ serviceRate: ReferralServiceCommissionRate }>(
+        `/api/admin/referrals/${serviceRateProfileId}/service-rates`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ servicePath: serviceRatePath, commissionPercent: serviceRatePercent }),
+        },
+      );
+      setServiceRates((current) => [
+        ...current.filter((rate) => !(String(rate.profile_id) === serviceRateProfileId && rate.service_path === serviceRatePath)),
+        result.serviceRate,
+      ]);
+      setNotice(`${affiliateCommissionServiceLabel(serviceRatePath)} rate saved for ${data.referrals.find((profile) => String(profile.id) === serviceRateProfileId)?.display_name || 'the referral profile'}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save the service commission rate.');
+    } finally {
+      setServiceRateSaving(false);
+    }
+  };
+
+  const removeServiceRate = async (rate: ReferralServiceCommissionRate) => {
+    setServiceRateSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      await referralApi(`/api/admin/referrals/${rate.profile_id}/service-rates`, {
+        method: 'PUT',
+        body: JSON.stringify({ servicePath: rate.service_path, commissionPercent: null }),
+      });
+      setServiceRates((current) => current.filter((item) => (
+        !(item.profile_id === rate.profile_id && item.service_path === rate.service_path)
+      )));
+      setNotice(`${affiliateCommissionServiceLabel(rate.service_path)} now uses the affiliate-wide fallback rate.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to remove the service rate.');
+    } finally {
+      setServiceRateSaving(false);
+    }
+  };
+
+  const copyTrackedLink = async (path: string, referralCode: string) => {
+    const url = trackedAffiliateUrl(path, referralCode);
+    try {
+      await navigator.clipboard.writeText(url);
+      setLinkCopiedPath(path);
+      setNotice(`${affiliateLandingPages.find((page) => page.path === path)?.label || 'Tracked link'} copied.`);
+    } catch {
+      setError('Clipboard access is unavailable. Copy the link from its field.');
     }
   };
 
@@ -338,7 +428,11 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const totalPaid = data.referrals.reduce((sum, item) => sum + Number(item.paid_cents), 0);
   const totalClicks = data.referrals.reduce((sum, item) => sum + Number(item.clicks), 0);
   const selectedAffiliate = data.referrals.find((profile) => String(profile.id) === form.profileId);
-  const selectedCommissionRate = Number(selectedAffiliate?.commission_percent ?? 0);
+  const selectedServiceOverride = serviceRates.find((rate) => (
+    String(rate.profile_id) === form.profileId && rate.service_path === form.servicePath
+  ));
+  const selectedCommissionRate = Number(selectedServiceOverride?.commission_percent ?? selectedAffiliate?.commission_percent ?? 0);
+  const selectedRateLabel = selectedServiceOverride ? 'Service-specific rate' : 'Affiliate-wide fallback rate';
   const saleAmountCents = zarInputToCents(form.saleAmount);
   const calculatedCommissionCents = saleAmountCents !== null && selectedCommissionRate > 0
     ? Math.round(saleAmountCents * Math.round(selectedCommissionRate * 100) / 10000)
@@ -353,6 +447,9 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const isFormSubmissionsPage = activePage.label === 'Form Submissions';
   const isSmtpSettingsPage = activePage.label === 'SMTP Settings';
   const isKeywordExplorerPage = activePage.label === 'Keyword Explorer';
+  const trackedLinkProfile = data.referrals.find((profile) => String(profile.id) === trackedLinkProfileId);
+  const selectedRateProfile = data.referrals.find((profile) => String(profile.id) === serviceRateProfileId);
+  const profileServiceRates = serviceRates.filter((rate) => String(rate.profile_id) === serviceRateProfileId);
 
   return (
     <section className="min-h-screen bg-[#f3f6fb] text-slate-900">
@@ -436,6 +533,17 @@ const ReferralAdminDashboardPage: React.FC = () => {
             </fieldset>
             {form.calculationMode === 'sale' ? (
               <>
+                <label className="mt-4 block text-sm font-semibold text-slate-700">Service
+                  <select
+                    className={`${inputStyle} mt-2`}
+                    required
+                    value={form.servicePath}
+                    onChange={(event) => setForm({ ...form, servicePath: event.target.value })}
+                  >
+                    <option value="">Choose a service</option>
+                    {affiliateCommissionServices.map((service) => <option key={service.path} value={service.path}>{service.label}</option>)}
+                  </select>
+                </label>
                 <label className="mt-4 block text-sm font-semibold text-slate-700">Commissionable sale amount (ZAR)
                   <input
                     className={`${inputStyle} mt-2`}
@@ -451,11 +559,13 @@ const ReferralAdminDashboardPage: React.FC = () => {
                 <div className="mt-3 rounded-xl bg-slate-50 p-3 text-sm">
                   {!selectedAffiliate
                     ? <p className="text-slate-600">Choose an affiliate to see the saved rate and commission calculation.</p>
+                    : !form.servicePath
+                      ? <p className="text-slate-600">Choose a service to use its saved rate or the affiliate-wide fallback.</p>
                     : selectedCommissionRate <= 0
-                      ? <p className="text-amber-800">This affiliate has no commission rate. Set one under Manage or use a manual adjustment.</p>
+                      ? <p className="text-amber-800">No active rate applies to this service. Set a rate for the service or affiliate, or use a manual adjustment.</p>
                       : (
                         <div className="flex flex-wrap justify-between gap-2">
-                          <span className="text-slate-600">Rate: <strong className="text-slate-900">{selectedCommissionRate.toFixed(2)}%</strong></span>
+                          <span className="text-slate-600">{selectedRateLabel}: <strong className="text-slate-900">{selectedCommissionRate.toFixed(2)}%</strong></span>
                           <span className="font-bold text-slate-900">Calculated: {calculatedCommissionCents === null ? '—' : zar(calculatedCommissionCents)}</span>
                         </div>
                       )}
@@ -469,7 +579,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
             <label className="mt-4 block text-sm font-semibold text-slate-700">Description
               <input className={`${inputStyle} mt-2`} required maxLength={240} placeholder="e.g. Fibre installation referral" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             </label>
-            <button disabled={saving || (form.calculationMode === 'sale' && (!selectedAffiliate || selectedCommissionRate <= 0 || saleAmountCents === null))} className={`${buttonStyle} mt-5`}>{saving ? 'Saving…' : 'Add commission'}</button>
+            <button disabled={saving || (form.calculationMode === 'sale' && (!selectedAffiliate || !form.servicePath || selectedCommissionRate <= 0 || saleAmountCents === null))} className={`${buttonStyle} mt-5`}>{saving ? 'Saving…' : 'Add commission'}</button>
           </form>}
 
           {isProfilesPage && <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -493,6 +603,75 @@ const ReferralAdminDashboardPage: React.FC = () => {
           </section>}
         </div>}
 
+        {isCommissionsPage && <div className="mt-8 grid gap-6">
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="text-xl font-extrabold text-slate-950">Tracked links for every page</h2>
+            <p className="mt-2 text-sm text-slate-600">Choose a referral profile to generate links for every supported destination. Each link keeps the existing referral code.</p>
+            <label className="mt-5 block max-w-xl text-sm font-semibold text-slate-700">Referral profile
+              <select
+                className={`${inputStyle} mt-2`}
+                value={trackedLinkProfileId}
+                onChange={(event) => setTrackedLinkProfileId(event.target.value)}
+              >
+                <option value="">Choose a referral profile</option>
+                {data.referrals.map((profile) => <option key={profile.id} value={profile.id}>{profile.display_name} · {profile.referral_code}{profile.is_active ? '' : ' · Paused'}</option>)}
+              </select>
+            </label>
+            {trackedLinkProfile && !trackedLinkProfile.is_active && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">This profile is paused, so its links will not record referral activity until the profile is activated.</p>}
+            {trackedLinkProfile && <div className="mt-5 overflow-x-auto rounded-xl border border-slate-200">
+              <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
+                <thead className="bg-slate-50 text-slate-600"><tr><th className="px-4 py-3">Destination</th><th className="px-4 py-3">Tracked link</th><th className="px-4 py-3">Copy</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {affiliateLandingPages.map((page) => <tr key={page.path}>
+                    <td className="whitespace-nowrap px-4 py-3"><span className="font-semibold text-slate-900">{page.label}</span><span className="ml-2 text-xs text-slate-500">{page.path}</span></td>
+                    <td className="min-w-[300px] px-4 py-3"><input aria-label={`Tracked link: ${page.label}`} className={inputStyle} readOnly value={trackedAffiliateUrl(page.path, trackedLinkProfile.referral_code)} /></td>
+                    <td className="px-4 py-3"><button type="button" className="font-bold text-blue-700 underline" onClick={() => void copyTrackedLink(page.path, trackedLinkProfile.referral_code)}>{linkCopiedPath === page.path ? 'Copied' : `Copy ${page.label} link`}</button></td>
+                  </tr>)}
+                </tbody>
+              </table>
+            </div>}
+          </section>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="text-xl font-extrabold text-slate-950">Service commission rates</h2>
+            <p className="mt-2 text-sm text-slate-600">Set a percentage for a specific referral profile and service. Services without an override use the profile’s affiliate-wide rate.</p>
+            {serviceRatesError && <p role="alert" className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">{serviceRatesError}</p>}
+            <form onSubmit={saveServiceRate} className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <label className="block text-sm font-semibold text-slate-700">Referral profile
+                <select className={`${inputStyle} mt-2`} required value={serviceRateProfileId} onChange={(event) => setServiceRateProfileId(event.target.value)}>
+                  <option value="">Choose a profile</option>
+                  {data.referrals.map((profile) => <option key={profile.id} value={profile.id}>{profile.display_name}</option>)}
+                </select>
+              </label>
+              <label className="block text-sm font-semibold text-slate-700">Service
+                <select className={`${inputStyle} mt-2`} required value={serviceRatePath} onChange={(event) => setServiceRatePath(event.target.value)}>
+                  {affiliateCommissionServices.map((service) => <option key={service.path} value={service.path}>{service.label}</option>)}
+                </select>
+              </label>
+              <label className="block text-sm font-semibold text-slate-700">Commission rate (%)
+                <input className={`${inputStyle} mt-2`} required type="number" min="0" max="100" step="0.01" value={serviceRatePercent} onChange={(event) => setServiceRatePercent(event.target.value)} />
+              </label>
+              <div className="flex flex-col justify-end gap-2">
+                <p className="text-xs text-slate-500">{selectedRateProfile ? `Affiliate-wide fallback: ${Number(selectedRateProfile.commission_percent ?? 0).toFixed(2)}%` : 'Choose a profile to view its fallback rate.'}</p>
+                <button type="submit" disabled={serviceRateSaving || !serviceRateProfileId} className={buttonStyle}>{serviceRateSaving ? 'Saving…' : 'Save service rate'}</button>
+              </div>
+            </form>
+            <div className="mt-5 overflow-x-auto rounded-xl border border-slate-200">
+              <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
+                <thead className="bg-slate-50 text-slate-600"><tr><th className="px-4 py-3">Service override</th><th className="px-4 py-3">Rate</th><th className="px-4 py-3">Action</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {!profileServiceRates.length && <tr><td colSpan={3} className="px-4 py-5 text-slate-500">{serviceRateProfileId ? 'No service-specific rates. Sale commissions use the affiliate-wide fallback.' : 'Choose a referral profile to manage service rates.'}</td></tr>}
+                  {profileServiceRates.map((rate) => <tr key={rate.service_path}>
+                    <td className="px-4 py-3 font-semibold text-slate-900">{affiliateCommissionServiceLabel(rate.service_path)}</td>
+                    <td className="px-4 py-3">{Number(rate.commission_percent).toFixed(2)}%</td>
+                    <td className="px-4 py-3"><button type="button" disabled={serviceRateSaving} className="font-bold text-blue-700 underline disabled:opacity-50" onClick={() => void removeServiceRate(rate)}>Remove override</button></td>
+                  </tr>)}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>}
+
         {isCommissionsPage && <section className="mt-8 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-100 px-6 py-5"><h2 className="text-xl font-extrabold text-slate-950">Commission ledger</h2><p className="mt-1 text-sm text-slate-600">Update each entry as it is approved or paid.</p></div>
           <div className="overflow-x-auto">
@@ -506,6 +685,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
                     <td className="px-4 py-4"><p className="font-bold">{item.display_name}</p><p className="text-xs text-slate-500">{item.referral_code}</p></td>
                     <td className="px-4 py-4">
                       <p>{item.description}</p>
+                      {item.service_path && <p className="mt-1 text-xs font-semibold text-slate-600">Service: {affiliateCommissionServiceLabel(item.service_path)}</p>}
                       {item.sale_amount_cents != null && item.commission_rate_percent != null && <p className="mt-1 text-xs text-slate-500">Sale {zar(item.sale_amount_cents)} × {Number(item.commission_rate_percent).toFixed(2)}%</p>}
                     </td><td className="px-4 py-4 font-bold">{zar(item.amount_cents)}</td><td className="px-4 py-4">{dateLabel(item.created_at)}</td>
                     <td className="px-4 py-4"><span className="font-bold capitalize">{item.status}</span></td>

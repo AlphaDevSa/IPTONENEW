@@ -5,7 +5,7 @@ import ReferralPortalHeader from './components/ReferralPortalHeader';
 import { Logo } from './components/Logo';
 import { TelephoneInput } from './components/TelephoneInput';
 import { useAuth } from './AuthContext';
-import { affiliateLandingPages } from './affiliateLandingPages';
+import { affiliateCommissionServiceLabel, affiliateLandingPages } from './affiliateLandingPages';
 import { getTelephoneValidationError } from './telephoneValidation';
 
 interface DashboardData {
@@ -309,7 +309,11 @@ const ReferralDashboardPage: React.FC = () => {
               {!data.commissions?.length && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">No commissions have been added yet.</p>}
               {data.commissions?.map((item) => (
                 <article key={item.id} className="flex flex-col justify-between gap-2 rounded-xl border border-slate-100 p-4 sm:flex-row sm:items-center">
-                  <div><p className="font-bold text-slate-900">{item.description}</p><p className="mt-1 text-xs text-slate-500">{dateLabel(item.created_at)}</p></div>
+                  <div>
+                    <p className="font-bold text-slate-900">{item.description}</p>
+                    {item.service_path && <p className="mt-1 text-xs font-semibold text-slate-600">{affiliateCommissionServiceLabel(item.service_path)} · {Number(item.commission_rate_percent ?? 0).toFixed(2)}%</p>}
+                    <p className="mt-1 text-xs text-slate-500">{dateLabel(item.created_at)}</p>
+                  </div>
                   <div className="sm:text-right"><p className="font-black text-slate-900">{zar(item.amount_cents)}</p><span className={`mt-1 inline-block rounded-full px-2.5 py-1 text-xs font-bold capitalize ${item.status === 'paid' ? 'bg-emerald-100 text-emerald-800' : item.status === 'approved' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800'}`}>{item.status}</span></div>
                 </article>
               ))}

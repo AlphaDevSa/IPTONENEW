@@ -138,6 +138,8 @@ test('dynamic sitemap contains unique canonical URLs and no stale dates', async 
     assert.equal(canonical, `${canonicalOrigin}${pathname === '/' ? '/' : pathname}`, `${pathname} should canonicalize to itself`);
     assert.equal(openGraphUrl, canonical, `${pathname} Open Graph URL should match its canonical`);
     assert.match(html, /<meta\b(?=[^>]*\bname=["']robots["'])[^>]*\bcontent=["']index, follow/i, `${pathname} should be indexable`);
+    const keywords = html.match(/<meta\b(?=[^>]*\bname=["']keywords["'])[^>]*\bcontent=["']([^"']+)["']/i)?.[1]?.trim();
+    assert.ok(keywords, `${pathname} should have non-empty page-specific keyword metadata`);
     assert.match(html, /<meta\b(?=[^>]*\bproperty=["']og:title["'])/i, `${pathname} should have Open Graph title metadata`);
     assert.match(html, /<meta\b(?=[^>]*\bproperty=["']og:description["'])/i, `${pathname} should have Open Graph description metadata`);
     assert.match(html, /<meta\b(?=[^>]*\bproperty=["']og:url["'])[^>]*\bcontent=["']([^"']+)["']/i, `${pathname} should have an Open Graph URL`);
@@ -160,7 +162,10 @@ test('dynamic sitemap contains unique canonical URLs and no stale dates', async 
       assert.match(html, /hreflang="x-default"[^>]*href=["']https:\/\/iptone\.co\.za/i, `${pathname} should have a page-specific x-default alternate`);
     } else {
       assert.match(html, /<main\b[\s\S]*?<h1\b/i, `${pathname} should include server-rendered city content`);
+      assert.match(html, /href=["']\/city-landline\.css["']/, `${pathname} should link to the working city page stylesheet`);
       assert.match(html, /href="\/locations"/, `${pathname} should link to the location directory`);
+      assert.match(html, /hreflang="en-ZA"[^>]*href=["']https:\/\/iptone\.co\.za/i, `${pathname} should have an en-ZA alternate`);
+      assert.match(html, /hreflang="x-default"[^>]*href=["']https:\/\/iptone\.co\.za/i, `${pathname} should have an x-default alternate`);
       assert.match(html, /Source: ICASA Numbering Plan Amendment Regulations/, `${pathname} should cite its local number-range facts`);
       assert.doesNotMatch(html, /Why .* businesses trust IPT One|load-shedding resilient|Popular with teams|Ideal for teams|Trusted by teams/i);
     }
@@ -177,6 +182,53 @@ test('dynamic sitemap contains unique canonical URLs and no stale dates', async 
       }
     }
   }
+
+  const cityStyles = await fetchResponse('/city-landline.css');
+  assert.equal(cityStyles.status, 200, 'city landing-page stylesheet should be available');
+  assert.match(await cityStyles.text(), /main > section/);
+});
+
+test('metadata.json stays synchronized with every live indexable route', async () => {
+  const [{ paths }, response] = await Promise.all([
+    getSitemapPaths(),
+    fetchResponse('/metadata.json'),
+  ]);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type') || '', /application\/json/i);
+  const metadata = await response.json() as {
+    siteUrl: string;
+    language: string;
+    locations: string[];
+    routes: Array<{
+      path: string;
+      loc: string;
+      title: string;
+      description: string;
+      keywords: string;
+      indexable: boolean;
+    }>;
+    locationDirectory: Array<{ name: string; province: string; alternateNames: string[] }>;
+  };
+  assert.equal(metadata.siteUrl, canonicalOrigin);
+  assert.equal(metadata.language, 'en-ZA');
+  assert.deepEqual(
+    [...metadata.routes.map((route) => route.path)].sort(),
+    [...paths].sort(),
+    'metadata.json should contain exactly the live sitemap routes',
+  );
+  assert.ok(provinces.every((province) => metadata.locations.includes(province.name)));
+  assert.equal(metadata.locationDirectory.length, locationEntries.length);
+  assert.ok(metadata.locationDirectory.every((place) => place.province && place.name));
+  assert.ok(metadata.locationDirectory.some((place) => place.name === 'Gqeberha' && place.alternateNames.includes('Port Elizabeth')));
+  assert.ok(metadata.locationDirectory.some((place) => place.name === 'Mbombela' && place.alternateNames.includes('Nelspruit')));
+  for (const route of metadata.routes) {
+    assert.equal(route.loc, `${canonicalOrigin}${route.path === '/' ? '/' : route.path}`);
+    assert.ok(route.title.trim(), `${route.path} should have a title in metadata.json`);
+    assert.ok(route.description.trim(), `${route.path} should have a description in metadata.json`);
+    assert.ok(route.keywords.trim(), `${route.path} should have keywords in metadata.json`);
+    assert.equal(route.indexable, true);
+  }
+  assert.ok(!metadata.routes.some((route) => /\/vpbx$|\/iptone-pbx$|web-hosting|\/lte-5g\/mtn$|\/lte-5g\/telkom$/.test(route.path)));
 });
 
 test('locations page renders searchable place data, canonical schema and safe invalid paths', async () => {
@@ -191,6 +243,8 @@ test('locations page renders searchable place data, canonical schema and safe in
   assert.match(rootMarkup, /Search place names and alternate names/);
   assert.match(rootMarkup, /South Africa · Place directory/);
   assert.match(rootMarkup, /Gqeberha/);
+  assert.match(rootMarkup, /Port Elizabeth/);
+  assert.match(rootMarkup, /Nelspruit/);
   assert.match(rootMarkup, /KwaZulu-Natal/);
   assert.match(rootMarkup, /does not confirm IPT One service availability/);
   assert.match(html, /"@type":"CollectionPage"/);
@@ -213,6 +267,9 @@ test('robots and llms.txt point only to live canonical content', async () => {
   assert.match(robots, /User-agent:\s*\*/i);
   assert.match(robots, /Allow:\s*\//i);
   assert.match(robots, /Sitemap:\s*https:\/\/iptone\.co\.za\/sitemap\.xml/i);
+  for (const bot of ['GPTBot', 'OAI-SearchBot', 'Google-Extended', 'PerplexityBot', 'ClaudeBot']) {
+    assert.match(robots, new RegExp(`User-agent:\\s*${bot}`, 'i'), `${bot} should be explicitly allowed`);
+  }
   assert.doesNotMatch(robots, /replit\.dev|www\.iptone\.co\.za/i);
 
   assert.equal(llmsResponse.status, 200);
@@ -220,6 +277,7 @@ test('robots and llms.txt point only to live canonical content', async () => {
   const llms = await llmsResponse.text();
   assert.match(llms, /https:\/\/iptone\.co\.za/);
   assert.match(llms, /South Africa locations directory/);
+  assert.match(llms, /metadata directory/);
   assert.match(llms, /does not confirm service availability/);
   assert.doesNotMatch(llms, /replit\.dev|www\.iptone\.co\.za/i);
 
@@ -227,6 +285,11 @@ test('robots and llms.txt point only to live canonical content', async () => {
     [...llms.matchAll(/\]\((https:\/\/iptone\.co\.za[^)]+)\)/g)].map((match) => new URL(match[1]).pathname),
   )];
   assert.ok(references.length > 0, 'llms.txt should link to useful public resources');
+  assert.deepEqual(
+    [...paths].filter((pathname) => !references.includes(pathname)),
+    [],
+    'llms.txt should link to every live indexable route',
+  );
   const responses = await Promise.all(references.map(async (pathname) => ({
     pathname,
     response: await fetchResponse(pathname),

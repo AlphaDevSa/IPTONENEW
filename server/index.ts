@@ -11,12 +11,13 @@ import { createAuthRouter, createRateLimiter, hashPassword, loadAuthUser, requir
 import { createAdminEmailRouter, createAdminSmtpSettingsRouter, createOrderEmailRouter, seedDefaultAffiliateWelcomeTemplate, sendAffiliateWelcomeEmail } from './email';
 import { sendSubmissionNotification } from './submissionEmail';
 import { createAdminSubmissionEmailRouter } from './submissionEmailAdmin';
-import { createSeoMiddleware, createSitemapHandler } from './seo';
-import { isAffiliateLandingPath } from '../affiliateLandingPages';
+import { createLlmsHandler, createMetadataHandler, createSeoMiddleware, createSitemapHandler } from './seo';
+import { isAffiliateCommissionServicePath, isAffiliateLandingPath } from '../affiliateLandingPages';
 import { isValidTenDigitTelephone } from '../telephoneValidation';
 import { createAdminFormSubmissionRouter, createFormSubmissionRouter, purgeExpiredEnquirySubmissions } from './formSubmissions';
 import { blockCrossOriginApiMutations, protectApiAccess } from './apiSecurity';
 import { createKeywordClustersRouter } from './keywordClusters';
+import { createSeoMetadataRouter } from './seoMetadata';
 import { createSiteSearchRouter } from './siteSearch';
 
 const app = express();
@@ -99,6 +100,7 @@ const enquiryRetentionTimer = setInterval(purgeExpiredEnquiries, 5 * 60 * 1000);
 enquiryRetentionTimer.unref();
 app.use('/api/order-emails', createOrderEmailRouter(pool));
 app.use('/api/admin/keyword-clusters', createKeywordClustersRouter(pool));
+app.use('/api/admin/seo-metadata', createSeoMetadataRouter(pool, root));
 app.use('/api/site-search', createRateLimiter('public-site-search', 45, 60 * 1000), createSiteSearchRouter());
 
 const encryptionKey = () => crypto
@@ -135,6 +137,13 @@ const zarToCents = (value: unknown): number | null => {
   const [whole, fraction = ''] = text.split('.');
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
   return Number.isSafeInteger(cents) && cents > 0 && cents <= 100_000_000 ? cents : null;
+};
+
+const commissionPercentFrom = (value: unknown): number | null => {
+  const text = typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim() : '';
+  if (!/^\d{1,3}(?:\.\d{1,2})?$/.test(text)) return null;
+  const percent = Number(text);
+  return Number.isFinite(percent) && percent >= 0 && percent <= 100 ? percent : null;
 };
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
@@ -180,7 +189,8 @@ app.get('/api/referrals/me', requireUser, async (req, res) => {
         [profile.id],
       ),
       pool.query(
-        `SELECT id, amount_cents, currency, description, status, created_at, paid_at
+        `SELECT id, amount_cents, currency, description, status, created_at, paid_at,
+            sale_amount_cents, commission_rate_percent, service_path
          FROM referral_commissions WHERE profile_id = $1 ORDER BY created_at DESC`,
         [profile.id],
       ),
@@ -285,7 +295,7 @@ app.get('/api/admin/referrals', requireAdmin, async (_req, res) => {
     );
     const commissions = await pool.query(
       `SELECT c.id, c.profile_id, c.amount_cents, c.currency, c.description, c.status, c.created_at, c.paid_at,
-          c.sale_amount_cents, c.commission_rate_percent,
+          c.sale_amount_cents, c.commission_rate_percent, c.service_path,
           p.display_name, p.email, p.referral_code
        FROM referral_commissions c JOIN referral_profiles p ON p.id = c.profile_id
        ORDER BY c.created_at DESC`,
@@ -293,6 +303,60 @@ app.get('/api/admin/referrals', requireAdmin, async (_req, res) => {
     res.json({ referrals: result.rows, commissions: commissions.rows });
   } catch {
     res.status(500).json({ error: 'Unable to load the admin dashboard.' });
+  }
+});
+
+app.get('/api/admin/referral-service-rates', requireAdmin, async (_req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT profile_id, service_path, commission_percent, updated_at
+       FROM referral_service_commission_rates
+       ORDER BY profile_id, service_path`,
+    );
+    res.json({ serviceRates: result.rows });
+  } catch {
+    res.status(500).json({ error: 'Unable to load service commission rates. Apply the affiliate service commission database update and try again.' });
+  }
+});
+
+app.put('/api/admin/referrals/:id/service-rates', requireAdmin, async (req, res) => {
+  const profileId = Number(req.params.id);
+  const servicePath = validText(req.body?.servicePath, 300);
+  if (!Number.isSafeInteger(profileId) || profileId < 1) {
+    return res.status(400).json({ error: 'Invalid referral profile.' });
+  }
+  if (!isAffiliateCommissionServicePath(servicePath)) {
+    return res.status(400).json({ error: 'Choose a supported service.' });
+  }
+  const clearingRate = req.body?.commissionPercent === null;
+  const commissionPercent = clearingRate ? null : commissionPercentFrom(req.body?.commissionPercent);
+  if (!clearingRate && commissionPercent === null) {
+    return res.status(400).json({ error: 'Commission rate must be between 0 and 100 percent, with up to two decimal places.' });
+  }
+
+  try {
+    const profile = await pool.query('SELECT id FROM referral_profiles WHERE id = $1', [profileId]);
+    if (!profile.rowCount) return res.status(404).json({ error: 'Referral profile not found.' });
+
+    if (clearingRate) {
+      await pool.query(
+        'DELETE FROM referral_service_commission_rates WHERE profile_id = $1 AND service_path = $2',
+        [profileId, servicePath],
+      );
+      return res.json({ saved: true, removed: true, servicePath });
+    }
+
+    const result = await pool.query(
+      `INSERT INTO referral_service_commission_rates (profile_id, service_path, commission_percent, updated_at)
+       VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (profile_id, service_path)
+       DO UPDATE SET commission_percent = EXCLUDED.commission_percent, updated_at = NOW()
+       RETURNING profile_id, service_path, commission_percent, updated_at`,
+      [profileId, servicePath, commissionPercent],
+    );
+    res.json({ saved: true, serviceRate: result.rows[0] });
+  } catch {
+    res.status(500).json({ error: 'Unable to save the service commission rate.' });
   }
 });
 
@@ -398,6 +462,7 @@ app.post('/api/admin/commissions', requireAdmin, async (req, res) => {
   const calculationMode = req.body?.calculationMode === undefined ? 'manual' : req.body.calculationMode;
   const manualAmountCents = calculationMode === 'manual' ? zarToCents(req.body?.amount) : null;
   const saleAmountCents = calculationMode === 'sale' ? zarToCents(req.body?.saleAmount) : null;
+  const servicePath = calculationMode === 'sale' ? validText(req.body?.servicePath, 300) : null;
   const description = validText(req.body?.description, 240);
   if (!Number.isSafeInteger(profileId) || profileId < 1 || !description) {
     return res.status(400).json({ error: 'Enter a referral and a description.' });
@@ -410,6 +475,9 @@ app.post('/api/admin/commissions', requireAdmin, async (req, res) => {
   }
   if (calculationMode === 'sale' && saleAmountCents === null) {
     return res.status(400).json({ error: 'Enter a sale amount between R0.01 and R1,000,000.00.' });
+  }
+  if (calculationMode === 'sale' && !isAffiliateCommissionServicePath(servicePath)) {
+    return res.status(400).json({ error: 'Choose the service for this sale.' });
   }
 
   const client = await pool.connect();
@@ -426,11 +494,19 @@ app.post('/api/admin/commissions', requireAdmin, async (req, res) => {
 
     let amountCents: number;
     let rateSnapshot: number | null = null;
+    let servicePathSnapshot: string | null = null;
     if (calculationMode === 'sale') {
-      rateSnapshot = Number(profile.rows[0].commission_percent);
+      const serviceRate = await client.query<{ commission_percent: number | string }>(
+        `SELECT commission_percent
+         FROM referral_service_commission_rates
+         WHERE profile_id = $1 AND service_path = $2`,
+        [profileId, servicePath],
+      );
+      rateSnapshot = Number(serviceRate.rows[0]?.commission_percent ?? profile.rows[0].commission_percent);
+      servicePathSnapshot = servicePath;
       if (!Number.isFinite(rateSnapshot) || rateSnapshot <= 0 || rateSnapshot > 100) {
         await client.query('ROLLBACK');
-        return res.status(409).json({ error: 'Set a commission rate greater than 0% in the affiliate profile first.' });
+        return res.status(409).json({ error: 'Set a commission rate greater than 0% for this service or its affiliate profile first.' });
       }
       const rateBasisPoints = Math.round(rateSnapshot * 100);
       amountCents = Math.round((saleAmountCents! * rateBasisPoints) / 10_000);
@@ -444,8 +520,8 @@ app.post('/api/admin/commissions', requireAdmin, async (req, res) => {
 
     await client.query(
       `INSERT INTO referral_commissions
-         (profile_id, amount_cents, description, created_by, sale_amount_cents, commission_rate_percent)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
+         (profile_id, amount_cents, description, created_by, sale_amount_cents, commission_rate_percent, service_path)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [
         profileId,
         amountCents,
@@ -453,10 +529,11 @@ app.post('/api/admin/commissions', requireAdmin, async (req, res) => {
         (req as AuthRequest).authUser!.id,
         calculationMode === 'sale' ? saleAmountCents : null,
         rateSnapshot,
+        servicePathSnapshot,
       ],
     );
     await client.query('COMMIT');
-    res.status(201).json({ saved: true, amountCents, saleAmountCents, commissionRatePercent: rateSnapshot });
+    res.status(201).json({ saved: true, amountCents, saleAmountCents, commissionRatePercent: rateSnapshot, servicePath: servicePathSnapshot });
   } catch {
     await client.query('ROLLBACK').catch(() => undefined);
     res.status(500).json({ error: 'Unable to add commission.' });
@@ -539,11 +616,14 @@ app.use((req, res, next) => {
 });
 
 app.get('/sitemap.xml', createSitemapHandler);
+app.get('/metadata.json', createMetadataHandler(root, pool));
+app.get('/llms.txt', createLlmsHandler(root, pool));
 
 if (process.env.NODE_ENV === 'production') {
   const distPath = path.join(root, 'dist');
   app.use(createSeoMiddleware({
     root,
+    pool,
     loadIndexHtml: () => readFile(path.join(distPath, 'index.html'), 'utf8'),
   }));
   app.use(express.static(distPath));
@@ -559,6 +639,7 @@ if (process.env.NODE_ENV === 'production') {
   });
   app.use(createSeoMiddleware({
     root,
+    pool,
     loadIndexHtml: () => readFile(path.join(root, 'index.html'), 'utf8'),
     transformIndexHtml: (url, html) => vite.transformIndexHtml(url, html),
   }));
