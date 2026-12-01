@@ -44,6 +44,7 @@ const NumberPortingPage = lazy(() => import('./NumberPortingPage'));
 const ContactPage = lazy(() => import('./ContactPage'));
 const PrivacyPolicyPage = lazy(() => import('./PrivacyPolicyPage'));
 const TermsAndConditionsPage = lazy(() => import('./TermsAndConditionsPage'));
+const SupportPolicyPage = lazy(() => import('./SupportPolicyPage'));
 const VitalPBXPage = lazy(() => import('./VitalPBXPage'));
 const VodiaPage = lazy(() => import('./VodiaPage'));
 const UCXPage = lazy(() => import('./UCXPage'));
@@ -409,6 +410,11 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     description: 'Review IPT One\'s Terms & Conditions. Understand your rights and obligations regarding the use of our services.',
     keywords: "Terms and Conditions, Service Agreement, Legal Terms, Customer Rights, Telecoms Contract, Acceptable Use Policy, SLA",
   },
+  '/support-policy': {
+    title: 'Support Policy | Response Times and SLAs | IPT One Telecoms',
+    description: 'Read IPT One Telecoms’ support response policy: standard responses within 24 hours, eligible SLA responses within 12 hours, and third-party provider response targets.',
+    keywords: 'IPT One support policy, telecoms support response time, 24-hour support response, 12-hour SLA response, third-party provider support, South Africa telecoms support',
+  },
   '404': {
     title: '404 - Page Not Found | IPT One Telecoms',
     description: '404 - Page Not Found. Return to IPT One to explore reliable Business VoIP, Hosted PBX & Connectivity solutions.',
@@ -458,6 +464,7 @@ export const routeComponents: { [key: string]: React.LazyExoticComponent<React.C
   '/contact': ContactPage,
   '/privacy-policy': PrivacyPolicyPage,
   '/terms-and-conditions': TermsAndConditionsPage,
+  '/support-policy': SupportPolicyPage,
   '/services/hosted-pbx/vitalpbx': VitalPBXPage,
   '/services/hosted-pbx/vodia': VodiaPage,
   '/services/hosted-pbx/ucx': UCXPage,

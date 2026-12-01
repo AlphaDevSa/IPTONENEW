@@ -49,6 +49,7 @@ import AboutPage from '../AboutPage';
 import ContactPage from '../ContactPage';
 import PrivacyPolicyPage from '../PrivacyPolicyPage';
 import TermsAndConditionsPage from '../TermsAndConditionsPage';
+import SupportPolicyPage from '../SupportPolicyPage';
 import LandlineLandingPage from '../LandlineLandingPage';
 import FAQPage from '../FAQPage';
 import PartnersPage from '../PartnersPage';
@@ -68,6 +69,7 @@ const crawlablePages: Record<string, React.ComponentType<any>> = {
   '/contact': ContactPage,
   '/privacy-policy': PrivacyPolicyPage,
   '/terms-and-conditions': TermsAndConditionsPage,
+  '/support-policy': SupportPolicyPage,
   '/landline-deal': LandlineLandingPage,
   '/faq': FAQPage,
   '/partners': PartnersPage,

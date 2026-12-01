@@ -104,6 +104,7 @@
     { "path": "/partners/wholesale", "loc": "https://iptone.co.za/partners/wholesale", "lastmod": "2026-11-07", "changefreq": "weekly", "priority": 0.9 },
     { "path": "/faq", "loc": "https://iptone.co.za/faq", "lastmod": "2026-11-07", "changefreq": "monthly", "priority": 0.8 },
     { "path": "/privacy-policy", "loc": "https://iptone.co.za/privacy-policy", "lastmod": "2026-11-07", "changefreq": "yearly", "priority": 0.5 },
-    { "path": "/terms-and-conditions", "loc": "https://iptone.co.za/terms-and-conditions", "lastmod": "2026-11-07", "changefreq": "yearly", "priority": 0.5 }
+    { "path": "/terms-and-conditions", "loc": "https://iptone.co.za/terms-and-conditions", "lastmod": "2026-11-07", "changefreq": "yearly", "priority": 0.5 },
+    { "path": "/support-policy", "loc": "https://iptone.co.za/support-policy", "lastmod": "2026-12-01", "changefreq": "yearly", "priority": 0.5 }
   ]
 }

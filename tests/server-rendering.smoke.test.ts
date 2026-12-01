@@ -266,6 +266,12 @@ const pages = [
     internalLink: '/partners/wholesale',
     formCount: 1,
   },
+  {
+    path: '/support-policy',
+    heading: 'Support Policy',
+    copy: 'Our standard support response target is within 24 hours after we receive your support request.',
+    formCount: 0,
+  },
 ] as const;
 
 const fetchPage = async (pathname: string) => {
@@ -446,6 +452,18 @@ for (const page of pages) {
     assertPageMarkup(rootMarkup, page);
   });
 }
+
+test('support policy explains SLA and third-party timing and follows Terms in the footer', async () => {
+  const html = await fetchPage('/support-policy');
+  const rootMarkup = extractRootMarkup(html);
+  const text = plainText(rootMarkup);
+  assert.match(text, /response target may be reduced to within 12 hours/i);
+  assert.match(text, /standard 24-hour response target for that provider/i);
+  assert.match(
+    rootMarkup,
+    /<button[^>]*>Terms &amp; Conditions<\/button><\/li>\s*<li><button[^>]*>Support Policy<\/button>/,
+  );
+});
 
 test('service and category hubs render their content before JavaScript', async () => {
   for (const pathname of ['/services', '/connectivity', '/partners']) {

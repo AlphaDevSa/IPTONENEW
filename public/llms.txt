@@ -109,6 +109,7 @@ These pages explain the geographic numbering area associated with each listed co
 - [Sitemap](https://iptone.co.za/sitemap.xml): Full XML index of indexable pages.
 - [Privacy Policy](https://iptone.co.za/privacy-policy): How IPT One Telecoms handles personal information (POPIA compliant).
 - [Terms and Conditions](https://iptone.co.za/terms-and-conditions): Service agreement, acceptable use and SLA.
+- [Support Policy](https://iptone.co.za/support-policy): Support response targets, including 24-hour standard, eligible 12-hour SLA, and third-party provider response times.
 - [Wholesale Voice Rates](https://iptone.co.za/partners/wholesale/voice-rates): Wholesale termination rates for partners.
 - [VoIP Billing Platform](https://iptone.co.za/partners/wholesale/billing-platform): Carrier-grade billing for wholesale partners.
 
