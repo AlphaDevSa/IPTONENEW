@@ -1,3 +1,5 @@
+import { customerOrderEmailFooter } from './orderEmailCatalog';
+
 export const websiteEmailTemplateCatalog = [
   { key: 'coverage-check', label: 'Coverage check' },
   { key: 'contact', label: 'Contact enquiry' },
@@ -29,12 +31,23 @@ const defaultSalesBody = `<!doctype html><html lang="en"><body style="margin:0;p
   </main>
 </body></html>`;
 
+const websiteCustomerEmailFooterRow = customerOrderEmailFooter.replaceAll('admin@iptone.co.za', 'info@iptone.co.za');
+const websiteCustomerEmailFooterContent = websiteCustomerEmailFooterRow
+  .replace(/^<tr><td[^>]*>/i, '')
+  .replace(/<\/td><\/tr>$/i, '');
+
+export const websiteCustomerEmailFooterBlock = `<div data-iptone-customer-footer="true" style="margin:24px auto;max-width:600px;padding:20px 28px;background:#f8fafc;color:#475569;font-family:Arial,sans-serif;font-size:13px;line-height:1.7">${websiteCustomerEmailFooterContent}</div>`;
+
+const websiteCustomerEmailLogo = `<div data-iptone-customer-logo="true" style="padding:22px 28px;border-bottom:1px solid #e2e8f0"><img src="https://iptone.co.za/images/Logo2.png" width="145" alt="IPT One Telecoms" style="display:block;max-width:145px;height:auto"></div>`;
+
 const defaultCustomerBody = `<!doctype html><html lang="en"><body style="margin:0;padding:24px;background:#f1f5f9;font-family:Arial,sans-serif;color:#172033">
   <main style="max-width:640px;margin:auto;padding:24px;background:#fff;border:1px solid #e2e8f0;border-radius:12px">
+    ${websiteCustomerEmailLogo}
     <h1 style="font-size:20px;margin:0 0 12px">We received your request</h1>
     <p style="margin:0 0 18px;color:#475569">This is a copy of your {{request_type}} submitted to IPT One. Our team will review it and contact you.</p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">{{fields_html}}</table>
   </main>
+  ${websiteCustomerEmailFooterBlock}
 </body></html>`;
 
 const formKeySet = new Set<string>(websiteEmailTemplateCatalog.map(({ key }) => key));
@@ -91,6 +104,36 @@ export const defaultWebsiteEmailTemplate = (
     htmlBody: recipient === 'sales' ? defaultSalesBody : defaultCustomerBody,
     updatedAt: null,
   };
+};
+
+export const ensureWebsiteCustomerEmailBranding = (html: string) => {
+  let result = html.replaceAll('admin@iptone.co.za', 'info@iptone.co.za');
+
+  const markedFooterRow = /<tr><td[^>]*data-iptone-customer-footer=["']true["'][\s\S]*?<\/td><\/tr>/i;
+  const markedFooterBlock = /<div[^>]*data-iptone-customer-footer=["']true["'][\s\S]*?<\/div>/i;
+  if (markedFooterRow.test(result)) {
+    result = result.replace(markedFooterRow, websiteCustomerEmailFooterRow);
+  } else if (markedFooterBlock.test(result)) {
+    result = result.replace(markedFooterBlock, websiteCustomerEmailFooterBlock);
+  } else if (/<\/main>/i.test(result)) {
+    result = result.replace(/<\/main>/i, `${websiteCustomerEmailFooterBlock}</main>`);
+  } else if (/<\/body>/i.test(result)) {
+    result = result.replace(/<\/body>/i, `${websiteCustomerEmailFooterBlock}</body>`);
+  } else {
+    result = `${result}${websiteCustomerEmailFooterBlock}`;
+  }
+
+  const hasLogo = /data-iptone-customer-logo=["']true["']|(?:Logo2\.png|ipt-one-logo\.webp)/i.test(result);
+  if (!hasLogo) {
+    if (/<main\b[^>]*>/i.test(result)) {
+      result = result.replace(/<main\b[^>]*>/i, (openingTag) => `${openingTag}${websiteCustomerEmailLogo}`);
+    } else if (/<body\b[^>]*>/i.test(result)) {
+      result = result.replace(/<body\b[^>]*>/i, (openingTag) => `${openingTag}${websiteCustomerEmailLogo}`);
+    } else {
+      result = `${websiteCustomerEmailLogo}${result}`;
+    }
+  }
+  return result;
 };
 
 const escapeHtml = (value: string) => value
@@ -201,6 +244,9 @@ export const renderWebsiteEmailTemplate = (
     && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
   ))?.[1] as string | undefined;
   const rows = submissionRows(fields, recipient === 'sales');
+  const templateBody = recipient === 'customer'
+    ? ensureWebsiteCustomerEmailBranding(template.htmlBody)
+    : template.htmlBody;
   const variables: Record<string, string> = {
     form_label: websiteEmailFormLabel(formKey),
     submission_subject: (submissionSubject || subjectValue || fields.service || fields.interest || 'Website form').toString().replace(/[\r\n]+/g, ' ').slice(0, 180),
@@ -222,7 +268,7 @@ export const renderWebsiteEmailTemplate = (
   );
   return {
     subject: replace(template.subject, false).replace(/[\r\n]+/g, ' ').slice(0, 200),
-    html: replace(template.htmlBody, true),
-    text: replace(template.htmlBody, false).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
+    html: replace(templateBody, true),
+    text: replace(templateBody, false).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
   };
 };

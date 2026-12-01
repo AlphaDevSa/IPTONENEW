@@ -141,6 +141,9 @@ const WebsiteEmailTemplateManager: React.FC = () => {
         Customer copies are currently sent for service and wholesale enquiries. Coverage and contact forms continue to notify sales only.
         Values entered by visitors are escaped before being inserted into your HTML template.
       </p>
+      <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-700">
+        Customer templates include the IPT One logo and the same contact footer used in Order Emails, with <strong>info@iptone.co.za</strong> and the existing WhatsApp contacts.
+      </p>
       {error && <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {notice && <p role="status" className="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{notice}</p>}
 

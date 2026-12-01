@@ -5,6 +5,7 @@ import { requireAdmin, createRateLimiter, type AuthRequest } from './auth';
 import { createSmtpTransporter, emailPattern, getSmtpStatus, resolveSmtpConfig } from './smtpSettings';
 import {
   defaultWebsiteEmailTemplate,
+  ensureWebsiteCustomerEmailBranding,
   isWebsiteEmailFormKey,
   renderWebsiteEmailTemplate,
   websiteEmailSampleFields,
@@ -52,7 +53,9 @@ export function createAdminSubmissionEmailRouter(pool: Pool) {
             ...defaultWebsiteEmailTemplate(key, recipient),
             ...(row ? {
               subject: row.subject,
-              htmlBody: row.html_body,
+              htmlBody: recipient === 'customer'
+                ? ensureWebsiteCustomerEmailBranding(row.html_body)
+                : row.html_body,
               updatedAt: row.updated_at,
             } : {}),
           };
@@ -76,6 +79,9 @@ export function createAdminSubmissionEmailRouter(pool: Pool) {
     }
     const input = parseTemplateInput(request.body || {});
     if (!input) return response.status(400).json({ error: 'Provide an email subject and HTML body under 30,000 characters.' });
+    const htmlBody = recipient === 'customer'
+      ? ensureWebsiteCustomerEmailBranding(input.htmlBody)
+      : input.htmlBody;
     try {
       const result = await pool.query<{
         form_key: string;
@@ -90,7 +96,7 @@ export function createAdminSubmissionEmailRouter(pool: Pool) {
          DO UPDATE SET subject = EXCLUDED.subject, html_body = EXCLUDED.html_body,
                        updated_by = EXCLUDED.updated_by, updated_at = NOW()
          RETURNING form_key, recipient_type, subject, html_body, updated_at`,
-        [formKey, recipient, input.subject, input.htmlBody, (request as AuthRequest).authUser!.id],
+         [formKey, recipient, input.subject, htmlBody, (request as AuthRequest).authUser!.id],
       );
       response.json({ template: result.rows[0] });
     } catch {

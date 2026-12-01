@@ -78,6 +78,11 @@ test('admin website email templates load defaults, save changes, and validate te
     assert.equal(initial.smtpConfigured, false);
     assert.ok(initial.templates.find((template) =>
       template.formKey === 'coverage-check' && template.recipient === 'sales')?.htmlBody.includes('{{fields_html}}'));
+    const defaultCustomer = initial.templates.find((template) =>
+      template.formKey === 'coverage-check' && template.recipient === 'customer')?.htmlBody || '';
+    assert.ok(defaultCustomer.includes('https://iptone.co.za/images/Logo2.png'));
+    assert.ok(defaultCustomer.includes('info@iptone.co.za'));
+    assert.ok(!defaultCustomer.includes('admin@iptone.co.za'));
 
     const saveResponse = await fetch(`${baseUrl}/api/admin/submission-email-templates/coverage-check/sales`, {
       method: 'PUT',
@@ -89,6 +94,17 @@ test('admin website email templates load defaults, save changes, and validate te
     const reloaded = await (await fetch(`${baseUrl}/api/admin/submission-email-templates`)).json() as typeof initial;
     assert.equal(reloaded.templates.find((template) =>
       template.formKey === 'coverage-check' && template.recipient === 'sales')?.subject, 'Coverage received: {{city}}');
+
+    const saveCustomerResponse = await fetch(`${baseUrl}/api/admin/submission-email-templates/service-inquiry/customer`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject: 'We received your request', htmlBody: '<html><body><main><h1>Custom customer message</h1></main></body></html>' }),
+    });
+    assert.equal(saveCustomerResponse.status, 200);
+    const customerHtml = saved.get('service-inquiry:customer')?.html_body || '';
+    assert.ok(customerHtml.includes('Logo2.png'));
+    assert.ok(customerHtml.includes('info@iptone.co.za'));
+    assert.ok(!customerHtml.includes('admin@iptone.co.za'));
 
     const invalidResponse = await fetch(`${baseUrl}/api/admin/submission-email-templates/not-a-form/sales`, {
       method: 'PUT',

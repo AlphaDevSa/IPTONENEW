@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   defaultWebsiteEmailTemplate,
+  ensureWebsiteCustomerEmailBranding,
   getWebsiteEmailFormKey,
   renderWebsiteEmailTemplate,
   websiteEmailSampleFields,
@@ -56,4 +57,29 @@ test('customer templates omit privacy fields and have useful category-specific d
   assert.match(rendered.subject, /service enquiry about Hosted PBX/);
   assert.match(rendered.html, /We received your request/);
   assert.doesNotMatch(rendered.html, /accepted/);
+});
+
+test('customer website templates include the IPT One logo and Order Emails contact footer', () => {
+  for (const form of Object.keys(websiteEmailSampleFields) as (keyof typeof websiteEmailSampleFields)[]) {
+    const template = defaultWebsiteEmailTemplate(form, 'customer');
+    const rendered = renderWebsiteEmailTemplate(template, websiteEmailSampleFields[form], `/${form}`, form, 'customer');
+    assert.match(rendered.html, /https:\/\/iptone\.co\.za\/images\/Logo2\.png/);
+    assert.match(rendered.html, /info@iptone\.co\.za/);
+    assert.match(rendered.html, /0735491101/);
+    assert.match(rendered.html, /0836000152/);
+    assert.doesNotMatch(rendered.html, /admin@iptone\.co\.za/);
+    assert.match(rendered.text, /info@iptone\.co\.za/);
+  }
+});
+
+test('saved customer bodies are branded consistently and only have one footer and logo', () => {
+  const existingBody = '<!doctype html><html><body><main><h1>Custom reply</h1><p>{{customer_name}}</p></main></body></html>';
+  const first = ensureWebsiteCustomerEmailBranding(existingBody);
+  const repeated = ensureWebsiteCustomerEmailBranding(first);
+  assert.match(repeated, /data-iptone-customer-logo="true"/);
+  assert.match(repeated, /data-iptone-customer-footer="true"/);
+  assert.match(repeated, /mailto:info@iptone\.co\.za/);
+  assert.doesNotMatch(repeated, /admin@iptone\.co\.za/);
+  assert.equal((repeated.match(/data-iptone-customer-footer="true"/g) || []).length, 1);
+  assert.equal((repeated.match(/data-iptone-customer-logo="true"/g) || []).length, 1);
 });
