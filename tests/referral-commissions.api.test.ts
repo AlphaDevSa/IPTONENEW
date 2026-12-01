@@ -1,0 +1,251 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import express from 'express';
+import type { Pool } from 'pg';
+import { test } from 'node:test';
+import type { AuthRequest } from '../server/auth';
+import { createAdminReferralCommissionRouter } from '../server/referralCommissions';
+
+type SavedCommission = {
+  profileId: number;
+  amountCents: number;
+  description: string;
+  createdBy: string;
+  saleAmountCents: number | null;
+  commissionRatePercent: number | null;
+  servicePath: string | null;
+};
+
+const makePool = (affiliateRate = '5') => {
+  const serviceRates = new Map<string, string>();
+  const commissions: SavedCommission[] = [];
+  const queries: string[] = [];
+  const profileExists = true;
+  const rateKey = (profileId: unknown, servicePath: unknown) => `${profileId}:${servicePath}`;
+
+  const pool = {
+    query: async (sql: string, values: unknown[] = []) => {
+      queries.push(sql);
+      if (sql.includes('SELECT id FROM referral_profiles')) {
+        return { rows: profileExists ? [{ id: values[0] }] : [], rowCount: profileExists ? 1 : 0 };
+      }
+      if (sql.includes('INSERT INTO referral_service_commission_rates')) {
+        const [profileId, servicePath, rate] = values;
+        const row = {
+          profile_id: profileId,
+          service_path: servicePath,
+          commission_percent: String(rate),
+          updated_at: new Date().toISOString(),
+        };
+        serviceRates.set(rateKey(profileId, servicePath), String(rate));
+        return { rows: [row], rowCount: 1 };
+      }
+      if (sql.includes('DELETE FROM referral_service_commission_rates')) {
+        serviceRates.delete(rateKey(values[0], values[1]));
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes('FROM referral_service_commission_rates')) {
+        return {
+          rows: [...serviceRates.entries()].map(([key, commission_percent]) => {
+            const [profile_id, ...pathParts] = key.split(':');
+            return { profile_id: Number(profile_id), service_path: pathParts.join(':'), commission_percent };
+          }),
+          rowCount: serviceRates.size,
+        };
+      }
+      throw new Error(`Unexpected pool query: ${sql}`);
+    },
+    connect: async () => ({
+      query: async (sql: string, values: unknown[] = []) => {
+        queries.push(sql);
+        if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [], rowCount: 0 };
+        if (sql.includes('SELECT commission_percent FROM referral_profiles')) {
+          return { rows: [{ commission_percent: affiliateRate }], rowCount: 1 };
+        }
+        if (sql.includes('FROM referral_service_commission_rates')) {
+          const rate = serviceRates.get(rateKey(values[0], values[1]));
+          return { rows: rate === undefined ? [] : [{ commission_percent: rate }], rowCount: rate === undefined ? 0 : 1 };
+        }
+        if (sql.includes('INSERT INTO referral_commissions')) {
+          const [profileId, amountCents, description, createdBy, saleAmountCents, commissionRatePercent, servicePath] = values;
+          commissions.push({
+            profileId: Number(profileId),
+            amountCents: Number(amountCents),
+            description: String(description),
+            createdBy: String(createdBy),
+            saleAmountCents: saleAmountCents === null ? null : Number(saleAmountCents),
+            commissionRatePercent: commissionRatePercent === null ? null : Number(commissionRatePercent),
+            servicePath: servicePath === null ? null : String(servicePath),
+          });
+          return { rows: [], rowCount: 1 };
+        }
+        throw new Error(`Unexpected client query: ${sql}`);
+      },
+      release: () => undefined,
+    }),
+  };
+
+  return { pool: pool as unknown as Pool, serviceRates, commissions, queries };
+};
+
+const withApi = async (pool: Pool, run: (baseUrl: string) => Promise<void>) => {
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', (request, _response, next) => {
+    (request as AuthRequest).authUser = {
+      id: 'admin-user',
+      email: 'admin@example.test',
+      first_name: 'Admin',
+      last_name: 'Test',
+      whatsapp_number: '',
+      role: 'admin',
+      is_active: true,
+      email_verified_at: null,
+    };
+    next();
+  });
+  app.use('/api/admin', createAdminReferralCommissionRouter(pool));
+
+  const server = createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address() as AddressInfo;
+  const previousAdminEmail = process.env.ADMIN_EMAIL;
+  process.env.ADMIN_EMAIL = 'admin@example.test';
+  try {
+    await run(`http://127.0.0.1:${address.port}`);
+  } finally {
+    if (previousAdminEmail === undefined) delete process.env.ADMIN_EMAIL;
+    else process.env.ADMIN_EMAIL = previousAdminEmail;
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+};
+
+const putServiceRate = (baseUrl: string, servicePath: string, commissionPercent: number | null) =>
+  fetch(`${baseUrl}/api/admin/referrals/1/service-rates`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ servicePath, commissionPercent }),
+  });
+
+const postCommission = (baseUrl: string, body: Record<string, unknown>) =>
+  fetch(`${baseUrl}/api/admin/commissions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+const saleDetails = (servicePath: string, saleAmount = '1000') => ({
+  profileId: 1,
+  calculationMode: 'sale',
+  servicePath,
+  saleAmount,
+  description: 'API commission regression test',
+});
+
+test('sale commission uses the service-specific rate and preserves its snapshot after a rate change', async () => {
+  const { pool, commissions } = makePool('5');
+  await withApi(pool, async (baseUrl) => {
+    const servicePath = '/services/hosted-pbx';
+    const setRate = await putServiceRate(baseUrl, servicePath, 7.5);
+    assert.equal(setRate.status, 200);
+
+    const created = await postCommission(baseUrl, saleDetails(servicePath));
+    assert.equal(created.status, 201);
+    assert.deepEqual(await created.json(), {
+      saved: true,
+      amountCents: 7500,
+      saleAmountCents: 100000,
+      commissionRatePercent: 7.5,
+      servicePath,
+    });
+
+    const changedRate = await putServiceRate(baseUrl, servicePath, 9.25);
+    assert.equal(changedRate.status, 200);
+    assert.deepEqual(commissions[0], {
+      profileId: 1,
+      amountCents: 7500,
+      description: 'API commission regression test',
+      createdBy: 'admin-user',
+      saleAmountCents: 100000,
+      commissionRatePercent: 7.5,
+      servicePath,
+    });
+  });
+});
+
+test('sale commission falls back to the affiliate-wide rate when no service override exists', async () => {
+  const { pool, commissions } = makePool('4.25');
+  await withApi(pool, async (baseUrl) => {
+    const response = await postCommission(baseUrl, saleDetails('/services/sip-trunks', '2000'));
+    assert.equal(response.status, 201);
+    assert.deepEqual(await response.json(), {
+      saved: true,
+      amountCents: 8500,
+      saleAmountCents: 200000,
+      commissionRatePercent: 4.25,
+      servicePath: '/services/sip-trunks',
+    });
+    assert.equal(commissions[0].commissionRatePercent, 4.25);
+  });
+});
+
+test('a zero service override blocks fallback to the affiliate-wide rate', async () => {
+  const { pool, commissions } = makePool('5');
+  await withApi(pool, async (baseUrl) => {
+    const servicePath = '/services/hosted-pbx';
+    assert.equal((await putServiceRate(baseUrl, servicePath, 0)).status, 200);
+    const response = await postCommission(baseUrl, saleDetails(servicePath));
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), {
+      error: 'Set a commission rate greater than 0% for this service or its affiliate profile first.',
+    });
+    assert.equal(commissions.length, 0);
+  });
+});
+
+test('unsupported service paths are rejected for both rate settings and sale commissions', async () => {
+  const { pool, commissions } = makePool();
+  await withApi(pool, async (baseUrl) => {
+    const invalidRate = await putServiceRate(baseUrl, '/services/not-a-service', 8);
+    assert.equal(invalidRate.status, 400);
+    assert.deepEqual(await invalidRate.json(), { error: 'Choose a supported service.' });
+
+    const invalidSale = await postCommission(baseUrl, saleDetails('/services/not-a-service'));
+    assert.equal(invalidSale.status, 400);
+    assert.deepEqual(await invalidSale.json(), { error: 'Choose the service for this sale.' });
+    assert.equal(commissions.length, 0);
+  });
+});
+
+test('manual commission entries do not read or store service-rate settings', async () => {
+  const { pool, commissions, queries } = makePool('5');
+  await withApi(pool, async (baseUrl) => {
+    assert.equal((await putServiceRate(baseUrl, '/services/hosted-pbx', 25)).status, 200);
+    queries.length = 0;
+
+    const response = await postCommission(baseUrl, {
+      profileId: 1,
+      amount: '12.34',
+      description: 'Manual adjustment',
+    });
+    assert.equal(response.status, 201);
+    assert.deepEqual(await response.json(), {
+      saved: true,
+      amountCents: 1234,
+      saleAmountCents: null,
+      commissionRatePercent: null,
+      servicePath: null,
+    });
+    assert.equal(queries.some((sql) => sql.includes('FROM referral_service_commission_rates')), false);
+    assert.deepEqual(commissions[0], {
+      profileId: 1,
+      amountCents: 1234,
+      description: 'Manual adjustment',
+      createdBy: 'admin-user',
+      saleAmountCents: null,
+      commissionRatePercent: null,
+      servicePath: null,
+    });
+  });
+});
