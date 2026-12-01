@@ -40,7 +40,7 @@ const SupportPolicyPage: React.FC = () => (
         </div>
       }
     >
-      <Button as="a" href="mailto:info@iptone.co.za" size="lg" className="font-bold shadow-lg shadow-brand-green/20">
+      <Button as="a" href="mailto:support@iptone.co.za" size="lg" className="font-bold shadow-lg shadow-brand-green/20">
         Contact Support
       </Button>
     </Hero>
@@ -93,8 +93,8 @@ const SupportPolicyPage: React.FC = () => (
           <h2 id="contact-support" className="text-2xl font-bold">Contact IPT One Support</h2>
           <p className="mt-2 text-gray-300">For support requests, contact us by email or phone.</p>
           <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
-            <a className="font-semibold text-brand-green hover:underline" href="mailto:info@iptone.co.za">info@iptone.co.za</a>
-            <a className="font-semibold text-brand-green hover:underline" href="tel:+27120048444">+27 12 004 8444</a>
+            <a className="font-semibold text-brand-green hover:underline" href="mailto:support@iptone.co.za">support@iptone.co.za</a>
+            <a className="font-semibold text-brand-green hover:underline" href="tel:+27836000152">Tel: 0836000152</a>
           </div>
         </section>
       </div>

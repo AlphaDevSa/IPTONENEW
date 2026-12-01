@@ -459,6 +459,9 @@ test('support policy explains SLA and third-party timing and follows Terms in th
   const text = plainText(rootMarkup);
   assert.match(text, /response target may be reduced to within 12 hours/i);
   assert.match(text, /standard 24-hour response target for that provider/i);
+  assert.ok(text.includes('support@iptone.co.za'));
+  assert.ok(text.includes('Tel: 0836000152'));
+  assert.ok(rootMarkup.includes('href="tel:+27836000152"'));
   assert.match(
     rootMarkup,
     /<button[^>]*>Terms &amp; Conditions<\/button><\/li>\s*<li><button[^>]*>Support Policy<\/button>/,
