@@ -24,6 +24,50 @@ const commissionPercentFrom = (value: unknown): number | null => {
 export function createAdminReferralCommissionRouter(pool: Pool) {
   const router = Router();
 
+  router.get('/referrals', requireAdmin, async (_req, res) => {
+    try {
+      const result = await pool.query(
+        `SELECT p.id, p.referral_code, p.landing_path, p.display_name, p.email, p.company_name, p.phone, p.commission_percent, p.is_active, p.created_at,
+            (SELECT COUNT(*)::int FROM referral_events e WHERE e.profile_id = p.id AND e.event_type = 'click') AS clicks,
+            (SELECT COUNT(*)::int FROM referral_events e WHERE e.profile_id = p.id AND e.event_type = 'lead') AS leads,
+            (SELECT COALESCE(SUM(c.amount_cents), 0)::bigint FROM referral_commissions c WHERE c.profile_id = p.id AND c.status <> 'paid') AS outstanding_cents,
+            (SELECT COALESCE(SUM(c.amount_cents), 0)::bigint FROM referral_commissions c WHERE c.profile_id = p.id AND c.status = 'paid') AS paid_cents
+         FROM referral_profiles p
+         ORDER BY p.created_at DESC`,
+      );
+      const commissions = await pool.query(
+        `SELECT c.id, c.profile_id, c.amount_cents, c.currency, c.description, c.status, c.created_at, c.paid_at,
+            c.sale_amount_cents, c.commission_rate_percent, c.service_path,
+            p.display_name, p.email, p.referral_code
+         FROM referral_commissions c JOIN referral_profiles p ON p.id = c.profile_id
+         ORDER BY c.created_at DESC`,
+      );
+      res.json({ referrals: result.rows, commissions: commissions.rows });
+    } catch {
+      res.status(500).json({ error: 'Unable to load the admin dashboard.' });
+    }
+  });
+
+  router.patch('/commissions/:id', requireAdmin, async (req, res) => {
+    const id = Number(req.params.id);
+    const status = req.body?.status;
+    if (!Number.isSafeInteger(id) || id < 1 || !['pending', 'approved', 'paid'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid commission update.' });
+    }
+    try {
+      const result = await pool.query(
+        `UPDATE referral_commissions SET status = $1, updated_at = NOW(),
+           paid_at = CASE WHEN $1 = 'paid' THEN COALESCE(paid_at, NOW()) ELSE NULL END
+         WHERE id = $2 RETURNING id`,
+        [status, id],
+      );
+      if (!result.rowCount) return res.status(404).json({ error: 'Commission not found.' });
+      res.json({ saved: true });
+    } catch {
+      res.status(500).json({ error: 'Unable to update commission.' });
+    }
+  });
+
   router.get('/referral-service-rates', requireAdmin, async (_req, res) => {
     try {
       const result = await pool.query(

@@ -8,6 +8,7 @@ import type { AuthRequest } from '../server/auth';
 import { createAdminReferralCommissionRouter } from '../server/referralCommissions';
 
 type SavedCommission = {
+  id: number;
   profileId: number;
   amountCents: number;
   description: string;
@@ -15,6 +16,8 @@ type SavedCommission = {
   saleAmountCents: number | null;
   commissionRatePercent: number | null;
   servicePath: string | null;
+  status: 'pending' | 'approved' | 'paid';
+  paidAt: string | null;
 };
 
 const makePool = (affiliateRate = '5') => {
@@ -27,6 +30,60 @@ const makePool = (affiliateRate = '5') => {
   const pool = {
     query: async (sql: string, values: unknown[] = []) => {
       queries.push(sql);
+      if (sql.includes('FROM referral_profiles p') && sql.includes('outstanding_cents')) {
+        const outstandingCents = commissions
+          .filter((commission) => commission.status !== 'paid')
+          .reduce((total, commission) => total + commission.amountCents, 0);
+        const paidCents = commissions
+          .filter((commission) => commission.status === 'paid')
+          .reduce((total, commission) => total + commission.amountCents, 0);
+        return {
+          rows: [{
+            id: 1,
+            referral_code: 'AFFILIATE1',
+            landing_path: '/',
+            display_name: 'Affiliate One',
+            email: 'affiliate@example.test',
+            company_name: null,
+            phone: '0123456789',
+            commission_percent: affiliateRate,
+            is_active: true,
+            clicks: 0,
+            leads: 0,
+            outstanding_cents: outstandingCents,
+            paid_cents: paidCents,
+          }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('FROM referral_commissions c JOIN referral_profiles p')) {
+        return {
+          rows: commissions.map((commission) => ({
+            id: commission.id,
+            profile_id: commission.profileId,
+            amount_cents: commission.amountCents,
+            currency: 'ZAR',
+            description: commission.description,
+            status: commission.status,
+            paid_at: commission.paidAt,
+            sale_amount_cents: commission.saleAmountCents,
+            commission_rate_percent: commission.commissionRatePercent,
+            service_path: commission.servicePath,
+            display_name: 'Affiliate One',
+            email: 'affiliate@example.test',
+            referral_code: 'AFFILIATE1',
+          })),
+          rowCount: commissions.length,
+        };
+      }
+      if (sql.includes('UPDATE referral_commissions SET status =')) {
+        const [status, id] = values as ['pending' | 'approved' | 'paid', number];
+        const commission = commissions.find((entry) => entry.id === Number(id));
+        if (!commission) return { rows: [], rowCount: 0 };
+        commission.status = status;
+        commission.paidAt = status === 'paid' ? commission.paidAt ?? new Date().toISOString() : null;
+        return { rows: [{ id: commission.id }], rowCount: 1 };
+      }
       if (sql.includes('SELECT id FROM referral_profiles')) {
         return { rows: profileExists ? [{ id: values[0] }] : [], rowCount: profileExists ? 1 : 0 };
       }
@@ -70,6 +127,7 @@ const makePool = (affiliateRate = '5') => {
         if (sql.includes('INSERT INTO referral_commissions')) {
           const [profileId, amountCents, description, createdBy, saleAmountCents, commissionRatePercent, servicePath] = values;
           commissions.push({
+            id: commissions.length + 1,
             profileId: Number(profileId),
             amountCents: Number(amountCents),
             description: String(description),
@@ -77,6 +135,8 @@ const makePool = (affiliateRate = '5') => {
             saleAmountCents: saleAmountCents === null ? null : Number(saleAmountCents),
             commissionRatePercent: commissionRatePercent === null ? null : Number(commissionRatePercent),
             servicePath: servicePath === null ? null : String(servicePath),
+            status: 'pending',
+            paidAt: null,
           });
           return { rows: [], rowCount: 1 };
         }
@@ -135,6 +195,22 @@ const postCommission = (baseUrl: string, body: Record<string, unknown>) =>
     body: JSON.stringify(body),
   });
 
+const setCommissionStatus = (baseUrl: string, id: number, status: string) =>
+  fetch(`${baseUrl}/api/admin/commissions/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status }),
+  });
+
+const getAdminDashboard = async (baseUrl: string) => {
+  const response = await fetch(`${baseUrl}/api/admin/referrals`);
+  assert.equal(response.status, 200);
+  return response.json() as Promise<{
+    referrals: Array<{ outstanding_cents: number; paid_cents: number }>;
+    commissions: Array<{ id: number; amount_cents: number; status: string; paid_at: string | null }>;
+  }>;
+};
+
 const saleDetails = (servicePath: string, saleAmount = '1000') => ({
   profileId: 1,
   calculationMode: 'sale',
@@ -163,6 +239,7 @@ test('sale commission uses the service-specific rate and preserves its snapshot 
     const changedRate = await putServiceRate(baseUrl, servicePath, 9.25);
     assert.equal(changedRate.status, 200);
     assert.deepEqual(commissions[0], {
+      id: 1,
       profileId: 1,
       amountCents: 7500,
       description: 'API commission regression test',
@@ -170,6 +247,8 @@ test('sale commission uses the service-specific rate and preserves its snapshot 
       saleAmountCents: 100000,
       commissionRatePercent: 7.5,
       servicePath,
+      status: 'pending',
+      paidAt: null,
     });
   });
 });
@@ -239,6 +318,7 @@ test('manual commission entries do not read or store service-rate settings', asy
     });
     assert.equal(queries.some((sql) => sql.includes('FROM referral_service_commission_rates')), false);
     assert.deepEqual(commissions[0], {
+      id: 1,
       profileId: 1,
       amountCents: 1234,
       description: 'Manual adjustment',
@@ -246,6 +326,47 @@ test('manual commission entries do not read or store service-rate settings', asy
       saleAmountCents: null,
       commissionRatePercent: null,
       servicePath: null,
+      status: 'pending',
+      paidAt: null,
     });
+  });
+});
+
+test('commission status changes keep dashboard totals and amount stable on repeated paid updates', async () => {
+  const { pool, commissions } = makePool();
+  await withApi(pool, async (baseUrl) => {
+    const created = await postCommission(baseUrl, {
+      profileId: 1,
+      amount: '12.34',
+      description: 'Status transition regression test',
+    });
+    assert.equal(created.status, 201);
+
+    let dashboard = await getAdminDashboard(baseUrl);
+    assert.equal(dashboard.referrals[0].outstanding_cents, 1234);
+    assert.equal(dashboard.referrals[0].paid_cents, 0);
+
+    const approved = await setCommissionStatus(baseUrl, 1, 'approved');
+    assert.equal(approved.status, 200);
+    dashboard = await getAdminDashboard(baseUrl);
+    assert.equal(dashboard.referrals[0].outstanding_cents, 1234);
+    assert.equal(dashboard.referrals[0].paid_cents, 0);
+
+    const paid = await setCommissionStatus(baseUrl, 1, 'paid');
+    assert.equal(paid.status, 200);
+    dashboard = await getAdminDashboard(baseUrl);
+    assert.equal(dashboard.referrals[0].outstanding_cents, 0);
+    assert.equal(dashboard.referrals[0].paid_cents, 1234);
+    const paidAt = dashboard.commissions[0].paid_at;
+    assert.ok(paidAt);
+
+    const repeatedPaid = await setCommissionStatus(baseUrl, 1, 'paid');
+    assert.equal(repeatedPaid.status, 200);
+    dashboard = await getAdminDashboard(baseUrl);
+    assert.equal(dashboard.referrals[0].outstanding_cents, 0);
+    assert.equal(dashboard.referrals[0].paid_cents, 1234);
+    assert.equal(dashboard.commissions[0].amount_cents, 1234);
+    assert.equal(dashboard.commissions[0].paid_at, paidAt);
+    assert.equal(commissions.length, 1);
   });
 });
