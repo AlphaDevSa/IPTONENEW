@@ -54,6 +54,17 @@ const profile = {
   paid_cents: 0,
 };
 
+type CommissionFixture = {
+  id: number;
+  profile_id: number;
+  amount_cents: number;
+  currency: string;
+  description: string;
+  status: 'pending' | 'approved' | 'paid';
+  created_at: string;
+  paid_at: string | null;
+};
+
 const sendJson = async (route: Route, status: number, body: unknown) => {
   await route.fulfill({
     status,
@@ -67,9 +78,11 @@ const installApiMocks = async (
   user: typeof affiliateUser | typeof adminUser,
   requests: { path: string; method: string; body?: Record<string, unknown> }[],
   referralProfile = profile,
+  commissions: CommissionFixture[] = [],
 ) => {
   let submissionDeleted = false;
   let serviceRates: { profile_id: number; service_path: string; commission_percent: string }[] = [];
+  const commissionLedger = commissions.map((commission) => ({ ...commission }));
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin === appOrigin || url.protocol === 'data:' || url.protocol === 'blob:') {
@@ -100,7 +113,30 @@ const installApiMocks = async (
       return;
     }
     if (path === '/api/admin/referrals' && request.method() === 'GET') {
-      await sendJson(route, 200, { referrals: [profile], commissions: [] });
+      const paidCents = commissionLedger
+        .filter((commission) => commission.status === 'paid')
+        .reduce((total, commission) => total + commission.amount_cents, 0);
+      const outstandingCents = commissionLedger
+        .filter((commission) => commission.status !== 'paid')
+        .reduce((total, commission) => total + commission.amount_cents, 0);
+      await sendJson(route, 200, {
+        referrals: [{ ...profile, paid_cents: paidCents, outstanding_cents: outstandingCents }],
+        commissions: commissionLedger.map((commission) => ({
+          ...commission,
+          display_name: profile.display_name,
+          referral_code: profile.referral_code,
+        })),
+      });
+      return;
+    }
+    if (/^\/api\/admin\/commissions\/\d+$/.test(path) && request.method() === 'PATCH') {
+      const commissionId = Number(path.split('/').at(-1));
+      const commission = commissionLedger.find((item) => item.id === commissionId);
+      if (commission && (parsedBody?.status === 'pending' || parsedBody?.status === 'approved' || parsedBody?.status === 'paid')) {
+        commission.status = parsedBody.status;
+        commission.paid_at = parsedBody.status === 'paid' ? new Date().toISOString() : null;
+      }
+      await sendJson(route, commission ? 200 : 404, { updated: Boolean(commission) });
       return;
     }
     if (path === '/api/admin/referral-service-rates' && request.method() === 'GET') {
@@ -477,6 +513,56 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
     assert.equal(profileRequest?.body?.commissionPercent, '7.5');
     const passwordRequest = requests.find((request) => request.path === '/api/admin/referrals/1/password' && request.method === 'POST');
     assert.equal(passwordRequest?.body?.password, 'NewBrowserPass123!');
+  } finally {
+    await page.close();
+  }
+});
+
+test('admins confirm before marking a commission paid', { timeout: 30_000 }, async () => {
+  const page = await browser.newPage();
+  const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];
+  await installApiMocks(page, adminUser, requests, profile, [{
+    id: 21,
+    profile_id: 1,
+    amount_cents: 1234,
+    currency: 'ZAR',
+    description: 'Referral commission',
+    status: 'approved',
+    created_at: '2026-11-24T09:00:00.000Z',
+    paid_at: null,
+  }]);
+
+  try {
+    await page.goto(`${baseUrl}/admin/commissions`, { waitUntil: 'load', timeout: 30_000 });
+    const commissionRow = page.getByRole('row').filter({ hasText: 'Referral commission' });
+    await commissionRow.getByText('approved', { exact: true }).waitFor({ state: 'visible' });
+
+    page.once('dialog', async (dialog) => {
+      assert.match(dialog.message(), /Mark R.*12,34 for Browser Affiliate as paid/i);
+      await dialog.dismiss();
+    });
+    await commissionRow.getByRole('button', { name: 'Mark paid', exact: true }).click();
+    await commissionRow.getByText('approved', { exact: true }).waitFor({ state: 'visible' });
+    assert.equal(requests.some((request) => request.path === '/api/admin/commissions/21' && request.method === 'PATCH'), false);
+
+    await page.goto(`${baseUrl}/admin`, { waitUntil: 'load', timeout: 30_000 });
+    const paidTotal = page.getByText('Paid commissions', { exact: true }).locator('..').getByText(/0,00/);
+    await paidTotal.waitFor({ state: 'visible' });
+
+    await page.goto(`${baseUrl}/admin/commissions`, { waitUntil: 'load', timeout: 30_000 });
+    const refreshedCommissionRow = page.getByRole('row').filter({ hasText: 'Referral commission' });
+    page.once('dialog', async (dialog) => {
+      assert.match(dialog.message(), /Mark R.*12,34 for Browser Affiliate as paid/i);
+      await dialog.accept();
+    });
+    await refreshedCommissionRow.getByRole('button', { name: 'Mark paid', exact: true }).click();
+    await page.getByRole('status').getByText('Commission marked paid.', { exact: true }).waitFor({ state: 'visible' });
+    await refreshedCommissionRow.getByText('paid', { exact: true }).waitFor({ state: 'visible' });
+    assert.equal(requests.filter((request) => request.path === '/api/admin/commissions/21' && request.method === 'PATCH').length, 1);
+
+    await page.goto(`${baseUrl}/admin`, { waitUntil: 'load', timeout: 30_000 });
+    const updatedPaidTotal = page.getByText('Paid commissions', { exact: true }).locator('..');
+    await updatedPaidTotal.getByText(/12,34/).waitFor({ state: 'visible' });
   } finally {
     await page.close();
   }

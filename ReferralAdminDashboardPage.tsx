@@ -300,6 +300,9 @@ const ReferralAdminDashboardPage: React.FC = () => {
   };
 
   const updateCommission = async (item: ReferralCommission, status: ReferralCommission['status']) => {
+    if (status === 'paid' && !window.confirm(
+      `Mark ${zar(item.amount_cents)} for ${item.display_name || 'this referral partner'} as paid? This will update paid commission totals.`,
+    )) return;
     setError('');
     try {
       await referralApi(`/api/admin/commissions/${item.id}`, {
