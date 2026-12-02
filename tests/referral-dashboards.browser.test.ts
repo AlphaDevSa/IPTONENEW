@@ -79,6 +79,7 @@ const installApiMocks = async (
   requests: { path: string; method: string; body?: Record<string, unknown> }[],
   referralProfile = profile,
   commissions: CommissionFixture[] = [],
+  handleCommissionPost?: (route: Route, body: Record<string, unknown> | undefined) => Promise<void>,
 ) => {
   let submissionDeleted = false;
   let serviceRates: { profile_id: number; service_path: string; commission_percent: string }[] = [];
@@ -127,6 +128,14 @@ const installApiMocks = async (
           referral_code: profile.referral_code,
         })),
       });
+      return;
+    }
+    if (path === '/api/admin/commissions' && request.method() === 'POST') {
+      if (handleCommissionPost) {
+        await handleCommissionPost(route, parsedBody);
+      } else {
+        await sendJson(route, 200, { saved: true });
+      }
       return;
     }
     if (/^\/api\/admin\/commissions\/\d+$/.test(path) && request.method() === 'PATCH') {
@@ -261,6 +270,70 @@ test('signed-in admins can stay on the public home page', { timeout: 30_000 }, a
     await page.getByRole('heading', { name: 'Business VoIP, Hosted PBX & Fibre Solutions in South Africa' })
       .waitFor({ state: 'visible' });
     assert.equal(new URL(page.url()).pathname, '/');
+  } finally {
+    await page.close();
+  }
+});
+
+test('commission retry reuses its request ID after refresh and clears it after save', { timeout: 45_000 }, async () => {
+  const page = await browser.newPage();
+  const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];
+  let commissionPostCount = 0;
+  await installApiMocks(page, adminUser, requests, profile, [], async (route) => {
+    commissionPostCount += 1;
+    if (commissionPostCount === 1) {
+      await route.abort('failed');
+    } else if (commissionPostCount === 2) {
+      await sendJson(route, 200, { duplicate: true });
+    } else {
+      await sendJson(route, 201, { saved: true });
+    }
+  });
+
+  const fillCommission = async (description: string, saleAmount = '1000') => {
+    const commissionForm = page.locator('form').nth(0);
+    const referralPartner = commissionForm.getByLabel('Referral partner');
+    await chooseNativeOptionByLabel(referralPartner, 'Browser Affiliate · IPT-BROWSER-001 · 5.00%');
+    await chooseNativeOptionByLabel(commissionForm.getByLabel('Service'), 'Hosted PBX');
+    await commissionForm.getByLabel('Commissionable sale amount (ZAR)').fill(saleAmount);
+    await commissionForm.getByLabel('Description').fill(description);
+  };
+
+  try {
+    await page.goto(`${baseUrl}/admin/commissions`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByRole('heading', { name: 'Commissions', exact: true }).waitFor({ state: 'visible' });
+    await fillCommission('Refresh retry browser test');
+    await page.getByRole('button', { name: 'Add commission', exact: true }).click();
+    await page.getByRole('alert').waitFor({ state: 'visible' });
+
+    const storedAttempt = await page.evaluate(() => localStorage.getItem('ipt-one:admin:commission-save-attempt'));
+    assert.ok(storedAttempt);
+    const savedReference = JSON.parse(storedAttempt) as { fingerprint: string; idempotencyKey: string };
+    assert.deepEqual(Object.keys(savedReference).sort(), ['fingerprint', 'idempotencyKey']);
+    assert.equal(storedAttempt.includes('Refresh retry browser test'), false);
+    assert.equal(storedAttempt.includes('1000'), false);
+
+    await page.reload({ waitUntil: 'load' });
+    await page.getByRole('heading', { name: 'Commissions', exact: true }).waitFor({ state: 'visible' });
+    await fillCommission('Refresh retry browser test');
+    await page.getByRole('button', { name: 'Add commission', exact: true }).click();
+    await page.getByRole('status').getByText('This commission was already saved. No duplicate was added.', { exact: true })
+      .waitFor({ state: 'visible' });
+
+    const commissionRequests = requests.filter((request) => request.path === '/api/admin/commissions' && request.method === 'POST');
+    assert.equal(commissionRequests.length, 2);
+    assert.equal(commissionRequests[0].body?.idempotencyKey, savedReference.idempotencyKey);
+    assert.equal(commissionRequests[1].body?.idempotencyKey, savedReference.idempotencyKey);
+    assert.equal(await page.evaluate(() => localStorage.getItem('ipt-one:admin:commission-save-attempt')), null);
+
+    await fillCommission('Different commission after retry', '1200');
+    await page.getByRole('button', { name: 'Add commission', exact: true }).click();
+    await page.getByRole('status').getByText('Commission added to the referral account.', { exact: true })
+      .waitFor({ state: 'visible' });
+    const updatedCommissionRequests = requests.filter((request) => request.path === '/api/admin/commissions' && request.method === 'POST');
+    assert.equal(updatedCommissionRequests.length, 3);
+    assert.notEqual(updatedCommissionRequests[2].body?.idempotencyKey, savedReference.idempotencyKey);
+    assert.equal(await page.evaluate(() => localStorage.getItem('ipt-one:admin:commission-save-attempt')), null);
   } finally {
     await page.close();
   }

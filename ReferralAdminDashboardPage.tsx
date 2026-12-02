@@ -36,6 +36,7 @@ interface SmtpSettingsData {
 const newSmtpForm = { host: '', port: '587', secure: false, username: '', fromEmail: '', password: '', submissionRecipients: '' };
 const inputStyle = 'w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const buttonStyle = 'rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50';
+const commissionSaveAttemptStorageKey = 'ipt-one:admin:commission-save-attempt';
 const adminNavigation = [
   { label: 'Admin Dashboard', path: '/admin', description: 'Admin overview at a glance' },
   { label: 'Referral Profiles', path: '/admin/profiles', description: 'Affiliate accounts and rates' },
@@ -54,6 +55,19 @@ const zarInputToCents = (value: string): number | null => {
   const [whole, fraction = ''] = trimmed.split('.');
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
   return Number.isSafeInteger(cents) && cents > 0 && cents <= 100_000_000 ? cents : null;
+};
+
+const commissionFingerprint = async (userId: string, form: {
+  profileId: string;
+  calculationMode: 'sale' | 'manual';
+  servicePath: string;
+  saleAmount: string;
+  amount: string;
+  description: string;
+}) => {
+  const data = new TextEncoder().encode(JSON.stringify({ userId, form }));
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 };
 
 const ReferralAdminDashboardPage: React.FC = () => {
@@ -216,19 +230,36 @@ const ReferralAdminDashboardPage: React.FC = () => {
 
   const addCommission = async (event: React.FormEvent) => {
     event.preventDefault();
-    const fingerprint = JSON.stringify(form);
-    if (!commissionSaveAttempt.current || commissionSaveAttempt.current.fingerprint !== fingerprint) {
-      commissionSaveAttempt.current = { fingerprint, idempotencyKey: crypto.randomUUID() };
-    }
-    const idempotencyKey = commissionSaveAttempt.current.idempotencyKey;
     setSaving(true);
     setError('');
     setNotice('');
     try {
+      const fingerprint = await commissionFingerprint(user?.id || '', form);
+      let attempt = commissionSaveAttempt.current?.fingerprint === fingerprint
+        ? commissionSaveAttempt.current
+        : null;
+      if (!attempt) {
+        const savedAttempt = localStorage.getItem(commissionSaveAttemptStorageKey);
+        if (savedAttempt) {
+          try {
+            const parsed = JSON.parse(savedAttempt) as Partial<{ fingerprint: string; idempotencyKey: string }>;
+            if (parsed.fingerprint === fingerprint && typeof parsed.idempotencyKey === 'string') {
+              attempt = { fingerprint, idempotencyKey: parsed.idempotencyKey };
+            }
+          } catch {
+            localStorage.removeItem(commissionSaveAttemptStorageKey);
+          }
+        }
+      }
+      if (!attempt) attempt = { fingerprint, idempotencyKey: crypto.randomUUID() };
+      commissionSaveAttempt.current = attempt;
+      localStorage.setItem(commissionSaveAttemptStorageKey, JSON.stringify(attempt));
+
       const result = await referralApi<{ duplicate?: boolean }>('/api/admin/commissions', {
         method: 'POST',
-        body: JSON.stringify({ ...form, profileId: Number(form.profileId), idempotencyKey }),
+        body: JSON.stringify({ ...form, profileId: Number(form.profileId), idempotencyKey: attempt.idempotencyKey }),
       });
+      localStorage.removeItem(commissionSaveAttemptStorageKey);
       commissionSaveAttempt.current = null;
       setForm({ profileId: '', calculationMode: 'sale', servicePath: '', saleAmount: '', amount: '', description: '' });
       setNotice(result.duplicate
