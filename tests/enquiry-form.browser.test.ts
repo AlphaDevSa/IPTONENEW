@@ -278,7 +278,7 @@ const fillValidForm = async (
 
   if (scenario.homepage) {
     await form.locator('#contactNumber').fill('0105550100');
-    selectedFields.areaCode = await chooseNativeOption(form.locator('#areaCode'));
+    selectedFields.area_code = await chooseNativeOption(form.locator('#home-landline-area-code'));
     selectedFields.minuteBundle = await chooseNativeOption(form.locator('#minuteBundle'));
     const rentalSelect = form.locator('#numberRental');
     const rentalOptions = (await rentalSelect.locator('option').allTextContents()).map((option) => option.trim());
@@ -349,7 +349,11 @@ for (const scenario of scenarios) {
         }
       } else if (scenario.homepage) {
         await page.getByText('Name is required.', { exact: true }).waitFor({ state: 'visible' });
-        await page.getByText('Please select an area code.', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByText('Company name is required.', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByText('Email is required.', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByText('Contact number is required.', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByText('Please select a minute bundle.', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByText('Please select a rental option.', { exact: true }).waitFor({ state: 'visible' });
         await page.getByText('You must accept the terms and conditions.', { exact: true }).waitFor({ state: 'visible' });
       } else {
         await page.getByText('Name is required.', { exact: true }).waitFor({ state: 'visible' });

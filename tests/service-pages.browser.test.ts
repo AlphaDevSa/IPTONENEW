@@ -478,7 +478,7 @@ for (const service of servicePages) {
       if (service.hasForm) {
         if (service.path === '/services/number-porting') {
           await page.getByRole('button', { name: 'Build Your Port Order', exact: true }).click();
-          await page.getByRole('dialog', { name: 'Number Porting Order' }).waitFor({ state: 'visible' });
+          await page.getByRole('dialog', { name: 'Number Setup Order' }).waitFor({ state: 'visible' });
         }
         const name = page.locator('form').first().locator('#name');
         await name.fill('SSR Browser Check');
