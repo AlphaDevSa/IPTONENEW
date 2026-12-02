@@ -631,6 +631,84 @@ test('MobiContact order captures seats, porting, rental, and the selected minute
   }
 });
 
+test('MobiContact keeps number totals and submitted fields in sync when switching setup', { timeout: 60_000 }, async () => {
+  const page = await openPage('/services/call-center-solutions');
+  let captureSubmitted!: (payload: { formKey?: string; fields?: Record<string, string> }) => void;
+  let releaseSubmission!: () => void;
+  const submittedRequest = new Promise<{ formKey?: string; fields?: Record<string, string> }>((resolve) => {
+    captureSubmitted = resolve;
+  });
+  const submissionGate = new Promise<void>((resolve) => {
+    releaseSubmission = resolve;
+  });
+  await page.route('**/api/order-emails/submit', async (route) => {
+    captureSubmitted(route.request().postDataJSON() as { formKey?: string; fields?: Record<string, string> });
+    await submissionGate;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+  });
+
+  try {
+    await page.getByText('Every channel, one agent workspace.', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Build your MobiContact order' }).click();
+    const modal = page.getByRole('dialog', { name: 'Build your MobiContact order' });
+    await modal.waitFor({ state: 'visible' });
+
+    await modal.getByLabel('Contact name').fill('Setup Switch Contact');
+    await modal.getByLabel('Company').fill('Example Business');
+    await modal.getByLabel('Email address').fill('contact@example.test');
+    await modal.getByLabel('Telephone').fill('0125550100');
+    await modal.getByRole('radio', { name: 'Yearly rental' }).check();
+    await modal.locator('#mobi-bundle').selectOption('250');
+    await modal.locator('input[name="phone-choice"][value="port"]').check();
+    await modal.getByLabel('Number to port 1').fill('0105550123');
+    await modal.getByRole('button', { name: 'Add a number' }).click();
+    await modal.getByLabel('Number to port 2').fill('0115550124');
+
+    assert.match(await modal.getByText('Yearly line rental (2 numbers)').locator('..').innerText(), /R398/);
+    assert.match(await modal.getByText('Porting (2 × R200)').locator('..').innerText(), /R400/);
+    assert.match(await modal.getByText('Upfront rental and porting').locator('..').innerText(), /R798/);
+    assert.match(await modal.getByText('Due now estimate').locator('..').innerText(), /R1[\s,]172/);
+
+    await modal.locator('input[name="phone-choice"][value="new"]').check();
+    await modal.locator('#mobi-area').selectOption('021');
+    assert.match(await modal.getByText('Yearly line rental (1 number)').locator('..').innerText(), /R199/);
+    assert.equal(await modal.getByText('Porting (1 × R200)').count(), 0);
+    assert.match(await modal.getByText('Upfront rental and porting').locator('..').innerText(), /R199/);
+    assert.match(await modal.getByText('Due now estimate').locator('..').innerText(), /R573/);
+
+    await modal.getByRole('button', { name: 'Request MobiContact' }).click();
+    const newNumberSubmission = await submittedRequest;
+    assert.equal(newNumberSubmission.formKey, 'mobicontact');
+    assert.equal(newNumberSubmission.fields?.number_setup_type, 'new');
+    assert.equal(newNumberSubmission.fields?.number_setup, 'New number');
+    assert.equal(newNumberSubmission.fields?.phone_choice, 'New South African number, area code 021');
+    assert.equal(newNumberSubmission.fields?.area_code, '021');
+    assert.equal(newNumberSubmission.fields?.ported_numbers, '');
+    assert.equal(newNumberSubmission.fields?.number_count, '1');
+    assert.equal(newNumberSubmission.fields?.porting_fee, 'R0');
+    assert.equal(newNumberSubmission.fields?.number_rental, 'Yearly rental: R199 x 1 number = R199 per year');
+    assert.equal(newNumberSubmission.fields?.upfront_estimate, 'R199');
+    assert.equal(newNumberSubmission.fields?.total_due_now, 'R573');
+    assert.equal(newNumberSubmission.fields?.monthly_recurring, 'R374');
+
+    await modal.locator('input[name="phone-choice"][value="port"]').check();
+    assert.deepEqual(
+      await Promise.all([
+        modal.getByLabel('Number to port 1').inputValue(),
+        modal.getByLabel('Number to port 2').inputValue(),
+      ]),
+      ['0105550123', '0115550124'],
+    );
+    assert.match(await modal.getByText('Yearly line rental (2 numbers)').locator('..').innerText(), /R398/);
+    assert.match(await modal.getByText('Porting (2 × R200)').locator('..').innerText(), /R400/);
+    assert.match(await modal.getByText('Upfront rental and porting').locator('..').innerText(), /R798/);
+    assert.match(await modal.getByText('Due now estimate').locator('..').innerText(), /R1[\s,]172/);
+  } finally {
+    releaseSubmission();
+    await page.close();
+  }
+});
+
 test('MobiContact clears an invalid number error after removing that row', { timeout: 60_000 }, async () => {
   const page = await openPage('/services/call-center-solutions');
   let submitted: Record<string, unknown> | null = null;
