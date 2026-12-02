@@ -109,7 +109,7 @@ These pages explain the geographic numbering area associated with each listed co
 - [Sitemap](https://iptone.co.za/sitemap.xml): Full XML index of indexable pages.
 - [Privacy Policy](https://iptone.co.za/privacy-policy): How IPT One Telecoms handles personal information (POPIA compliant).
 - [Terms and Conditions](https://iptone.co.za/terms-and-conditions): Service agreement, acceptable use and SLA.
-- [Support Policy](https://iptone.co.za/support-policy): Support response targets, including 24-hour standard, eligible 12-hour SLA, and third-party provider response times.
+- [Support Policy](https://iptone.co.za/support-policy): Standard initial response target within 24 hours; an applicable IPT One SLA may set a target within 12 hours. Third-party providers remain at their standard 24-hour response timeframe. Response targets are not resolution guarantees. Contact support@iptone.co.za or 0836000152.
 - [Wholesale Voice Rates](https://iptone.co.za/partners/wholesale/voice-rates): Wholesale termination rates for partners.
 - [VoIP Billing Platform](https://iptone.co.za/partners/wholesale/billing-platform): Carrier-grade billing for wholesale partners.
 

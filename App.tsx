@@ -412,8 +412,8 @@ export const pageMetadata: { [key: string]: { title: string; description: string
   },
   '/support-policy': {
     title: 'Support Policy | Response Times and SLAs | IPT One Telecoms',
-    description: 'Read IPT One Telecoms’ support response policy: standard responses within 24 hours, eligible SLA responses within 12 hours, and third-party provider response targets.',
-    keywords: 'IPT One support policy, telecoms support response time, 24-hour support response, 12-hour SLA response, third-party provider support, South Africa telecoms support',
+    description: 'IPT One’s support policy sets a 24-hour standard response target, may provide 12 hours under an SLA, and keeps third-party provider responses at 24 hours.',
+    keywords: 'IPT One support policy, 24-hour telecoms support response, 12-hour SLA response target, third-party provider support time, South Africa business telecoms support',
   },
   '404': {
     title: '404 - Page Not Found | IPT One Telecoms',

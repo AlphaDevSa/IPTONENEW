@@ -462,6 +462,13 @@ test('support policy explains SLA and third-party timing and follows Terms in th
   assert.ok(text.includes('support@iptone.co.za'));
   assert.ok(text.includes('Tel: 0836000152'));
   assert.ok(rootMarkup.includes('href="tel:+27836000152"'));
+  assert.ok(text.includes('Support Policy questions and answers'));
+  assert.ok(text.includes('Does an IPT One SLA change a third-party provider’s response time?'));
+  const faqSchemas = [...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map((match) => JSON.parse(match[1]) as { '@type'?: string; mainEntity?: unknown[] })
+    .filter((schema) => schema['@type'] === 'FAQPage');
+  assert.equal(faqSchemas.length, 1, 'support policy should expose one FAQ structured data block');
+  assert.equal(faqSchemas[0].mainEntity?.length, 5, 'support FAQ structured data should match the visible five answers');
   assert.match(
     rootMarkup,
     /<button[^>]*>Terms &amp; Conditions<\/button><\/li>\s*<li><button[^>]*>Support Policy<\/button>/,

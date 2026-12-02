@@ -52,6 +52,31 @@ export const serviceFaqData: Record<string, {
     title: string;
     questions: { q: string; a: string }[];
 }> = {
+    '/support-policy': {
+        title: 'Support Policy',
+        questions: [
+            {
+                q: 'What is IPT One’s standard support response time?',
+                a: 'IPT One’s standard initial support response target is within 24 hours after a support request is received.',
+            },
+            {
+                q: 'Can a Service Level Agreement provide a faster response?',
+                a: 'Where an applicable Service Level Agreement is in place, IPT One’s initial response target may be reduced to within 12 hours, as stated in that agreement.',
+            },
+            {
+                q: 'Does an IPT One SLA change a third-party provider’s response time?',
+                a: 'No. A third-party provider’s support remains subject to its standard 24-hour response timeframe, even where an IPT One SLA applies.',
+            },
+            {
+                q: 'Does the response target mean the issue will be resolved within that time?',
+                a: 'No. The target covers the initial response, such as acknowledging the request, starting a review or providing an update. Resolution may take longer if investigation or third-party action is required.',
+            },
+            {
+                q: 'How do I contact IPT One Support?',
+                a: 'Email support@iptone.co.za or call 0836000152.',
+            },
+        ],
+    },
     '/services/hosted-pbx': {
         title: 'Hosted PBX',
         questions: [

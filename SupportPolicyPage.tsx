@@ -2,6 +2,9 @@ import React from 'react';
 import Hero from './components/Hero';
 import { Button } from './components/Button';
 import { Clock, Headset, Shield } from './components/icons';
+import { serviceFaqData } from './faqData';
+
+const supportPolicyFaqs = serviceFaqData['/support-policy'].questions;
 
 const SupportPolicyPage: React.FC = () => (
   <>
@@ -12,7 +15,7 @@ const SupportPolicyPage: React.FC = () => (
           <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-green to-teal-400">Policy</span>
         </>
       }
-      subtitle="Our support response targets depend on your service agreement and whether a third-party provider is involved."
+      subtitle="IPT One's standard initial support response target is within 24 hours. A documented SLA may reduce IPT One's target to within 12 hours; third-party providers remain at 24 hours."
       badge={
         <>
           <Headset className="w-4 h-4" />
@@ -87,6 +90,18 @@ const SupportPolicyPage: React.FC = () => (
           <p className="mt-3 leading-7 text-gray-600">
             A response means we acknowledge the request, begin reviewing it, or provide an update. Resolution may take longer where investigation, customer information, network work, or action by a third-party provider is needed. We will provide updates as the request progresses.
           </p>
+        </section>
+
+        <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8" aria-labelledby="support-policy-faqs">
+          <h2 id="support-policy-faqs" className="text-2xl font-bold text-gray-900">Support Policy questions and answers</h2>
+          <div className="mt-6 space-y-6">
+            {supportPolicyFaqs.map(({ q, a }) => (
+              <article key={q} className="border-b border-gray-100 pb-5 last:border-0 last:pb-0">
+                <h3 className="text-lg font-semibold text-gray-900">{q}</h3>
+                <p className="mt-2 leading-7 text-gray-600">{a}</p>
+              </article>
+            ))}
+          </div>
         </section>
 
         <section className="rounded-2xl bg-slate-900 p-6 text-white shadow-sm sm:p-8" aria-labelledby="contact-support">
