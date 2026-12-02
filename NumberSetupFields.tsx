@@ -3,6 +3,11 @@ import { Button } from './components/Button';
 import { Label } from './components/Label';
 import { TelephoneInput } from './components/TelephoneInput';
 import { MOBICONTACT_AREA_CODES } from './mobiContactPricing';
+import {
+  calculateNumberPortingFee,
+  formatNumberPortingFee,
+  getNumberPortingRate,
+} from './numberPortingPricing';
 import { isValidTenDigitTelephone } from './telephoneValidation';
 
 export type NumberSetupChoice = 'new' | 'port';
@@ -22,6 +27,7 @@ interface NumberSetupFieldsProps {
   idPrefix: string;
   initialChoice?: NumberSetupChoice;
   onNumberCountChange?: (count: number) => void;
+  onPortingFeeChange?: (fee: number) => void;
   onSelectionChange?: (selection: NumberSetupSelection) => void;
   hideAreaCode?: boolean;
 }
@@ -40,6 +46,9 @@ export const getNumberSetupOrderFields = (selection: NumberSetupSelection) => ({
   area_code: selection.choice === 'new' ? selection.areaCode : '',
   ported_numbers: selection.portedNumbers.join('\n'),
   number_count: String(selection.choice === 'new' ? 1 : selection.portedNumbers.length),
+  porting_fee: formatNumberPortingFee(
+    selection.choice === 'port' ? calculateNumberPortingFee(selection.portedNumbers.length) : 0,
+  ),
 });
 
 export const getNumberSetupSummary = (selection: NumberSetupSelection) =>
@@ -48,7 +57,7 @@ export const getNumberSetupSummary = (selection: NumberSetupSelection) =>
     : `Port existing numbers: ${selection.portedNumbers.join(', ')}`;
 
 const NumberSetupFields = forwardRef<NumberSetupHandle, NumberSetupFieldsProps>(
-  ({ idPrefix, initialChoice = 'new', onNumberCountChange, onSelectionChange, hideAreaCode = false }, ref) => {
+      ({ idPrefix, initialChoice = 'new', onNumberCountChange, onPortingFeeChange, onSelectionChange, hideAreaCode = false }, ref) => {
     const [choice, setChoice] = useState<NumberSetupChoice>(initialChoice);
     const [areaCode, setAreaCode] = useState(MOBICONTACT_AREA_CODES[0] || '');
     const [numbers, setNumbers] = useState<PortNumberEntry[]>([{ id: 1, value: '' }]);
@@ -67,8 +76,9 @@ const NumberSetupFields = forwardRef<NumberSetupHandle, NumberSetupFieldsProps>(
         portedNumbers: choice === 'port' ? numbers.map(({ value }) => value.trim()) : [],
       };
       onNumberCountChange?.(choice === 'port' ? numbers.length : 1);
+      onPortingFeeChange?.(choice === 'port' ? calculateNumberPortingFee(numbers.length) : 0);
       onSelectionChange?.(current);
-    }, [choice, areaCode, numbers, hideAreaCode, onNumberCountChange, onSelectionChange]);
+    }, [choice, areaCode, numbers, hideAreaCode, onNumberCountChange, onPortingFeeChange, onSelectionChange]);
 
     const validate = (): NumberSetupSelection | null => {
       let message = '';
@@ -188,11 +198,19 @@ const NumberSetupFields = forwardRef<NumberSetupHandle, NumberSetupFieldsProps>(
               ))}
             </div>
             <p className="mt-2 text-xs text-gray-500">Add up to 25 numbers.</p>
+            <p className="mt-2 text-sm font-semibold text-gray-800" aria-live="polite">
+              Porting fee ({numbers.length} × R{getNumberPortingRate(numbers.length)}): {formatNumberPortingFee(calculateNumberPortingFee(numbers.length))} once-off
+            </p>
           </div>
         )}
         <input type="hidden" name="number_setup" value={choice === 'new' ? 'New number' : 'Port existing number(s)'} />
         <input type="hidden" name="phone_choice" value={choice === 'new' ? (hideAreaCode ? 'New mobile number range' : `New South African number, area code ${areaCode}`) : 'Port existing number(s)'} />
         <input type="hidden" name="number_count" value={choice === 'port' ? numbers.length : 1} />
+        <input
+          type="hidden"
+          name="porting_fee"
+          value={formatNumberPortingFee(choice === 'port' ? calculateNumberPortingFee(numbers.length) : 0)}
+        />
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       </section>
     );

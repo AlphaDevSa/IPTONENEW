@@ -268,9 +268,6 @@ const ContactForm: React.FC = () => {
             I accept the <a href="https://www.iptone.co.za/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-brand-blue hover:underline">Privacy Policy</a>
         </label>
       </div>
-      <p className="ml-6 -mt-4 text-xs text-gray-500">
-        Email enquiries are kept in IPT One’s admin recovery log for up to 90 days, then deleted automatically. An authorized admin can delete them sooner.
-      </p>
       {errors.privacy && <p className="text-red-600 text-sm mt-1">{errors.privacy}</p>}
       
       <div className="flex flex-col sm:flex-row gap-4">

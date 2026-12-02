@@ -7,6 +7,10 @@ import { FORMSPREE_ENDPOINT } from './config';
 import { submitOrderEmail } from './orderEmailSubmission';
 import { getTelephoneValidationError } from './telephoneValidation';
 import NumberSetupFields, { getNumberSetupOrderFields, type NumberSetupChoice, type NumberSetupHandle } from './NumberSetupFields';
+import {
+  calculateNumberPortingFee,
+  getNumberPortingRate,
+} from './numberPortingPricing';
 
 interface FormErrors {
   name?: string;
@@ -17,7 +21,6 @@ interface FormErrors {
   terms?: string;
 }
 
-const PORTING_FEE_PER_NUMBER = 200;
 const MONTHLY_RENTAL_PER_NUMBER = 49;
 const YEARLY_RENTAL_PER_NUMBER = 199;
 
@@ -59,7 +62,7 @@ const NumberPortingOrderForm: React.FC = () => {
     ? YEARLY_RENTAL_PER_NUMBER
     : MONTHLY_RENTAL_PER_NUMBER;
   const lineRentalTotal = rentalPricePerNumber * numberCount;
-  const portingTotal = numberChoice === 'port' ? PORTING_FEE_PER_NUMBER * numberCount : 0;
+  const portingTotal = numberChoice === 'port' ? calculateNumberPortingFee(numberCount) : 0;
   const totalDueNow = portingTotal + lineRentalTotal + bundlePrice;
   const monthlyRecurring = (rentalFrequency === 'monthly' ? lineRentalTotal : 0) + bundlePrice;
 
@@ -133,7 +136,7 @@ const NumberPortingOrderForm: React.FC = () => {
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-7">
       <p className="text-sm text-gray-600">
-        Choose a new South African number or port existing numbers. Porting costs {formatRand(PORTING_FEE_PER_NUMBER)} per number, plus line rental and one monthly minute bundle for the order.
+        Choose a new South African number or port existing numbers. Porting costs R200 per number for 1–2 numbers; orders of 3 or more cost R150 per number, plus line rental and one monthly minute bundle.
       </p>
       {status === 'error' && (
         <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
@@ -223,7 +226,7 @@ const NumberPortingOrderForm: React.FC = () => {
         <h3 id="porting-summary-heading" className="text-lg font-bold">Order summary</h3>
         <dl className="mt-4 space-y-3 text-sm">
           <div className="flex justify-between gap-4"><dt>Number setup</dt><dd className="font-semibold">{numberChoice === 'port' ? `Port ${numberCount} existing number${numberCount === 1 ? '' : 's'}` : 'New number'}</dd></div>
-          {numberChoice === 'port' && <div className="flex justify-between gap-4"><dt>Porting ({numberCount} × R200)</dt><dd className="font-semibold">{formatRand(portingTotal)}</dd></div>}
+          {numberChoice === 'port' && <div className="flex justify-between gap-4"><dt>Porting ({numberCount} × R{getNumberPortingRate(numberCount)})</dt><dd className="font-semibold">{formatRand(portingTotal)}</dd></div>}
           <div className="flex justify-between gap-4">
             <dt>{rentalFrequency === 'yearly' ? 'Yearly' : 'Monthly'} line rental ({numberCount} number{numberCount === 1 ? '' : 's'})</dt>
             <dd className="font-semibold">{formatRand(lineRentalTotal)} / {rentalFrequency === 'yearly' ? 'year' : 'month'}</dd>

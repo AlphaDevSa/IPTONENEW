@@ -27,6 +27,10 @@ import {
 } from './smtpSettings';
 import { isValidTenDigitTelephone } from '../telephoneValidation';
 import {
+  calculateNumberPortingFee,
+  formatNumberPortingFee,
+} from '../numberPortingPricing';
+import {
   calculateMobiContactEstimate,
   MOBICONTACT_AREA_CODES,
   MOBICONTACT_MINUTE_BUNDLES,
@@ -199,7 +203,7 @@ export const buildOrderEmailVariables = (
   };
 };
 
-const orderEmailInput = (body: Record<string, unknown>) => {
+export const orderEmailInput = (body: Record<string, unknown>) => {
   const formKey = typeof body.formKey === 'string' ? body.formKey : '';
   if (!orderFormKeys.has(formKey)) return null;
   const rawFields = body.fields;
@@ -253,6 +257,20 @@ const orderEmailInput = (body: Record<string, unknown>) => {
       ) return null;
     }
     fields.number_count = String(numberSetup === 'port' ? portedNumbers.length : 1);
+    const portingFee = numberSetup === 'port' ? calculateNumberPortingFee(portedNumbers.length) : 0;
+    const submittedPortingFee = Number((fields.porting_fee || '').replace(/[^\d.-]/g, ''));
+    const submittedFee = Number.isFinite(submittedPortingFee) ? submittedPortingFee : 0;
+    const applyPortingFeeToTotal = (fieldName: string) => {
+      const rawAmount = fields[fieldName];
+      if (!rawAmount) return;
+      const currentAmount = Number(rawAmount.replace(/[^\d.-]/g, ''));
+      if (!Number.isFinite(currentAmount)) return;
+      fields[fieldName] = formatNumberPortingFee(Math.max(0, currentAmount - submittedFee + portingFee));
+    };
+    for (const totalField of ['total_due_now', 'total_signup_cost', 'upfront_payment_due']) {
+      applyPortingFeeToTotal(totalField);
+    }
+    fields.porting_fee = formatNumberPortingFee(portingFee);
     fields.number_setup = numberSetup === 'new' ? 'New number' : 'Port existing number(s)';
     fields.phone_choice = numberSetup === 'new'
       ? (formKey === 'mobile-cli' ? `New mobile number range: ${fields.cli_range}` : `New South African number, area code ${fields.area_code}`)
@@ -337,7 +355,7 @@ const orderEmailInput = (body: Record<string, unknown>) => {
     ) return null;
     const rentalRate = rentalFrequency === 'monthly' ? 49 : 199;
     const rentalTotal = rentalRate * numberCount;
-    const portingTotal = numberSetup === 'port' ? 200 * numberCount : 0;
+    const portingTotal = numberSetup === 'port' ? calculateNumberPortingFee(numberCount) : 0;
     const monthlyRecurring = (rentalFrequency === 'monthly' ? rentalTotal : 0) + selectedBundle.price;
     const totalDueNow = rentalTotal + portingTotal + selectedBundle.price;
     const money = (value: number) => `R${value.toLocaleString('en-US', {

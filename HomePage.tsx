@@ -121,6 +121,7 @@ const HomePage: React.FC = () => {
   const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
   const numberSetupRef = useRef<NumberSetupHandle>(null);
   const [numberCount, setNumberCount] = useState(1);
+  const [portingFee, setPortingFee] = useState(0);
 
   const getPriceFromOption = (option: string | undefined): number => {
     if (!option) return 0;
@@ -216,7 +217,7 @@ const HomePage: React.FC = () => {
   const rentalPrice = getPriceFromOption(formData.numberRental);
   const rentalTotal = rentalPrice * numberCount;
   const isRentalYearly = formData.numberRental.toLowerCase().includes('year');
-  const totalDueNow = rentalTotal + bundlePrice;
+  const totalDueNow = rentalTotal + bundlePrice + portingFee;
   const monthlyRecurring = bundlePrice + (isRentalYearly ? 0 : rentalTotal);
 
   return (
@@ -406,7 +407,7 @@ const HomePage: React.FC = () => {
                                     </div>
                                 </div>
                                 <div className="grid sm:grid-cols-2 gap-6">
-                                    <div className="sm:col-span-2"><NumberSetupFields ref={numberSetupRef} idPrefix="home-landline" onNumberCountChange={setNumberCount} /></div>
+                                    <div className="sm:col-span-2"><NumberSetupFields ref={numberSetupRef} idPrefix="home-landline" onNumberCountChange={setNumberCount} onPortingFeeChange={setPortingFee} /></div>
                                     <div>
                                         <Label htmlFor="numberRental">Landline Number Rental</Label>
                                         <select id="numberRental" value={formData.numberRental} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.numberRental ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.numberRental}>
@@ -468,6 +469,10 @@ const HomePage: React.FC = () => {
                                     <span className="text-blue-100">Number Rental ({numberCount} number{numberCount === 1 ? '' : 's'})</span>
                                     <span className="text-xl font-bold">{rentalTotal > 0 ? `R${rentalTotal}` : '-'}</span>
                                 </div>
+                                {portingFee > 0 && <div className="flex justify-between items-center border-b border-blue-700/50 pb-4">
+                                    <span className="text-blue-100">Number porting</span>
+                                    <span className="text-xl font-bold">R{portingFee}.00</span>
+                                </div>}
                                 <div className="flex justify-between items-center border-b border-blue-700/50 pb-4">
                                     <span className="text-blue-100">Monthly Minutes</span>
                                     <span className="text-xl font-bold">{bundlePrice > 0 ? `R${bundlePrice}` : '-'}</span>

@@ -66,6 +66,7 @@ const VitalPBXSignUpForm: React.FC<VitalPBXSignUpFormProps> = ({ plan }) => {
     const submissionInProgress = useRef(false);
     const numberSetupRef = useRef<NumberSetupHandle>(null);
     const [numberCount, setNumberCount] = useState(1);
+    const [portingFee, setPortingFee] = useState(0);
 
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
@@ -163,7 +164,7 @@ const VitalPBXSignUpForm: React.FC<VitalPBXSignUpFormProps> = ({ plan }) => {
     const extensionCount = parseInt(formData.extensions) || 0;
     const extensionsCost = extensionCount * plan.price;
     const isRentalYearly = formData.numberRental.toLowerCase().includes('year');
-    const totalDueNow = extensionsCost + bundlePrice + rentalTotal;
+    const totalDueNow = extensionsCost + bundlePrice + rentalTotal + portingFee;
     const monthlyRecurring = extensionsCost + bundlePrice + (isRentalYearly ? 0 : rentalTotal);
 
     return (
@@ -222,7 +223,7 @@ const VitalPBXSignUpForm: React.FC<VitalPBXSignUpFormProps> = ({ plan }) => {
                             />
                             {errors.extensions && <p className="text-red-600 text-sm mt-1">{errors.extensions}</p>}
                         </div>
-                        <div className="sm:col-span-2"><NumberSetupFields ref={numberSetupRef} idPrefix="vitalpbx" onNumberCountChange={setNumberCount} /></div>
+                        <div className="sm:col-span-2"><NumberSetupFields ref={numberSetupRef} idPrefix="vitalpbx" onNumberCountChange={setNumberCount} onPortingFeeChange={setPortingFee} /></div>
                     </div>
 
                     <div className="grid sm:grid-cols-2 gap-6">
@@ -299,6 +300,9 @@ const VitalPBXSignUpForm: React.FC<VitalPBXSignUpFormProps> = ({ plan }) => {
                         <span>Number Rental ({numberCount} number{numberCount === 1 ? '' : 's'})</span>
                         <span className="font-bold text-xl">{rentalTotal > 0 ? `R${rentalTotal}.00` : '-'}</span>
                     </div>
+                    {portingFee > 0 && <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
+                        <span>Number porting</span><span className="font-bold text-xl">R{portingFee}.00</span>
+                    </div>}
                     
                     <div className="flex justify-between items-baseline pt-4">
                         <span className="text-lg font-semibold">Total Due Now</span>

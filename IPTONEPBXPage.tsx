@@ -90,6 +90,7 @@ const IPTONEPBXPage: React.FC = () => {
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
     const numberSetupRef = useRef<NumberSetupHandle>(null);
     const [numberCount, setNumberCount] = useState(1);
+    const [portingFee, setPortingFee] = useState(0);
 
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
@@ -186,7 +187,7 @@ const IPTONEPBXPage: React.FC = () => {
     const rentalTotal = rentalPrice * numberCount;
     const isRentalYearly = formData.numberRental.toLowerCase().includes('year');
     
-    const totalDueNow = extensionsCost + rentalTotal;
+    const totalDueNow = extensionsCost + rentalTotal + portingFee;
     const monthlyRecurring = extensionsCost + (isRentalYearly ? 0 : rentalTotal);
 
   return (
@@ -442,7 +443,7 @@ const IPTONEPBXPage: React.FC = () => {
                                           />
                                           {errors.extensions && <p className="text-red-600 text-sm mt-1">{errors.extensions}</p>}
                                       </div>
-                                       <div className="md:col-span-2"><NumberSetupFields ref={numberSetupRef} idPrefix="ipt-managed-pbx" onNumberCountChange={setNumberCount} /></div>
+                                       <div className="md:col-span-2"><NumberSetupFields ref={numberSetupRef} idPrefix="ipt-managed-pbx" onNumberCountChange={setNumberCount} onPortingFeeChange={setPortingFee} /></div>
                                   </div>
 
                                   <div>
@@ -503,6 +504,9 @@ const IPTONEPBXPage: React.FC = () => {
                                   <span>Number Rental ({numberCount} number{numberCount === 1 ? '' : 's'})</span>
                                   <span className="font-bold text-xl">{rentalTotal > 0 ? `R${rentalTotal}.00` : '-'}</span>
                               </div>
+                              {portingFee > 0 && <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
+                                  <span>Number porting</span><span className="font-bold text-xl">R{portingFee}.00</span>
+                              </div>}
                               
                               <div className="flex justify-between items-baseline pt-4">
                                   <span className="text-lg font-semibold">Total Due Now</span>

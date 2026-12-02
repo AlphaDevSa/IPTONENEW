@@ -175,16 +175,17 @@ test('number porting order email is available with multi-number sample pricing',
   assert.equal(form?.label, 'Number Porting order');
 
   const sample = orderEmailSampleFields['number-porting'];
-  assert.equal(sample.number_count, '2');
-  assert.equal(sample.porting_fee, 'R400.00');
-  assert.equal(sample.number_rental, 'Yearly line rental: R199.00 × 2 numbers = R398.00 per year');
+  assert.equal(sample.number_count, '3');
+  assert.equal(sample.porting_fee, 'R450.00');
+  assert.equal(sample.number_rental, 'Yearly line rental: R199.00 × 3 numbers = R597.00 per year');
   assert.equal(sample.minute_bundle, '250 minutes - R99.00 per month (once per order)');
-  assert.equal(sample.total_due_now, 'R897.00');
+  assert.equal(sample.total_due_now, 'R1,146.00');
   assert.equal(sample.monthly_recurring, 'R99.00');
   const summary = buildCustomerOrderEmailSummary(sample);
   assert.ok(summary.includes('Numbers to port'));
+  assert.ok(summary.includes('Porting fee'));
   assert.ok(summary.includes('Line rental'));
-  assert.ok(summary.includes('R897.00'));
+  assert.ok(summary.includes('R1,146.00'));
 });
 
 test('new-number setup reaches sales and customer emails with the selected area code', () => {

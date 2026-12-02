@@ -40,6 +40,22 @@ test('MobiContact porting estimate separates annual rental and port fees from mo
   assert.equal(estimate.dueNow, 1822);
 });
 
+test('MobiContact applies the whole-order porting discount at three numbers', () => {
+  const estimate = calculateMobiContactEstimate({
+    seats: 3,
+    numberCount: 3,
+    rentalFrequency: 'yearly',
+    numberSetup: 'port',
+    minuteBundle: 500,
+  });
+
+  assert.equal(estimate.portingTotal, 450);
+  assert.equal(estimate.rentalTotal, 597);
+  assert.equal(estimate.monthlyRecurring, 1024);
+  assert.equal(estimate.upfrontTotal, 1047);
+  assert.equal(estimate.dueNow, 2071);
+});
+
 test('MobiContact order uses the published area codes and minute bundle price points', () => {
   assert.equal(MOBICONTACT_AREA_CODES.includes('011'), false);
   assert.equal(MOBICONTACT_AREA_CODES[0], '010');

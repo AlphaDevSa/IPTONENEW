@@ -59,6 +59,8 @@ const SIPTrunksSignUpForm: React.FC<SIPTrunksSignUpFormProps> = ({ plan }) => {
     const [errors, setErrors] = useState<FormErrors>({});
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
     const numberSetupRef = useRef<NumberSetupHandle>(null);
+    const [numberCount, setNumberCount] = useState(1);
+    const [portingFee, setPortingFee] = useState(0);
 
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
@@ -144,7 +146,7 @@ const SIPTrunksSignUpForm: React.FC<SIPTrunksSignUpFormProps> = ({ plan }) => {
     const planPrice = plan.price;
     const isYearly = plan.name.toLowerCase().includes('year');
     
-    const totalDueNow = planPrice + bundlePrice;
+    const totalDueNow = planPrice + bundlePrice + portingFee;
     const monthlyRecurring = bundlePrice + (isYearly ? 0 : planPrice);
 
     if (status === 'success') {
@@ -193,7 +195,7 @@ const SIPTrunksSignUpForm: React.FC<SIPTrunksSignUpFormProps> = ({ plan }) => {
                         </div>
                     </div>
 
-                    <NumberSetupFields ref={numberSetupRef} idPrefix="sip-trunks" />
+                    <NumberSetupFields ref={numberSetupRef} idPrefix="sip-trunks" onNumberCountChange={setNumberCount} onPortingFeeChange={setPortingFee} />
 
                     <hr className="my-6 border-gray-200" />
                     
@@ -260,6 +262,10 @@ const SIPTrunksSignUpForm: React.FC<SIPTrunksSignUpFormProps> = ({ plan }) => {
                         <span>Minute Bundle</span>
                         <span className="font-bold text-xl">{bundlePrice > 0 ? `R${bundlePrice}.00` : '-'}</span>
                     </div>
+                    {portingFee > 0 && <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
+                        <span>Number porting ({numberCount} number{numberCount === 1 ? '' : 's'})</span>
+                        <span className="font-bold text-xl">R{portingFee.toFixed(2)}</span>
+                    </div>}
                     
                     <div className="flex justify-between items-baseline pt-4">
                         <span className="text-lg font-semibold">Total Due Now</span>

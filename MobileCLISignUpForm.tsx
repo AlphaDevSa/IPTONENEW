@@ -52,6 +52,7 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
     const numberSetupRef = useRef<NumberSetupHandle>(null);
     const [numberCount, setNumberCount] = useState(1);
     const [numberChoice, setNumberChoice] = useState<NumberSetupChoice>('new');
+    const [portingFee, setPortingFee] = useState(0);
 
     const selectedRange = cliRanges.find(r => r.value === formData.cliRange);
     const didPrice = numberChoice === 'port' ? MOBILE_CLI_DID_MONTHLY_PRICE : (selectedRange ? selectedRange.price : 0);
@@ -59,7 +60,7 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
     const cliCost = qty * didPrice;
     const selectedBundle = minuteBundles.find(b => b.name === formData.minuteBundle);
     const bundlePrice = selectedBundle ? selectedBundle.price : 0;
-    const totalDueNow = cliCost + bundlePrice;
+    const totalDueNow = cliCost + bundlePrice + portingFee;
     const monthlyRecurring = cliCost + bundlePrice;
 
     const validate = (): FormErrors => {
@@ -223,6 +224,7 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
                           idPrefix="mobile-cli"
                           hideAreaCode
                           onNumberCountChange={setNumberCount}
+                          onPortingFeeChange={setPortingFee}
                           onSelectionChange={(selection) => setNumberChoice(selection.choice)}
                         />
                         {numberChoice === 'new' && <div className="mt-5">
@@ -309,6 +311,10 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
                             <span>Minute Bundle</span>
                             <span className="font-bold text-xl">{bundlePrice > 0 ? `R${bundlePrice}.00` : '-'}</span>
                         </div>
+                        {portingFee > 0 && <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
+                            <span>Number porting</span>
+                            <span className="font-bold text-xl">R{portingFee}.00</span>
+                        </div>}
                         <div className="flex justify-between items-baseline pt-4">
                             <span className="text-lg font-semibold">Total Due Now</span>
                             <span className="font-bold text-2xl text-brand-green">R{totalDueNow}.00</span>

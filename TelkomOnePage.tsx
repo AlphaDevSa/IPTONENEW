@@ -53,10 +53,12 @@ const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClos
     const [errors, setErrors] = useState<FormErrors>({});
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
     const numberSetupRef = useRef<NumberSetupHandle>(null);
+    const [numberCount, setNumberCount] = useState(1);
+    const [portingFee, setPortingFee] = useState(0);
 
     const activationFee = 99;
     const planPrice = parseFloat(plan.price);
-    const totalDue = activationFee + planPrice;
+    const totalDue = activationFee + planPrice + portingFee;
 
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
@@ -183,7 +185,7 @@ const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClos
                         {errors.province && <p className="text-red-600 text-sm mt-1">{errors.province}</p>}
                     </div>
 
-                    <NumberSetupFields ref={numberSetupRef} idPrefix="telkom-one" />
+                    <NumberSetupFields ref={numberSetupRef} idPrefix="telkom-one" onNumberCountChange={setNumberCount} onPortingFeeChange={setPortingFee} />
 
                     <div className="flex items-start space-x-2">
                         <input
@@ -218,6 +220,10 @@ const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClos
                         <span>Monthly Plan</span>
                         <span className="font-bold text-xl">R{planPrice.toFixed(2)}</span>
                     </div>
+                    {portingFee > 0 && <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
+                        <span>Number porting ({numberCount} number{numberCount === 1 ? '' : 's'})</span>
+                        <span className="font-bold text-xl">R{portingFee.toFixed(2)}</span>
+                    </div>}
                     
                     <div className="flex justify-between items-baseline pt-4">
                         <span className="text-lg font-semibold">Total Due Now</span>

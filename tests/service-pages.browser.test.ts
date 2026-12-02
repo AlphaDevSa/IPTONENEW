@@ -101,6 +101,15 @@ for (const product of hostedPbxPages) {
         await chooseCustomOption(page, modal.locator('#numberRental'), 'Yearly Line Rental - R199 Per Year');
       }
       assert.match(await rentalSummary.innerText(), /R199[,.]00/);
+
+      await modal.getByRole('radio', { name: 'Port existing number(s)' }).check();
+      await modal.getByLabel('Number to port 1').fill('0105550123');
+      await modal.getByRole('button', { name: 'Add a number', exact: true }).click();
+      await modal.getByLabel('Number to port 2').fill('0115550124');
+      await modal.getByRole('button', { name: 'Add a number', exact: true }).click();
+      await modal.getByLabel('Number to port 3').fill('0125550125');
+      assert.match(await modal.getByText(/Porting fee \(3 × R150\)/).innerText(), /R450\.00/);
+      assert.match(await modal.getByText('Number porting').locator('..').innerText(), /R450[,.]00/);
     } finally {
       await page.close();
     }
@@ -586,7 +595,7 @@ test('MobiContact order captures seats, porting, rental, and the selected minute
     await modal.locator('#mobi-bundle').selectOption('500');
 
     assert.match(await modal.getByText('Yearly line rental (3 numbers)').locator('..').innerText(), /R597/);
-    assert.match(await modal.getByText('Porting (3 × R200)').locator('..').innerText(), /R600/);
+    assert.match(await modal.getByText('Porting (3 × R150)').locator('..').innerText(), /R450/);
     await modal.getByRole('button', { name: 'Remove number 2' }).click();
 
     assert.equal(await modal.getByLabel('Number to port 1').inputValue(), '0105550123');
@@ -965,9 +974,9 @@ test('number porting order supports multiple numbers, annual rental, and order-l
 
     const threeNumberSummary = await orderSummary.innerText();
     assert.match(threeNumberSummary, /Port 3 existing numbers/);
-    assert.match(threeNumberSummary, /Porting \(3 × R200\)\s+R600\.00/);
+    assert.match(threeNumberSummary, /Porting \(3 × R150\)\s+R450\.00/);
     assert.match(threeNumberSummary, /Yearly line rental \(3 numbers\)\s+R597\.00 \/ year/);
-    assert.match(threeNumberSummary, /R1,296\.00/);
+    assert.match(threeNumberSummary, /R1,146\.00/);
     assert.match(threeNumberSummary, /Monthly recurring\s+R99\.00/);
 
     await dialog.getByRole('button', { name: 'Remove number 2', exact: true }).click();
@@ -1040,7 +1049,7 @@ test('hosted PBX orders use shared number setup and calculate rental per ported 
     await dialog.getByLabel('Number to port 2').fill('0115550124');
 
     assert.match(await dialog.getByText('Number Rental (2 numbers)').locator('..').innerText(), /R98/);
-    assert.match(await dialog.getByText('Total Due Now').locator('..').innerText(), /R276/);
+    assert.match(await dialog.getByText('Total Due Now').locator('..').innerText(), /R676/);
 
     await Promise.all([
       page.waitForResponse((response) => (
@@ -1212,7 +1221,7 @@ for (const product of hostedPbxRentalCases) {
         assert.ok(Number.isFinite(monthlyRecurring), 'order summary should show a numeric monthly recurring total');
         assert.equal(
           totalDueNow - monthlyRecurring,
-          rental.frequency === 'yearly' ? rental.expectedTotal : 0,
+          400 + (rental.frequency === 'yearly' ? rental.expectedTotal : 0),
           'yearly rental is due now but is not part of monthly recurring charges',
         );
 

@@ -77,6 +77,7 @@ const YeastarSignUpForm: React.FC<YeastarSignUpFormProps> = ({ plan }) => {
     const submissionInProgress = useRef(false);
     const numberSetupRef = useRef<NumberSetupHandle>(null);
     const [numberCount, setNumberCount] = useState(1);
+    const [portingFee, setPortingFee] = useState(0);
 
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
@@ -111,7 +112,7 @@ const YeastarSignUpForm: React.FC<YeastarSignUpFormProps> = ({ plan }) => {
     const rentalTotal = rentalPrice * numberCount;
     const isRentalYearly = formData.numberRental.toLowerCase().includes('year');
     const bundlePrice = getPriceFromOption(formData.minuteBundle);
-    const totalDueNow = planPrice + rentalTotal + bundlePrice;
+    const totalDueNow = planPrice + rentalTotal + bundlePrice + portingFee;
     const monthlyRecurring = planPrice + (isRentalYearly ? 0 : rentalTotal) + bundlePrice;
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -244,7 +245,7 @@ const YeastarSignUpForm: React.FC<YeastarSignUpFormProps> = ({ plan }) => {
                     </div>
 
                     <div className="grid sm:grid-cols-2 gap-6">
-                        <div className="sm:col-span-2"><NumberSetupFields ref={numberSetupRef} idPrefix="yeastar-pbx" onNumberCountChange={setNumberCount} /></div>
+                        <div className="sm:col-span-2"><NumberSetupFields ref={numberSetupRef} idPrefix="yeastar-pbx" onNumberCountChange={setNumberCount} onPortingFeeChange={setPortingFee} /></div>
 
                         <div>
                             <Label htmlFor="numberRental">Landline Number Rental</Label>
@@ -323,6 +324,9 @@ const YeastarSignUpForm: React.FC<YeastarSignUpFormProps> = ({ plan }) => {
                         <span>Number Rental ({numberCount} number{numberCount === 1 ? '' : 's'})</span>
                         <span className="font-bold text-xl">{rentalTotal > 0 ? `R${rentalTotal}.00` : '-'}</span>
                     </div>
+                    {portingFee > 0 && <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
+                        <span>Number porting</span><span className="font-bold text-xl">R{portingFee}.00</span>
+                    </div>}
                     <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
                         <span>Monthly Minute Bundle</span>
                         <span className="font-bold text-xl">{bundlePrice > 0 ? `R${bundlePrice}.00` : '-'}</span>

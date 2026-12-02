@@ -257,7 +257,7 @@ const NumberPortingPage: React.FC = () => {
                             <h3 className="text-2xl font-bold text-gray-900">Build Your Port Order</h3>
                         </div>
                         <p className="text-gray-600 mb-4">Add one or more numbers, choose a line rental term and select a monthly minute bundle.</p>
-                        <p className="mb-6 rounded-xl bg-blue-50 p-4 text-sm font-semibold text-blue-900">Porting: R200 per number per port. Line rental and one shared monthly minute bundle are added to your order.</p>
+                        <p className="mb-6 rounded-xl bg-blue-50 p-4 text-sm font-semibold text-blue-900">Porting: R200 per number for 1–2 numbers; orders of 3 or more cost R150 per number. Line rental and one shared monthly minute bundle are added to your order.</p>
                         <Button size="lg" onClick={() => setIsOrderModalOpen(true)} className="w-full font-bold">
                             Build Your Port Order
                         </Button>

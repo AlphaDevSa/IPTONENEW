@@ -12,6 +12,7 @@ import {
   MOBICONTACT_MINUTE_BUNDLES,
   MOBICONTACT_SEAT_MONTHLY_PRICE,
 } from './mobiContactPricing';
+import { getNumberPortingRate } from './numberPortingPricing';
 
 type PhoneChoice = 'new' | 'port';
 type RentalFrequency = 'monthly' | 'yearly';
@@ -139,7 +140,7 @@ const MobiContactOrderForm: React.FC = () => {
           <div className="mt-4">
             <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><h4 className="text-sm font-semibold text-gray-800">Numbers to port</h4><Button type="button" variant="outline" disabled={numbers.length >= 25} onClick={() => setNumbers((current) => [...current, { id: Math.max(...current.map((n) => n.id)) + 1, value: '' }])}>Add a number</Button></div>
             <div className="space-y-3">{numbers.map((entry, index) => <div key={entry.id} className="flex items-end gap-3"><div className="min-w-0 flex-1"><Label htmlFor={`mobi-port-${entry.id}`}>Number to port {index + 1}</Label><TelephoneInput id={`mobi-port-${entry.id}`} value={entry.value} onChange={(e) => setNumbers((current) => current.map((n) => n.id === entry.id ? { ...n, value: e.target.value } : n))} aria-invalid={!!errors.numbers} /></div>{numbers.length > 1 && <button type="button" className="mb-1 rounded-md border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50" onClick={() => { setNumbers((current) => current.filter((n) => n.id !== entry.id)); setErrors((current) => ({ ...current, numbers: undefined })); }} aria-label={`Remove number ${index + 1}`}>Remove</button>}</div>)}</div>
-            {errors.numbers && <p role="alert" className="mt-2 text-xs text-red-700">{errors.numbers}</p>}<p className="mt-2 text-xs text-gray-500">Porting costs R200 per number. Add up to 25 numbers.</p>
+            {errors.numbers && <p role="alert" className="mt-2 text-xs text-red-700">{errors.numbers}</p>}<p className="mt-2 text-xs text-gray-500">Porting costs R200 per number for 1–2 numbers. Orders of 3 or more cost R150 per number. Add up to 25 numbers.</p>
           </div>
         )}
       </section>
@@ -157,7 +158,7 @@ const MobiContactOrderForm: React.FC = () => {
         <dl className="mt-4 space-y-3 text-sm">
           <div className="flex justify-between gap-4"><dt>MobiContact ({seats} × R{MOBICONTACT_SEAT_MONTHLY_PRICE})</dt><dd className="font-semibold">{money(seatTotal)} / month</dd></div>
           <div className="flex justify-between gap-4"><dt>{rental === 'monthly' ? 'Monthly' : 'Yearly'} line rental ({numberCount} number{numberCount === 1 ? '' : 's'})</dt><dd className="font-semibold">{money(rentalTotal)} / {rental === 'monthly' ? 'month' : 'year'}</dd></div>
-          {phoneChoice === 'port' && <div className="flex justify-between gap-4"><dt>Porting ({numberCount} × R200)</dt><dd className="font-semibold">{money(portingTotal)} once-off</dd></div>}
+          {phoneChoice === 'port' && <div className="flex justify-between gap-4"><dt>Porting ({numberCount} × R{getNumberPortingRate(numberCount)})</dt><dd className="font-semibold">{money(portingTotal)} once-off</dd></div>}
           <div className="flex justify-between gap-4"><dt>Minute bundle</dt><dd className="font-semibold">{selectedBundle ? `${money(bundleTotal)} / month` : 'Choose a bundle'}</dd></div>
           <div className="flex justify-between gap-4 border-t border-slate-700 pt-3 text-base"><dt className="font-bold">Due now estimate</dt><dd className="font-extrabold text-brand-green">{money(dueNow)}</dd></div>
           <div className="flex justify-between gap-4 text-blue-200"><dt>Monthly recurring after upfront charges</dt><dd className="font-semibold">{money(monthlyRecurring)}</dd></div>

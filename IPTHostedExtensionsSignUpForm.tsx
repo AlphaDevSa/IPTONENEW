@@ -94,6 +94,7 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
     const submissionInProgress = useRef(false);
     const numberSetupRef = useRef<NumberSetupHandle>(null);
     const [numberCount, setNumberCount] = useState(1);
+    const [portingFee, setPortingFee] = useState(0);
 
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
@@ -198,7 +199,7 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
     const rentalTotal = rentalPrice * numberCount;
     const bundlePrice = getPriceFromOption(formData.minuteBundle);
     const isRentalYearly = formData.numberRental.toLowerCase().includes('year');
-    const totalDueNow = planPrice + rentalTotal + bundlePrice;
+    const totalDueNow = planPrice + rentalTotal + bundlePrice + portingFee;
     const monthlyRecurring = planPrice + bundlePrice + (isRentalYearly ? 0 : rentalTotal);
 
     return (
@@ -253,7 +254,7 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
                     </div>
 
                     <div className="grid sm:grid-cols-2 gap-6">
-                        <div className="sm:col-span-2"><NumberSetupFields ref={numberSetupRef} idPrefix="hosted-extensions" onNumberCountChange={setNumberCount} /></div>
+                        <div className="sm:col-span-2"><NumberSetupFields ref={numberSetupRef} idPrefix="hosted-extensions" onNumberCountChange={setNumberCount} onPortingFeeChange={setPortingFee} /></div>
                         <div>
                             <Label htmlFor="numberRental">Landline Number Rental</Label>
                             <DropdownSelect
@@ -337,6 +338,9 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
                             {rentalTotal > 0 ? `${formatRand(rentalTotal)} / ${isRentalYearly ? 'year' : 'month'}` : '-'}
                         </span>
                     </div>
+                    {portingFee > 0 && <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
+                        <span>Number porting</span><span className="font-bold text-xl">{formatRand(portingFee)}</span>
+                    </div>}
                     <div className="flex justify-between items-baseline pb-2 border-b border-blue-600">
                         <span>Minute Bundle</span>
                         <span className="font-bold text-xl">{bundlePrice > 0 ? `${formatRand(bundlePrice)} / month` : '-'}</span>

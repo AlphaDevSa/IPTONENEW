@@ -119,6 +119,7 @@ const LandlineNumbersPage: React.FC = () => {
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
     const numberSetupRef = useRef<NumberSetupHandle>(null);
     const [numberCount, setNumberCount] = useState(1);
+    const [portingFee, setPortingFee] = useState(0);
 
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
@@ -216,7 +217,7 @@ const LandlineNumbersPage: React.FC = () => {
     const rentalTotal = rentalPrice * numberCount;
     const isRentalYearly = formData.numberRental.toLowerCase().includes('year');
     
-    const totalDueNow = rentalTotal + bundlePrice;
+    const totalDueNow = rentalTotal + bundlePrice + portingFee;
     const monthlyRecurring = bundlePrice + (isRentalYearly ? 0 : rentalTotal);
 
     return (
@@ -438,7 +439,7 @@ const LandlineNumbersPage: React.FC = () => {
                                             1. Select Your Number
                                         </h3>
                                         <div className="grid sm:grid-cols-2 gap-6">
-                                            <div className="sm:col-span-2"><NumberSetupFields ref={numberSetupRef} idPrefix="landline-numbers" onNumberCountChange={setNumberCount} /></div>
+                                            <div className="sm:col-span-2"><NumberSetupFields ref={numberSetupRef} idPrefix="landline-numbers" onNumberCountChange={setNumberCount} onPortingFeeChange={setPortingFee} /></div>
                                             <div>
                                                 <Label htmlFor="numberRental">Rental Frequency</Label>
                                                 <DropdownSelect
@@ -552,6 +553,10 @@ const LandlineNumbersPage: React.FC = () => {
                                         <span className="text-blue-100">Number Rental ({numberCount} number{numberCount === 1 ? '' : 's'})</span>
                                         <span className="font-semibold">{rentalTotal > 0 ? `R${rentalTotal}` : '-'}</span>
                                     </div>
+                                    {portingFee > 0 && <div className="flex justify-between items-center py-3 border-b border-blue-600/50">
+                                        <span className="text-blue-100">Number porting</span>
+                                        <span className="font-semibold">R{portingFee}.00</span>
+                                    </div>}
                                     <div className="flex justify-between items-center py-3 border-b border-blue-600/50">
                                         <span className="text-blue-100">Minute Bundle</span>
                                         <span className="font-semibold">{bundlePrice > 0 ? `R${bundlePrice}` : '-'}</span>

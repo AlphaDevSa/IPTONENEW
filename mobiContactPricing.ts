@@ -1,5 +1,10 @@
+import {
+  calculateNumberPortingFee,
+  NUMBER_PORTING_STANDARD_RATE,
+} from './numberPortingPricing';
+
 export const MOBICONTACT_SEAT_MONTHLY_PRICE = 275;
-export const MOBICONTACT_PORTING_PRICE_PER_NUMBER = 200;
+export const MOBICONTACT_PORTING_PRICE_PER_NUMBER = NUMBER_PORTING_STANDARD_RATE;
 export const MOBICONTACT_MONTHLY_RENTAL_PER_NUMBER = 49;
 export const MOBICONTACT_YEARLY_RENTAL_PER_NUMBER = 199;
 
@@ -41,7 +46,7 @@ export const calculateMobiContactEstimate = ({
     ? MOBICONTACT_YEARLY_RENTAL_PER_NUMBER
     : MOBICONTACT_MONTHLY_RENTAL_PER_NUMBER;
   const rentalTotal = numberCount * rentalRate;
-  const portingTotal = numberSetup === 'port' ? numberCount * MOBICONTACT_PORTING_PRICE_PER_NUMBER : 0;
+  const portingTotal = numberSetup === 'port' ? calculateNumberPortingFee(numberCount) : 0;
   const bundleTotal = selectedBundle?.price ?? 0;
   const monthlyRecurring = seatTotal + (rentalFrequency === 'monthly' ? rentalTotal : 0) + bundleTotal;
   const upfrontTotal = portingTotal + (rentalFrequency === 'yearly' ? rentalTotal : 0);
