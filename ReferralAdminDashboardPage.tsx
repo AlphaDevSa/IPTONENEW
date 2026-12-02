@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { BankDetails, ReferralCommission, ReferralCommissionStatusHistory, ReferralProfile, ReferralServiceCommissionRate, dateLabel, referralApi, zar } from './referralApi';
+import { BankDetails, ReferralCommission, ReferralCommissionSaveResult, ReferralCommissionStatusHistory, ReferralProfile, ReferralServiceCommissionRate, commissionReference, dateLabel, referralApi, zar } from './referralApi';
 import { affiliateCommissionServiceLabel, affiliateCommissionServices, affiliateLandingPages, affiliateTrackedUrl } from './affiliateLandingPages';
 import { TelephoneInput } from './components/TelephoneInput';
 import { getTelephoneValidationError } from './telephoneValidation';
@@ -255,16 +255,19 @@ const ReferralAdminDashboardPage: React.FC = () => {
       commissionSaveAttempt.current = attempt;
       localStorage.setItem(commissionSaveAttemptStorageKey, JSON.stringify(attempt));
 
-      const result = await referralApi<{ duplicate?: boolean }>('/api/admin/commissions', {
+      const result = await referralApi<ReferralCommissionSaveResult>('/api/admin/commissions', {
         method: 'POST',
         body: JSON.stringify({ ...form, profileId: Number(form.profileId), idempotencyKey: attempt.idempotencyKey }),
       });
       localStorage.removeItem(commissionSaveAttemptStorageKey);
       commissionSaveAttempt.current = null;
       setForm({ profileId: '', calculationMode: 'sale', servicePath: '', saleAmount: '', amount: '', description: '' });
+      const referenceMessage = Number.isSafeInteger(result.commissionId) && Number(result.commissionId) > 0
+        ? ` Reference: ${commissionReference(Number(result.commissionId))}.`
+        : '';
       setNotice(result.duplicate
-        ? 'This commission was already saved. No duplicate was added.'
-        : 'Commission added to the referral account.');
+        ? `This commission was already saved. No duplicate was added.${referenceMessage}`
+        : `Commission added to the referral account.${referenceMessage}`);
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to add commission.');
@@ -785,9 +788,10 @@ const ReferralAdminDashboardPage: React.FC = () => {
                   const nextStatus: ReferralCommission['status'] = item.status === 'pending' ? 'approved' : item.status === 'approved' ? 'paid' : 'pending';
                   return <React.Fragment key={item.id}>
                   <tr>
-                    <td className="px-4 py-4"><p className="font-bold">{item.display_name}</p><p className="text-xs text-slate-500">{item.referral_code}</p></td>
+                    <td className="px-4 py-4"><p className="font-bold">{item.display_name}</p><p className="text-xs text-slate-500">{item.referral_code}</p><p className="mt-1 break-all text-xs font-semibold text-slate-600 sm:hidden">Ref: {commissionReference(item.id)}</p></td>
                     <td className="px-4 py-4">
                       <p>{item.description}</p>
+                      <p className="mt-1 break-all text-xs font-semibold text-slate-600">Reference: {commissionReference(item.id)}</p>
                       {item.service_path && <p className="mt-1 text-xs font-semibold text-slate-600">Service: {affiliateCommissionServiceLabel(item.service_path)}</p>}
                       {item.sale_amount_cents != null && item.commission_rate_percent != null && <p className="mt-1 text-xs text-slate-500">Sale {zar(item.sale_amount_cents)} × {Number(item.commission_rate_percent).toFixed(2)}%</p>}
                     </td><td className="px-4 py-4 font-bold">{zar(item.amount_cents)}</td><td className="px-4 py-4">{dateLabel(item.created_at)}</td>

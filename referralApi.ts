@@ -28,6 +28,16 @@ export interface ReferralCommission {
   referral_code?: string;
 }
 
+export interface ReferralCommissionSaveResult {
+  saved: boolean;
+  duplicate?: boolean;
+  commissionId?: number;
+  amountCents?: number;
+  saleAmountCents?: number | null;
+  commissionRatePercent?: number | null;
+  servicePath?: string | null;
+}
+
 export interface ReferralCommissionStatusHistory {
   id: number;
   commission_id: number;
@@ -75,3 +85,5 @@ export const zar = (amountCents: number | string) =>
 
 export const dateLabel = (value: string) =>
   new Date(value).toLocaleDateString('en-ZA', { dateStyle: 'medium' });
+
+export const commissionReference = (commissionId: number) => `#${commissionId}`;

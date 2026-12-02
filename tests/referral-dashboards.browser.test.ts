@@ -284,9 +284,9 @@ test('commission retry reuses its request ID after refresh and clears it after s
     if (commissionPostCount === 1) {
       await route.abort('failed');
     } else if (commissionPostCount === 2) {
-      await sendJson(route, 200, { duplicate: true });
+      await sendJson(route, 200, { saved: true, duplicate: true, commissionId: 27 });
     } else {
-      await sendJson(route, 201, { saved: true });
+      await sendJson(route, 201, { saved: true, commissionId: 28 });
     }
   });
 
@@ -317,7 +317,7 @@ test('commission retry reuses its request ID after refresh and clears it after s
     await page.getByRole('heading', { name: 'Commissions', exact: true }).waitFor({ state: 'visible' });
     await fillCommission('Refresh retry browser test');
     await page.getByRole('button', { name: 'Add commission', exact: true }).click();
-    await page.getByRole('status').getByText('This commission was already saved. No duplicate was added.', { exact: true })
+    await page.getByRole('status').getByText('This commission was already saved. No duplicate was added. Reference: #27.', { exact: true })
       .waitFor({ state: 'visible' });
 
     const commissionRequests = requests.filter((request) => request.path === '/api/admin/commissions' && request.method === 'POST');
@@ -328,12 +328,40 @@ test('commission retry reuses its request ID after refresh and clears it after s
 
     await fillCommission('Different commission after retry', '1200');
     await page.getByRole('button', { name: 'Add commission', exact: true }).click();
-    await page.getByRole('status').getByText('Commission added to the referral account.', { exact: true })
+    await page.getByRole('status').getByText('Commission added to the referral account. Reference: #28.', { exact: true })
       .waitFor({ state: 'visible' });
     const updatedCommissionRequests = requests.filter((request) => request.path === '/api/admin/commissions' && request.method === 'POST');
     assert.equal(updatedCommissionRequests.length, 3);
     assert.notEqual(updatedCommissionRequests[2].body?.idempotencyKey, savedReference.idempotencyKey);
     assert.equal(await page.evaluate(() => localStorage.getItem('ipt-one:admin:commission-save-attempt')), null);
+  } finally {
+    await page.close();
+  }
+});
+
+test('admin commission ledger shows references at narrow widths', { timeout: 45_000 }, async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];
+  await installApiMocks(page, adminUser, requests, profile, [{
+    id: 27,
+    profile_id: 1,
+    amount_cents: 5000,
+    currency: 'ZAR',
+    description: 'Narrow-screen reference check',
+    status: 'pending',
+    created_at: '2026-01-01T00:00:00.000Z',
+    paid_at: null,
+  }]);
+
+  try {
+    await page.goto(`${baseUrl}/admin/commissions`, { waitUntil: 'load', timeout: 30_000 });
+    const ledgerRow = page.getByRole('row').filter({ hasText: 'Narrow-screen reference check' });
+    const visibleMobileReference = ledgerRow.getByText('Ref: #27', { exact: true });
+    await visibleMobileReference.scrollIntoViewIfNeeded();
+    assert.equal(await visibleMobileReference.isVisible(), true);
+    const referenceBounds = await visibleMobileReference.boundingBox();
+    assert.ok(referenceBounds && referenceBounds.x >= 0 && referenceBounds.x < 390);
+    await ledgerRow.getByText('Reference: #27', { exact: true }).waitFor({ state: 'attached' });
   } finally {
     await page.close();
   }
