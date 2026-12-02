@@ -1101,6 +1101,33 @@ test('number porting order supports multiple numbers, annual rental, and order-l
   }
 });
 
+test('number porting order keeps its final number and charges visible', { timeout: 60_000 }, async () => {
+  const page = await openPage('/services/number-porting');
+  try {
+    await page.getByRole('button', { name: 'Build Your Port Order', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Number Setup Order' });
+    await dialog.waitFor({ state: 'visible' });
+    const form = dialog.locator('form');
+    const orderSummary = dialog.locator('#porting-summary-heading').locator('..');
+
+    await form.getByLabel('Number to port 1').fill('0105550123');
+    await form.locator('#minuteBundle').selectOption('250 minutes');
+
+    assert.equal(await form.getByLabel('Number to port 1').count(), 1);
+    assert.equal(await dialog.getByRole('button', { name: 'Remove number 1' }).count(), 0);
+    assert.equal(await form.locator('input[name="number_count"]').inputValue(), '1');
+
+    const summary = await orderSummary.innerText();
+    assert.match(summary, /Port 1 existing number/);
+    assert.match(summary, /Porting \(1 × R200\)\s+R200\.00/);
+    assert.match(summary, /Monthly line rental \(1 number\)\s+R49\.00 \/ month/);
+    assert.match(summary, /Due now\s+R348\.00/);
+    assert.match(summary, /Monthly recurring\s+R148\.00/);
+  } finally {
+    await page.close();
+  }
+});
+
 test('number porting order clears port details and fees when switching to a new number', { timeout: 60_000 }, async () => {
   const page = await openPage('/services/number-porting');
   let submitted: { formKey: string; fields: Record<string, string> } | null = null;
