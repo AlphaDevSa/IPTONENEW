@@ -3,8 +3,25 @@ import { once } from 'node:events';
 import express from 'express';
 import type { Pool } from 'pg';
 import { test } from 'node:test';
-import { createOrderEmailRouter } from '../server/email';
+import { createOrderEmailRouter, orderEmailInput } from '../server/email';
 import { createFormSubmissionRouter } from '../server/formSubmissions';
+
+test('landline order accepts a blank optional WhatsApp number', () => {
+  const input = orderEmailInput({
+    formKey: 'landline-numbers',
+    fields: {
+      email: 'customer@example.test',
+      contactNumber: '0105550100',
+      whatsappNumber: '',
+      number_setup_type: 'new',
+      area_code: '010',
+      ported_numbers: '',
+    },
+  });
+
+  assert.ok(input);
+  assert.equal(input.fields.whatsappNumber, '');
+});
 
 test('order-email API rejects invalid contact and ported telephone numbers before delivery', async () => {
   const app = express();

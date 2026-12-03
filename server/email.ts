@@ -233,7 +233,7 @@ export const orderEmailInput = (body: Record<string, unknown>) => {
   const requiredTelephoneFields = requiredTelephoneFieldsByForm[formKey as OrderEmailFormKey];
   if (
     requiredTelephoneFields.some((key) => !isValidTenDigitTelephone(fields[key] || ''))
-    || telephoneFields.some(([, value]) => !isValidTenDigitTelephone(value))
+    || telephoneFields.some(([, value]) => value.length > 0 && !isValidTenDigitTelephone(value))
   ) return null;
   if (fields.number_setup_type !== undefined) {
     const numberSetup = fields.number_setup_type;

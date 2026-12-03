@@ -117,6 +117,7 @@ const LandlineNumbersPage: React.FC = () => {
     const [acceptedTerms, setAcceptedTerms] = useState(false);
     const [errors, setErrors] = useState<FormErrors>({});
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+    const [submissionError, setSubmissionError] = useState('');
     const numberSetupRef = useRef<NumberSetupHandle>(null);
     const [numberCount, setNumberCount] = useState(1);
     const [portingFee, setPortingFee] = useState(0);
@@ -148,6 +149,7 @@ const LandlineNumbersPage: React.FC = () => {
             return;
         }
         setErrors({});
+        setSubmissionError('');
         setStatus('submitting');
 
         try {
@@ -161,15 +163,25 @@ const LandlineNumbersPage: React.FC = () => {
                     monthly_recurring: `R${monthlyRecurring}.00`
                 }, FORMSPREE_ENDPOINT);
 
-            if (response.ok) {
-                setStatus('success');
-                setFormData({ name: '', company: '', email: '', contactNumber: '', whatsappNumber: '', areaCode: '', minuteBundle: '', numberRental: '' });
-                setAcceptedTerms(false);
-            } else {
-                throw new Error('Form submission failed');
+            if (!response.ok) {
+                const errorPayload = await response.clone().json().catch(() => null) as { error?: unknown } | null;
+                throw new Error(
+                    typeof errorPayload?.error === 'string'
+                        ? errorPayload.error
+                        : 'We could not submit your request right now.',
+                );
             }
+            setStatus('success');
+            setFormData({ name: '', company: '', email: '', contactNumber: '', whatsappNumber: '', areaCode: '', minuteBundle: '', numberRental: '' });
+            setAcceptedTerms(false);
         } catch (error) {
             setStatus('error');
+            const message = error instanceof Error && error.message !== 'Failed to fetch'
+                ? error.message
+                : 'We could not submit your request right now.';
+            setSubmissionError(
+                `${message} Your details are still filled in. If it keeps failing, call 083 600 0152 or email support@iptone.co.za.`,
+            );
         }
     };
 
@@ -521,6 +533,12 @@ const LandlineNumbersPage: React.FC = () => {
                                         </div>
                                         {errors.terms && <p className="text-red-600 text-xs mt-1">{errors.terms}</p>}
                                     </div>
+
+                                    {status === 'error' && (
+                                        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                                            {submissionError}
+                                        </p>
+                                    )}
 
                                     <div className="flex flex-col sm:flex-row gap-4 pt-4">
                                         <Button type="submit" size="lg" className="w-full flex-1 font-bold" disabled={status === 'submitting'}>

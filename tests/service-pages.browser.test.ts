@@ -1101,6 +1101,40 @@ test('landline number order supports shared number setup and submits the selecte
   }
 });
 
+test('landline sign-up explains submission failures and keeps the entered details', { timeout: 60_000 }, async () => {
+  const page = await openPage('/services/landline-numbers');
+  await page.route('**/api/order-emails/submit', async (route) => {
+    await route.fulfill({
+      status: 400,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'Check the order form details and email address before submitting.' }),
+    });
+  });
+
+  try {
+    const form = page.locator('#order-section form');
+    await form.locator('#landline-numbers-area-code').selectOption('010');
+    await chooseCustomOption(page, form.locator('#numberRental'), 'Monthly Rental (R49/pm)');
+    await chooseCustomOption(page, form.locator('#minuteBundle'), '250 minutes - R99 pm');
+    await form.locator('#name').fill('Landline Error Check');
+    await form.locator('#company').fill('Automated Test Company');
+    await form.locator('#email').fill('landline-error@example.test');
+    await form.locator('#contactNumber').fill('0105550100');
+    await form.locator('#terms').check();
+    await form.getByRole('button', { name: 'Complete Sign Up', exact: true }).click();
+
+    const alert = page.getByRole('alert');
+    await alert.waitFor({ state: 'visible' });
+    assert.match(await alert.innerText(), /Check the order form details/);
+    assert.match(await alert.innerText(), /call 083 600 0152 or email support@iptone\.co\.za/);
+    assert.equal(await form.locator('#name').inputValue(), 'Landline Error Check');
+    assert.equal(await form.locator('#email').inputValue(), 'landline-error@example.test');
+    assert.equal(await form.getByRole('button', { name: 'Complete Sign Up', exact: true }).isEnabled(), true);
+  } finally {
+    await page.close();
+  }
+});
+
 test('landline landing page submits the selected number setup', { timeout: 60_000 }, async () => {
   const page = await openPage('/landline-deal');
   const submissions = await mockSuccessfulFormspree(page);
