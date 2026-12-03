@@ -775,6 +775,34 @@ test('MobiContact clears an invalid number error after removing that row', { tim
   }
 });
 
+test('MobiContact keeps its only ported number and matching estimate', { timeout: 60_000 }, async () => {
+  const page = await openPage('/services/call-center-solutions');
+
+  try {
+    await page.getByText('Every channel, one agent workspace.', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Build your MobiContact order' }).click();
+    const modal = page.getByRole('dialog', { name: 'Build your MobiContact order' });
+    await modal.waitFor({ state: 'visible' });
+
+    await modal.locator('input[name="phone-choice"][value="port"]').check();
+    await modal.getByLabel('Number to port 1').fill('0105550123');
+    await modal.locator('#mobi-bundle').selectOption('250');
+
+    assert.equal(await modal.getByLabel('Number to port 1').count(), 1);
+    assert.equal(await modal.getByRole('button', { name: /Remove number/ }).count(), 0);
+    const estimate = modal.locator('section[aria-labelledby="mobi-estimate"]');
+    const estimateText = await estimate.innerText();
+    assert.match(estimateText, /MobiContact \(1 × R275\)\s+R275 \/ month/);
+    assert.match(estimateText, /Monthly line rental \(1 number\)\s+R49 \/ month/);
+    assert.match(estimateText, /Porting \(1 × R200\)\s+R200 once-off/);
+    assert.match(estimateText, /Minute bundle\s+R99 \/ month/);
+    assert.match(estimateText, /Due now estimate\s+R623/);
+    assert.match(estimateText, /Monthly recurring after upfront charges\s+R423/);
+  } finally {
+    await page.close();
+  }
+});
+
 test('MobiContact caps porting orders at 25 numbers', { timeout: 90_000 }, async () => {
   const page = await openPage('/services/call-center-solutions');
   let submitted: Record<string, unknown> | null = null;
