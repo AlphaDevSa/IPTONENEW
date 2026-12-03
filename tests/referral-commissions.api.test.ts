@@ -34,13 +34,14 @@ type SavedStatusHistory = {
 
 const makePool = (
   affiliateRate = '5',
-  options: { failStatusHistoryInsert?: boolean; failCommissionInsertAfterWriteOnce?: boolean } = {},
+  options: { failStatusHistoryInsertOnce?: boolean; failCommissionInsertAfterWriteOnce?: boolean } = {},
 ) => {
   const serviceRates = new Map<string, string>();
   const commissions: SavedCommission[] = [];
   const statusHistory: SavedStatusHistory[] = [];
   const queries: string[] = [];
   const profileExists = true;
+  let failStatusHistoryInsertOnce = options.failStatusHistoryInsertOnce ?? false;
   let failCommissionInsertAfterWriteOnce = options.failCommissionInsertAfterWriteOnce ?? false;
   const rateKey = (profileId: unknown, servicePath: unknown) => `${profileId}:${servicePath}`;
 
@@ -186,7 +187,8 @@ const makePool = (
           return { rows: [{ id: commission.id }], rowCount: 1 };
         }
         if (sql.includes('INSERT INTO referral_commission_status_history')) {
-          if (options.failStatusHistoryInsert) {
+          if (failStatusHistoryInsertOnce) {
+            failStatusHistoryInsertOnce = false;
             throw new Error('Simulated status history insert failure');
           }
           const [commissionId, previousStatus, newStatus, changedBy, changedByEmail, reason] = values;
@@ -625,8 +627,8 @@ test('commission status updates reject reasons longer than 300 characters', asyn
   });
 });
 
-test('a failed status history insert rolls back the commission update', async () => {
-  const { pool, commissions, statusHistory } = makePool('5', { failStatusHistoryInsert: true });
+test('commission status changes can be retried after audit history recovers', async () => {
+  const { pool, commissions, statusHistory } = makePool('5', { failStatusHistoryInsertOnce: true });
   await withApi(pool, async (baseUrl) => {
     const created = await postCommission(baseUrl, {
       profileId: 1,
@@ -650,6 +652,47 @@ test('a failed status history insert rolls back the commission update', async ()
     assert.equal(dashboard.commissions[0].status, 'pending');
     assert.equal(dashboard.commissions[0].amount_cents, 1234);
     assert.equal(dashboard.commissions[0].paid_at, null);
+
+    const retry = await setCommissionStatus(baseUrl, 1, 'paid', 'pending');
+    assert.equal(retry.status, 200);
+    assert.deepEqual(await retry.json(), { saved: true });
+    assert.equal(commissions.length, 1);
+    assert.equal(commissions[0].status, 'paid');
+    assert.equal(commissions[0].amountCents, 1234);
+    assert.ok(commissions[0].paidAt, 'the successful retry should set paid_at');
+    assert.equal(statusHistory.length, 1, 'only the successful retry should add a history entry');
+    assert.deepEqual(
+      {
+        commission_id: statusHistory[0].commission_id,
+        previous_status: statusHistory[0].previous_status,
+        new_status: statusHistory[0].new_status,
+        changed_by: statusHistory[0].changed_by,
+        changed_by_email: statusHistory[0].changed_by_email,
+        reason: statusHistory[0].reason,
+      },
+      {
+        commission_id: 1,
+        previous_status: 'pending',
+        new_status: 'paid',
+        changed_by: 'admin-user',
+        changed_by_email: 'admin@example.test',
+        reason: null,
+      },
+    );
+
+    const recoveredDashboard = await getAdminDashboard(baseUrl);
+    assert.equal(recoveredDashboard.referrals[0].outstanding_cents, 0);
+    assert.equal(recoveredDashboard.referrals[0].paid_cents, 1234);
+    assert.equal(recoveredDashboard.commissions[0].status, 'paid');
+    assert.equal(recoveredDashboard.commissions[0].amount_cents, 1234);
+    assert.equal(recoveredDashboard.commissions[0].paid_at, commissions[0].paidAt);
+
+    const historyResponse = await getCommissionStatusHistory(baseUrl, 1);
+    assert.equal(historyResponse.status, 200);
+    const historyPayload = await historyResponse.json() as { history: SavedStatusHistory[] };
+    assert.equal(historyPayload.history.length, 1);
+    assert.equal(historyPayload.history[0].previous_status, 'pending');
+    assert.equal(historyPayload.history[0].new_status, 'paid');
   });
 });
 
