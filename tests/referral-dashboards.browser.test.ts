@@ -93,7 +93,7 @@ const installApiMocks = async (
   handleCommissionPost?: (route: Route, body: Record<string, unknown> | undefined) => Promise<void>,
   initialCommissionHistory: CommissionStatusHistoryFixture[] = [],
 ) => {
-  let submissionDeleted = false;
+  const deletedSubmissionIds = new Set<number>();
   let serviceRates: { profile_id: number; service_path: string; commission_percent: string }[] = [];
   const commissionLedger = commissions.map((commission) => ({ ...commission }));
   const commissionStatusHistory = initialCommissionHistory.map((entry) => ({ ...entry }));
@@ -202,8 +202,8 @@ const installApiMocks = async (
       return;
     }
     if (path === '/api/admin/form-submissions' && request.method() === 'GET') {
-      await sendJson(route, 200, {
-        submissions: submissionDeleted ? [] : [{
+      const submissions = [
+        {
           id: 1,
           form_name: 'New Contact Enquiry',
           source_path: '/contact',
@@ -212,14 +212,37 @@ const installApiMocks = async (
           channel: 'formspree',
           delivery_status: 'email_pending',
           created_at: '2026-11-24T09:00:00.000Z',
-        }],
-        total: submissionDeleted ? 0 : 1,
-        forms: ['New Contact Enquiry'],
+        },
+        {
+          id: 2,
+          form_name: 'Number Porting Order',
+          source_path: '/services/number-porting',
+          submitted_email: 'order@example.test',
+          fields: { name: 'Order Customer', email: 'order@example.test', number_count: '2' },
+          channel: 'order_email',
+          delivery_status: 'sent',
+          created_at: '2026-11-25T09:00:00.000Z',
+        },
+        {
+          id: 3,
+          form_name: 'Affiliate Sign-up',
+          source_path: '/sign-up',
+          submitted_email: 'affiliate@example.test',
+          fields: { name: 'Browser Affiliate', email: 'affiliate@example.test' },
+          channel: 'affiliate_signup',
+          delivery_status: 'received',
+          created_at: '2026-11-26T09:00:00.000Z',
+        },
+      ].filter((submission) => !deletedSubmissionIds.has(submission.id));
+      await sendJson(route, 200, {
+        submissions,
+        total: submissions.length,
+        forms: submissions.map((submission) => submission.form_name),
       });
       return;
     }
-    if (path === '/api/admin/form-submissions/1' && request.method() === 'DELETE') {
-      submissionDeleted = true;
+    if (/^\/api\/admin\/form-submissions\/\d+$/.test(path) && request.method() === 'DELETE') {
+      deletedSubmissionIds.add(Number(path.split('/').at(-1)));
       await sendJson(route, 200, { deleted: true });
       return;
     }
@@ -852,7 +875,7 @@ test('commission reasons and saved history remain usable on a phone viewport', {
   }
 });
 
-test('admin submissions page shows retention, reviews details, and deletes an enquiry', { timeout: 60_000 }, async () => {
+test('admin submissions page can delete enquiries, orders, and affiliate submission logs', { timeout: 60_000 }, async () => {
   const page = await browser.newPage();
   const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];
   await installApiMocks(page, adminUser, requests);
@@ -861,16 +884,38 @@ test('admin submissions page shows retention, reviews details, and deletes an en
     await page.goto(`${baseUrl}/admin/submissions`, { waitUntil: 'load', timeout: 30_000 });
     await page.getByRole('heading', { name: 'Form Submissions', exact: true }).waitFor({ state: 'visible' });
     await page.locator('tbody').getByText('New Contact Enquiry', { exact: true }).waitFor({ state: 'visible' });
+    await page.locator('tbody').getByText('Number Porting Order', { exact: true }).waitFor({ state: 'visible' });
+    await page.locator('tbody').getByText('Affiliate Sign-up', { exact: true }).waitFor({ state: 'visible' });
     await page.locator('tbody').getByText('Email pending', { exact: true }).waitFor({ state: 'visible' });
-    await page.getByText(/automatically deleted 90 days after submission/).waitFor({ state: 'visible' });
+    await page.getByText(/Admins can permanently delete any record here/).waitFor({ state: 'visible' });
+    for (const name of ['New Contact Enquiry', 'Number Porting Order', 'Affiliate Sign-up']) {
+      await page.getByRole('button', { name: `Delete submission: ${name}`, exact: true }).waitFor({ state: 'visible' });
+    }
+
+    let orderConfirmation = '';
+    page.once('dialog', async (dialog) => {
+      orderConfirmation = dialog.message();
+      await dialog.accept();
+    });
+    await page.getByRole('button', { name: 'Delete submission: Number Porting Order', exact: true }).click();
+    await page.locator('tbody').getByText('Number Porting Order', { exact: true }).waitFor({ state: 'hidden' });
+    assert.match(orderConfirmation, /cannot be undone/);
+    assert.match(orderConfirmation, /does not delete sent emails/);
+    assert.match(orderConfirmation, /cancel an order/);
+
     await page.getByRole('button', { name: 'View submission: New Contact Enquiry', exact: true }).click();
     await page.getByRole('dialog').getByText('Please call me.', { exact: true }).waitFor({ state: 'visible' });
     await page.getByRole('dialog').getByText('Record type: Website enquiry · Delivery: Email pending', { exact: true }).waitFor({ state: 'visible' });
     page.once('dialog', (dialog) => dialog.accept());
-    await page.getByRole('button', { name: 'Delete enquiry: New Contact Enquiry', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete submission: New Contact Enquiry', exact: true }).click();
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.getByRole('button', { name: 'Delete submission: Affiliate Sign-up', exact: true }).click();
     await page.getByText('No submissions found.', { exact: true }).waitFor({ state: 'visible' });
     assert.ok(requests.some((request) => request.path === '/api/admin/form-submissions' && request.method === 'GET'));
-    assert.ok(requests.some((request) => request.path === '/api/admin/form-submissions/1' && request.method === 'DELETE'));
+    for (const id of [1, 2, 3]) {
+      assert.ok(requests.some((request) => request.path === `/api/admin/form-submissions/${id}` && request.method === 'DELETE'));
+    }
   } finally {
     await page.close();
   }

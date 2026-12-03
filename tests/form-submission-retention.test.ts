@@ -238,16 +238,17 @@ test('wholesale requests retain the Formspree sales fallback but fail without a 
   }]);
 });
 
-test('only an authorized admin can immediately delete a Formspree enquiry copy', async () => {
+test('only an authorized admin can delete submission records from any channel', async () => {
   const previousAdminEmail = process.env.ADMIN_EMAIL;
   process.env.ADMIN_EMAIL = 'admin@example.invalid';
   const deletedIds: number[] = [];
   const pool = {
     query: async (sql: string, values: unknown[] = []) => {
       assert.match(sql, /DELETE FROM form_submissions/);
-      assert.match(sql, /id = \$1 AND channel = 'formspree'/);
+      assert.match(sql, /WHERE id = \$1/);
+      assert.doesNotMatch(sql, /channel\s*=/i);
       const id = Number(values[0]);
-      if (id === 42) {
+      if ([42, 43, 44].includes(id)) {
         deletedIds.push(id);
         return { rows: [{ id }], rowCount: 1 };
       }
@@ -287,13 +288,15 @@ test('only an authorized admin can immediately delete a Formspree enquiry copy',
     await withServer(adminApp, async (baseUrl) => {
       const invalid = await fetch(`${baseUrl}/api/admin/form-submissions/not-an-id`, { method: 'DELETE' });
       assert.equal(invalid.status, 400);
-      const missing = await fetch(`${baseUrl}/api/admin/form-submissions/43`, { method: 'DELETE' });
+      const missing = await fetch(`${baseUrl}/api/admin/form-submissions/45`, { method: 'DELETE' });
       assert.equal(missing.status, 404);
-      const deleted = await fetch(`${baseUrl}/api/admin/form-submissions/42`, { method: 'DELETE' });
-      assert.equal(deleted.status, 200);
-      assert.deepEqual(await deleted.json(), { deleted: true });
+      for (const id of [42, 43, 44]) {
+        const deleted = await fetch(`${baseUrl}/api/admin/form-submissions/${id}`, { method: 'DELETE' });
+        assert.equal(deleted.status, 200);
+        assert.deepEqual(await deleted.json(), { deleted: true });
+      }
     });
-    assert.deepEqual(deletedIds, [42]);
+    assert.deepEqual(deletedIds, [42, 43, 44]);
   } finally {
     if (previousAdminEmail === undefined) delete process.env.ADMIN_EMAIL;
     else process.env.ADMIN_EMAIL = previousAdminEmail;

@@ -489,19 +489,19 @@ export function createAdminFormSubmissionRouter(pool: Pool) {
   router.delete('/:id', async (request, response) => {
     const id = Number(request.params.id);
     if (!Number.isSafeInteger(id) || id < 1) {
-      return response.status(400).json({ error: 'Invalid enquiry record.' });
+      return response.status(400).json({ error: 'Invalid submission record.' });
     }
     try {
       const result = await pool.query(
         `DELETE FROM form_submissions
-         WHERE id = $1 AND channel = 'formspree'
+         WHERE id = $1
          RETURNING id`,
         [id],
       );
-      if (!result.rowCount) return response.status(404).json({ error: 'Enquiry record not found.' });
+      if (!result.rowCount) return response.status(404).json({ error: 'Submission record not found.' });
       return response.json({ deleted: true });
     } catch {
-      return response.status(500).json({ error: 'Unable to delete the enquiry record.' });
+      return response.status(500).json({ error: 'Unable to delete the submission record.' });
     }
   });
 

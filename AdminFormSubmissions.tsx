@@ -69,7 +69,7 @@ const AdminFormSubmissions: React.FC = () => {
   const [selected, setSelected] = useState<FormSubmission | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [deleting, setDeleting] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const [deleteError, setDeleteError] = useState('');
   const [retryingFailure, setRetryingFailure] = useState<DeliveryFailure | null>(null);
   const [retryError, setRetryError] = useState('');
@@ -110,27 +110,26 @@ const AdminFormSubmissions: React.FC = () => {
     setOffset(0);
   };
 
-  const deleteSelected = async () => {
-    if (!selected || selected.channel !== 'formspree') return;
+  const deleteSubmission = async (submission: FormSubmission) => {
     const confirmed = window.confirm(
-      'Delete this enquiry backup from IPT One now? This cannot be undone and does not delete copies held by email providers.',
+      'Delete this submission record from IPT One? This cannot be undone. It removes only the admin log entry; it does not delete sent emails, cancel an order, or remove an affiliate account.',
     );
     if (!confirmed) return;
 
-    setDeleting(true);
+    setDeletingId(submission.id);
     setDeleteError('');
     try {
-      await referralApi<{ deleted: boolean }>(`/api/admin/form-submissions/${selected.id}`, { method: 'DELETE' });
-      setSelected(null);
+      await referralApi<{ deleted: boolean }>(`/api/admin/form-submissions/${submission.id}`, { method: 'DELETE' });
+      if (selected?.id === submission.id) setSelected(null);
       if (result.submissions.length === 1 && offset > 0) {
         setOffset(Math.max(0, offset - PAGE_SIZE));
       } else {
         await load();
       }
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : 'Unable to delete this enquiry.');
+      setDeleteError(err instanceof Error ? err.message : 'Unable to delete this submission.');
     } finally {
-      setDeleting(false);
+      setDeletingId(null);
     }
   };
 
@@ -164,7 +163,7 @@ const AdminFormSubmissions: React.FC = () => {
   return (
     <section className="mt-8 space-y-5">
       <div className="rounded-2xl border border-blue-100 bg-blue-50 px-5 py-4 text-sm text-blue-900">
-        Website enquiry copies are automatically deleted 90 days after submission, and an authorized admin can delete them sooner. Order and affiliate sign-up records follow their existing retention rules. Passwords and bank details are not stored here.
+        Website enquiries are automatically deleted after 90 days; orders and affiliate sign-ups follow their existing retention rules. Admins can permanently delete any record here. This removes only the admin log entry, not sent emails, completed orders, or affiliate accounts.
       </div>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -189,6 +188,7 @@ const AdminFormSubmissions: React.FC = () => {
           <button type="button" onClick={() => void load()} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">Refresh list</button>
         </div>
         {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+        {deleteError && !selected && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{deleteError}</p>}
         {failedWholesaleSubmissions.length > 0 && (
           <div role="alert" aria-live="polite" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
             <p className="font-bold">Wholesale email delivery needs attention</p>
@@ -237,14 +237,25 @@ const AdminFormSubmissions: React.FC = () => {
                     ))}
                   </td>
                   <td className="px-3 py-4 text-right">
-                    <button
-                      type="button"
-                      aria-label={`View submission: ${submission.form_name}`}
-                      onClick={() => setSelected(submission)}
-                      className="whitespace-nowrap font-bold text-blue-700 hover:text-blue-900"
-                    >
-                      View submission
-                    </button>
+                    <div className="flex justify-end gap-3">
+                      <button
+                        type="button"
+                        aria-label={`View submission: ${submission.form_name}`}
+                        onClick={() => setSelected(submission)}
+                        className="whitespace-nowrap font-bold text-blue-700 hover:text-blue-900"
+                      >
+                        View submission
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete submission: ${submission.form_name}`}
+                        disabled={deletingId !== null}
+                        onClick={() => void deleteSubmission(submission)}
+                        className="whitespace-nowrap font-bold text-red-700 hover:text-red-900 disabled:opacity-50"
+                      >
+                        {deletingId === submission.id ? 'Deleting…' : 'Delete'}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -295,17 +306,15 @@ const AdminFormSubmissions: React.FC = () => {
               )}
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              {selected.channel === 'formspree' && (
-                <button
-                  type="button"
-                  aria-label={`Delete enquiry: ${selected.form_name}`}
-                  disabled={deleting}
-                  onClick={() => void deleteSelected()}
-                  className="rounded-lg border border-red-200 px-3 py-1.5 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
-                >
-                  {deleting ? 'Deleting…' : 'Delete enquiry'}
-                </button>
-              )}
+              <button
+                type="button"
+                aria-label={`Delete submission: ${selected.form_name}`}
+                disabled={deletingId !== null}
+                onClick={() => void deleteSubmission(selected)}
+                className="rounded-lg border border-red-200 px-3 py-1.5 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
+              >
+                {deletingId === selected.id ? 'Deleting…' : 'Delete submission'}
+              </button>
               <button type="button" aria-label="Close details" onClick={() => setSelected(null)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-bold text-slate-600 hover:bg-slate-50">Close</button>
             </div>
           </header>
