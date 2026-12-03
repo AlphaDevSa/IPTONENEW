@@ -1276,6 +1276,73 @@ test('number porting order clears port details and fees when switching to a new 
   }
 });
 
+test('number porting keeps yearly rental separate after switching to one new number', { timeout: 60_000 }, async () => {
+  const page = await openPage('/services/number-porting');
+  let submitted: { formKey: string; fields: Record<string, string> } | null = null;
+  await page.route('**/api/order-emails/submit', async (route) => {
+    submitted = route.request().postDataJSON() as { formKey: string; fields: Record<string, string> };
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ sent: true, salesSent: true, customerSent: true }),
+    });
+  });
+
+  try {
+    await page.getByRole('button', { name: 'Build Your Port Order', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Number Setup Order' });
+    await dialog.waitFor({ state: 'visible' });
+    const form = dialog.locator('form');
+    const orderSummary = dialog.locator('#porting-summary-heading').locator('..');
+
+    await form.locator('#name').fill('Annual New Number Switch Check');
+    await form.locator('#company').fill('Automated Test Company');
+    await form.locator('#email').fill('annual-new-number@example.test');
+    await form.locator('#contactNumber').fill('0105550100');
+    await form.locator('#minuteBundle').selectOption('250 minutes');
+    await form.locator('#terms').check();
+    await dialog.getByRole('radio', { name: /Yearly rental/ }).check();
+    await form.getByLabel('Number to port 1').fill('0105550123');
+    await dialog.getByRole('button', { name: 'Add a number', exact: true }).click();
+    await form.getByLabel('Number to port 2').fill('0115550124');
+
+    assert.match(await orderSummary.innerText(), /Yearly line rental \(2 numbers\)\s+R398\.00 \/ year/);
+    assert.match(await orderSummary.innerText(), /Porting \(2 × R200\)\s+R400\.00/);
+
+    await dialog.getByRole('radio', { name: 'New number', exact: true }).check();
+    await dialog.getByText('Yearly line rental (1 number)').waitFor({ state: 'visible' });
+    const newNumberSummary = await orderSummary.innerText();
+    assert.match(newNumberSummary, /Number setup\s+New number/);
+    assert.doesNotMatch(newNumberSummary, /Porting/);
+    assert.match(newNumberSummary, /Yearly line rental \(1 number\)\s+R199\.00 \/ year/);
+    assert.match(newNumberSummary, /Due now\s+R298\.00/);
+    assert.match(newNumberSummary, /Monthly recurring\s+R99\.00/);
+    assert.equal(await form.locator('input[name="number_count"]').inputValue(), '1');
+    assert.equal(await form.locator('input[name="ported_numbers"]').count(), 0);
+
+    await Promise.all([
+      page.waitForResponse((response) => (
+        response.url().includes('/api/order-emails/submit') && response.request().method() === 'POST'
+      )),
+      form.getByRole('button', { name: 'Submit Number Order', exact: true }).click(),
+    ]);
+
+    assert.equal(submitted?.formKey, 'number-porting');
+    assert.equal(submitted?.fields.number_setup_type, 'new');
+    assert.equal(submitted?.fields.number_count, '1');
+    assert.equal(submitted?.fields.porting_fee, 'R0.00');
+    assert.equal(submitted?.fields.once_off_fee, 'R0.00');
+    assert.equal(submitted?.fields.ported_numbers, '');
+    assert.doesNotMatch(JSON.stringify(submitted?.fields), /0105550123|0115550124/);
+    assert.equal(submitted?.fields.number_rental, 'Yearly line rental: R199.00 × 1 number = R199.00 per year');
+    assert.equal(submitted?.fields.total_due_now, 'R298.00');
+    assert.equal(submitted?.fields.monthly_recurring, 'R99.00');
+    await dialog.getByRole('heading', { name: 'Number order received', exact: true }).waitFor({ state: 'visible' });
+  } finally {
+    await page.close();
+  }
+});
+
 test('hosted PBX orders use shared number setup and calculate rental per ported number', { timeout: 60_000 }, async () => {
   const page = await openPage('/services/hosted-pbx/vitalpbx');
   let submitted: Record<string, unknown> | null = null;
