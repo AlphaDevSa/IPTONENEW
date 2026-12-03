@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdir } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { before, test } from 'node:test';
 import { pageMetadata, routeComponents } from '../App';
@@ -101,6 +101,12 @@ test('location data covers all provinces and links only verified city pages', ()
 
 test('dynamic sitemap contains unique canonical URLs and no stale dates', async () => {
   const { paths, xml } = await getSitemapPaths();
+  const [rootSitemap, publicSitemap] = await Promise.all([
+    readFile(new URL('../sitemap.xml', import.meta.url), 'utf8'),
+    readFile(new URL('../public/sitemap.xml', import.meta.url), 'utf8'),
+  ]);
+  assert.equal(rootSitemap, xml, 'the root sitemap file should match the live route-generated sitemap');
+  assert.equal(publicSitemap, xml, 'the public sitemap file should match the live route-generated sitemap');
   const cityFiles = (await readdir(new URL('../public/services/landline-numbers/', import.meta.url)))
     .filter((filename) => filename.endsWith('.html'))
     .map((filename) => `/services/landline-numbers/${path.basename(filename, '.html')}`);
@@ -260,6 +266,14 @@ test('robots and llms.txt point only to live canonical content', async () => {
     fetchResponse('/llms.txt'),
     getSitemapPaths(),
   ]);
+  const [rootRobots, publicRobots, rootLlms, publicLlms] = await Promise.all([
+    readFile(new URL('../robots.txt', import.meta.url), 'utf8'),
+    readFile(new URL('../public/robots.txt', import.meta.url), 'utf8'),
+    readFile(new URL('../llms.txt', import.meta.url), 'utf8'),
+    readFile(new URL('../public/llms.txt', import.meta.url), 'utf8'),
+  ]);
+  assert.equal(rootRobots, publicRobots, 'root and public robots.txt files should stay synchronized');
+  assert.equal(rootLlms, publicLlms, 'root and public llms.txt files should stay synchronized');
 
   assert.equal(robotsResponse.status, 200);
   assert.match(robotsResponse.headers.get('content-type') || '', /text\/plain/i);

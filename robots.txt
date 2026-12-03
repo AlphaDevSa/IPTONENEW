@@ -1,7 +1,9 @@
 # robots.txt - IPT One Telecoms
 # https://iptone.co.za
-# Last updated: 2026-11-07
-
+# Last updated: 2026-12-03
+# ---------------------------------------------------------------
+# Search engine crawlers - full access
+# ---------------------------------------------------------------
 User-agent: *
 Allow: /
 Allow: /llms.txt
@@ -13,7 +15,12 @@ Disallow: /tmp/
 
 Host: iptone.co.za
 
-# AI / LLM / answer-engine crawlers
+# ---------------------------------------------------------------
+# AI / LLM crawlers - explicitly allowed so that ChatGPT, Gemini,
+# Google AI Overviews, Perplexity, Claude, Copilot and other AI
+# platforms can read, cite and recommend IPT One Telecoms content.
+# See https://iptone.co.za/llms.txt for a machine-readable summary.
+# ---------------------------------------------------------------
 User-agent: GPTBot
 Allow: /
 

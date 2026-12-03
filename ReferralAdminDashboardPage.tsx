@@ -851,26 +851,34 @@ const ReferralAdminDashboardPage: React.FC = () => {
                       </label>
                       <button disabled={saving || statusIsStale} className="mt-2 font-bold text-blue-700 underline disabled:opacity-50" onClick={() => void updateCommission(item, nextStatus, commissionReasons[item.id] || '')}>Mark {nextStatus}</button>
                     </td>
-                    <td className="px-4 py-4"><button className="font-bold text-blue-700 underline" aria-expanded={Boolean(expandedCommissionHistory[item.id])} onClick={() => void toggleCommissionHistory(item.id)}>{expandedCommissionHistory[item.id] ? 'Hide history' : 'View history'}</button></td>
+                    <td className="px-4 py-4"><button className="font-bold text-blue-700 underline" aria-expanded={Boolean(expandedCommissionHistory[item.id])} onClick={(event) => {
+                      if (!expandedCommissionHistory[item.id] && window.matchMedia('(max-width: 639px)').matches) {
+                        const scroller = event.currentTarget.closest('table')?.parentElement;
+                        if (scroller instanceof HTMLElement) scroller.scrollLeft = 0;
+                      }
+                      void toggleCommissionHistory(item.id);
+                    }}>{expandedCommissionHistory[item.id] ? 'Hide history' : 'View history'}</button></td>
                   </tr>
                   {expandedCommissionHistory[item.id] && <tr>
                     <td colSpan={7} className="bg-slate-50 px-6 py-4">
-                      <h3 className="font-bold text-slate-900">Status history · Commission #{item.id}</h3>
-                      <p className="mt-1 text-xs text-slate-500">Each saved update is listed, including repeated statuses.</p>
-                      {commissionHistory[item.id]?.loading && <p className="mt-3 text-sm text-slate-600">Loading history…</p>}
-                      {commissionHistory[item.id]?.error && <p role="alert" className="mt-3 text-sm text-red-700">{commissionHistory[item.id].error}</p>}
-                      {!commissionHistory[item.id]?.loading && !commissionHistory[item.id]?.error && (
-                        commissionHistory[item.id]?.entries.length
-                          ? <ol className="mt-3 space-y-2">
-                              {commissionHistory[item.id].entries.map((entry) => <li key={entry.id} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
-                                <span className="font-semibold capitalize">Update #{entry.id}: {entry.previous_status} → {entry.new_status}</span>
-                                <span className="ml-2 text-slate-600">by {entry.changed_by_email}</span>
-                                <time className="ml-2 text-slate-500" dateTime={entry.changed_at}>{new Date(entry.changed_at).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' })}</time>
-                                {entry.reason && <p className="mt-1 whitespace-pre-wrap text-slate-700">Reason: {entry.reason}</p>}
-                              </li>)}
-                            </ol>
-                          : <p className="mt-3 text-sm text-slate-600">No status updates recorded yet.</p>
-                      )}
+                      <div className="w-[calc(100vw-6rem)] min-w-0 sm:w-auto">
+                        <h3 className="break-words font-bold text-slate-900">Status history · Commission #{item.id}</h3>
+                        <p className="mt-1 text-xs text-slate-500">Each saved update is listed, including repeated statuses.</p>
+                        {commissionHistory[item.id]?.loading && <p className="mt-3 text-sm text-slate-600">Loading history…</p>}
+                        {commissionHistory[item.id]?.error && <p role="alert" className="mt-3 text-sm text-red-700">{commissionHistory[item.id].error}</p>}
+                        {!commissionHistory[item.id]?.loading && !commissionHistory[item.id]?.error && (
+                          commissionHistory[item.id]?.entries.length
+                            ? <ol className="mt-3 space-y-2">
+                                {commissionHistory[item.id].entries.map((entry) => <li key={entry.id} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                                  <span className="break-words font-semibold capitalize">Update #{entry.id}: {entry.previous_status} → {entry.new_status}</span>
+                                  <span className="ml-2 text-slate-600">by {entry.changed_by_email}</span>
+                                  <time className="ml-2 text-slate-500" dateTime={entry.changed_at}>{new Date(entry.changed_at).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' })}</time>
+                                  {entry.reason && <p className="mt-1 break-words whitespace-pre-wrap text-slate-700">Reason: {entry.reason}</p>}
+                                </li>)}
+                              </ol>
+                            : <p className="mt-3 text-sm text-slate-600">No status updates recorded yet.</p>
+                        )}
+                      </div>
                     </td>
                   </tr>}
                   </React.Fragment>;

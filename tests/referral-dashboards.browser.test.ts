@@ -768,6 +768,90 @@ test('admins confirm before marking a commission paid', { timeout: 30_000 }, asy
   }
 });
 
+test('commission reasons and saved history remain usable on a phone viewport', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];
+  await installApiMocks(page, adminUser, requests, profile, [{
+    id: 21,
+    profile_id: 1,
+    amount_cents: 1234,
+    currency: 'ZAR',
+    description: 'Referral commission',
+    status: 'approved',
+    created_at: '2026-11-24T09:00:00.000Z',
+    paid_at: null,
+  }]);
+
+  try {
+    await page.goto(`${baseUrl}/admin/commissions`, { waitUntil: 'load', timeout: 30_000 });
+    assert.equal(await page.evaluate(() => window.innerWidth), 390);
+    const commissionRow = page.getByRole('row').filter({ hasText: 'Referral commission' });
+    const ledger = page.locator('section').filter({
+      has: page.getByRole('heading', { name: 'Commission ledger', exact: true }),
+    });
+    const tableScroller = ledger.locator('div.overflow-x-auto').last();
+    const scrollerDimensions = await tableScroller.evaluate((element) => ({
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }));
+    assert.ok(scrollerDimensions.scrollWidth > scrollerDimensions.clientWidth, 'the commission table should scroll horizontally on a phone');
+    await tableScroller.evaluate((element) => {
+      element.scrollLeft = element.scrollWidth;
+    });
+
+    const reason = 'Paid after phone review; receipt confirmed.';
+    const reasonField = commissionRow.getByLabel('Reason for commission #21 status update');
+    await reasonField.scrollIntoViewIfNeeded();
+    const reasonFieldBox = await reasonField.boundingBox();
+    assert.ok(reasonFieldBox && reasonFieldBox.x >= 0 && reasonFieldBox.x + reasonFieldBox.width <= 390, 'the reason field should be reachable within the phone viewport');
+    await reasonField.fill(reason);
+
+    const markPaidButton = commissionRow.getByRole('button', { name: 'Mark paid', exact: true });
+    await markPaidButton.scrollIntoViewIfNeeded();
+    const statusButtonBox = await markPaidButton.boundingBox();
+    assert.ok(statusButtonBox && statusButtonBox.x >= 0 && statusButtonBox.x + statusButtonBox.width <= 390, 'the status action should be reachable within the phone viewport');
+    page.once('dialog', async (dialog) => {
+      await dialog.accept();
+    });
+    await markPaidButton.click();
+    await page.getByRole('status').getByText('Commission marked paid.', { exact: true }).waitFor({ state: 'visible' });
+
+    const statusRequest = requests.find((request) => request.path === '/api/admin/commissions/21' && request.method === 'PATCH');
+    assert.equal(statusRequest?.body?.reason, reason);
+    const historyButton = commissionRow.getByRole('button', { name: 'View history', exact: true });
+    await historyButton.scrollIntoViewIfNeeded();
+    await historyButton.click();
+    assert.equal(await tableScroller.evaluate((element) => element.scrollLeft), 0, 'opening history on a phone should bring the expanded details back into view');
+    const reasonText = page.getByText(`Reason: ${reason}`, { exact: true });
+    await reasonText.scrollIntoViewIfNeeded();
+    await reasonText.waitFor({ state: 'visible' });
+
+    const reasonLayout = await reasonText.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const historyEntry = element.parentElement;
+      const metadataBottom = historyEntry
+        ? Math.max(...Array.from(historyEntry.querySelectorAll(':scope > span, :scope > time'), (child) => child.getBoundingClientRect().bottom))
+        : Number.NEGATIVE_INFINITY;
+      return {
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+        scrollWidth: element.scrollWidth,
+        clientWidth: element.clientWidth,
+        metadataBottom,
+      };
+    });
+    assert.ok(reasonLayout.left >= 0 && reasonLayout.right <= 390, 'the saved reason should fit within the visible phone area');
+    assert.ok(reasonLayout.top >= reasonLayout.metadataBottom, 'the saved reason should not overlap its status and author details');
+    assert.ok(reasonLayout.scrollWidth <= reasonLayout.clientWidth + 1, 'the saved reason text should not be clipped');
+  } finally {
+    await page.close();
+  }
+});
+
 test('admin submissions page shows retention, reviews details, and deletes an enquiry', { timeout: 60_000 }, async () => {
   const page = await browser.newPage();
   const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];

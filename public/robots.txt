@@ -1,12 +1,17 @@
 # robots.txt - IPT One Telecoms
 # https://iptone.co.za
+# Last updated: 2026-12-03
 # ---------------------------------------------------------------
 # Search engine crawlers - full access
 # ---------------------------------------------------------------
 User-agent: *
 Allow: /
 Allow: /llms.txt
+Allow: /sitemap.xml
 Disallow: /404
+Disallow: /admin/
+Disallow: /private/
+Disallow: /tmp/
 
 Host: iptone.co.za
 
