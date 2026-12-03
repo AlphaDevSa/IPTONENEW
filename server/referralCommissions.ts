@@ -51,9 +51,17 @@ export function createAdminReferralCommissionRouter(pool: Pool) {
   router.patch('/commissions/:id', requireAdmin, async (req, res) => {
     const id = Number(req.params.id);
     const status = req.body?.status;
-    if (!Number.isSafeInteger(id) || id < 1 || !['pending', 'approved', 'paid'].includes(status)) {
+    const rawReason = req.body?.reason;
+    if (
+      !Number.isSafeInteger(id)
+      || id < 1
+      || !['pending', 'approved', 'paid'].includes(status)
+      || (rawReason !== undefined && typeof rawReason !== 'string')
+      || (typeof rawReason === 'string' && rawReason.trim().length > 300)
+    ) {
       return res.status(400).json({ error: 'Invalid commission update.' });
     }
+    const reason = typeof rawReason === 'string' ? rawReason.trim() || null : null;
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -75,9 +83,9 @@ export function createAdminReferralCommissionRouter(pool: Pool) {
       );
       await client.query(
         `INSERT INTO referral_commission_status_history
-           (commission_id, previous_status, new_status, changed_by, changed_by_email)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [id, previousStatus, status, admin.id, admin.email],
+           (commission_id, previous_status, new_status, changed_by, changed_by_email, reason)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [id, previousStatus, status, admin.id, admin.email, reason],
       );
       await client.query('COMMIT');
       res.json({ saved: true });
@@ -97,7 +105,7 @@ export function createAdminReferralCommissionRouter(pool: Pool) {
     try {
       const result = await pool.query(
         `SELECT id, commission_id, previous_status, new_status, changed_by,
-            changed_by_email, changed_at
+            changed_by_email, changed_at, reason
          FROM referral_commission_status_history
          WHERE commission_id = $1
          ORDER BY changed_at DESC, id DESC`,

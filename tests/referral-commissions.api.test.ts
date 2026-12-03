@@ -29,6 +29,7 @@ type SavedStatusHistory = {
   changed_by: string;
   changed_by_email: string;
   changed_at: string;
+  reason: string | null;
 };
 
 const makePool = (
@@ -187,7 +188,7 @@ const makePool = (
           if (options.failStatusHistoryInsert) {
             throw new Error('Simulated status history insert failure');
           }
-          const [commissionId, previousStatus, newStatus, changedBy, changedByEmail] = values;
+          const [commissionId, previousStatus, newStatus, changedBy, changedByEmail, reason] = values;
           const entry: SavedStatusHistory = {
             id: statusHistory.length + 1,
             commission_id: Number(commissionId),
@@ -196,6 +197,7 @@ const makePool = (
             changed_by: String(changedBy),
             changed_by_email: String(changedByEmail),
             changed_at: new Date(Date.now() + statusHistory.length).toISOString(),
+            reason: typeof reason === 'string' ? reason : null,
           };
           statusHistory.push(entry);
           return { rows: [entry], rowCount: 1 };
@@ -297,11 +299,11 @@ const postCommission = (baseUrl: string, body: Record<string, unknown>) =>
     body: JSON.stringify(body),
   });
 
-const setCommissionStatus = (baseUrl: string, id: number, status: string) =>
+const setCommissionStatus = (baseUrl: string, id: number, status: string, reason?: string) =>
   fetch(`${baseUrl}/api/admin/commissions/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({ status, ...(reason === undefined ? {} : { reason }) }),
   });
 
 const getCommissionStatusHistory = (baseUrl: string, id: number) =>
@@ -462,7 +464,7 @@ test('commission status changes keep dashboard totals and amount stable on repea
     assert.equal(dashboard.referrals[0].outstanding_cents, 1234);
     assert.equal(dashboard.referrals[0].paid_cents, 0);
 
-    const approved = await setCommissionStatus(baseUrl, 1, 'approved');
+    const approved = await setCommissionStatus(baseUrl, 1, 'approved', 'Verified against the signed order.');
     assert.equal(approved.status, 200);
     dashboard = await getAdminDashboard(baseUrl);
     assert.equal(dashboard.referrals[0].outstanding_cents, 1234);
@@ -490,6 +492,7 @@ test('commission status changes keep dashboard totals and amount stable on repea
       ['approved', 'paid'],
       ['paid', 'paid'],
     ]);
+    assert.deepEqual(statusHistory.map(({ reason }) => reason), ['Verified against the signed order.', null, null]);
     assert.ok(statusHistory.every((entry) => entry.changed_by === 'admin-user'
       && entry.changed_by_email === 'admin@example.test'));
 
@@ -498,6 +501,25 @@ test('commission status changes keep dashboard totals and amount stable on repea
     const historyPayload = await historyResponse.json() as { history: SavedStatusHistory[] };
     assert.deepEqual(historyPayload.history.map((entry) => entry.id), [3, 2, 1]);
     assert.equal(historyPayload.history[0].changed_by_email, 'admin@example.test');
+    assert.equal(historyPayload.history[2].reason, 'Verified against the signed order.');
+  });
+});
+
+test('commission status updates reject reasons longer than 300 characters', async () => {
+  const { pool, commissions, statusHistory } = makePool();
+  await withApi(pool, async (baseUrl) => {
+    const created = await postCommission(baseUrl, {
+      profileId: 1,
+      amount: '12.34',
+      description: 'Status reason validation test',
+      idempotencyKey: '00000000-0000-4000-8000-000000000006',
+    });
+    assert.equal(created.status, 201);
+
+    const invalidUpdate = await setCommissionStatus(baseUrl, 1, 'approved', 'x'.repeat(301));
+    assert.equal(invalidUpdate.status, 400);
+    assert.equal(commissions[0].status, 'pending');
+    assert.equal(statusHistory.length, 0);
   });
 });
 

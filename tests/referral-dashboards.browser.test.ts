@@ -84,6 +84,16 @@ const installApiMocks = async (
   let submissionDeleted = false;
   let serviceRates: { profile_id: number; service_path: string; commission_percent: string }[] = [];
   const commissionLedger = commissions.map((commission) => ({ ...commission }));
+  const commissionStatusHistory: {
+    id: number;
+    commission_id: number;
+    previous_status: CommissionFixture['status'];
+    new_status: CommissionFixture['status'];
+    changed_by: string;
+    changed_by_email: string;
+    changed_at: string;
+    reason: string | null;
+  }[] = [];
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin === appOrigin || url.protocol === 'data:' || url.protocol === 'blob:') {
@@ -142,10 +152,28 @@ const installApiMocks = async (
       const commissionId = Number(path.split('/').at(-1));
       const commission = commissionLedger.find((item) => item.id === commissionId);
       if (commission && (parsedBody?.status === 'pending' || parsedBody?.status === 'approved' || parsedBody?.status === 'paid')) {
+        const previousStatus = commission.status;
         commission.status = parsedBody.status;
         commission.paid_at = parsedBody.status === 'paid' ? new Date().toISOString() : null;
+        commissionStatusHistory.push({
+          id: commissionStatusHistory.length + 1,
+          commission_id: commission.id,
+          previous_status: previousStatus,
+          new_status: commission.status,
+          changed_by: adminUser.id,
+          changed_by_email: adminUser.email,
+          changed_at: new Date().toISOString(),
+          reason: typeof parsedBody.reason === 'string' ? parsedBody.reason.trim() || null : null,
+        });
       }
       await sendJson(route, commission ? 200 : 404, { updated: Boolean(commission) });
+      return;
+    }
+    if (/^\/api\/admin\/commissions\/\d+\/status-history$/.test(path) && request.method() === 'GET') {
+      const commissionId = Number(path.split('/')[4]);
+      await sendJson(route, 200, {
+        history: commissionStatusHistory.filter((entry) => entry.commission_id === commissionId).reverse(),
+      });
       return;
     }
     if (path === '/api/admin/referral-service-rates' && request.method() === 'GET') {
@@ -652,6 +680,7 @@ test('admins confirm before marking a commission paid', { timeout: 30_000 }, asy
 
     await page.goto(`${baseUrl}/admin/commissions`, { waitUntil: 'load', timeout: 30_000 });
     const refreshedCommissionRow = page.getByRole('row').filter({ hasText: 'Referral commission' });
+    await refreshedCommissionRow.getByLabel('Reason for commission #21 status update').fill('Paid after bank confirmation.');
     page.once('dialog', async (dialog) => {
       assert.match(dialog.message(), /Mark R.*12,34 for Browser Affiliate as paid/i);
       await dialog.accept();
@@ -660,6 +689,12 @@ test('admins confirm before marking a commission paid', { timeout: 30_000 }, asy
     await page.getByRole('status').getByText('Commission marked paid.', { exact: true }).waitFor({ state: 'visible' });
     await refreshedCommissionRow.getByText('paid', { exact: true }).waitFor({ state: 'visible' });
     assert.equal(requests.filter((request) => request.path === '/api/admin/commissions/21' && request.method === 'PATCH').length, 1);
+    assert.equal(
+      requests.find((request) => request.path === '/api/admin/commissions/21' && request.method === 'PATCH')?.body?.reason,
+      'Paid after bank confirmation.',
+    );
+    await refreshedCommissionRow.getByRole('button', { name: 'View history', exact: true }).click();
+    await page.getByText('Reason: Paid after bank confirmation.', { exact: true }).waitFor({ state: 'visible' });
 
     await page.goto(`${baseUrl}/admin`, { waitUntil: 'load', timeout: 30_000 });
     const updatedPaidTotal = page.getByText('Paid commissions', { exact: true }).locator('..');

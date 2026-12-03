@@ -46,6 +46,7 @@ export interface ReferralCommissionStatusHistory {
   changed_by: string | null;
   changed_by_email: string;
   changed_at: string;
+  reason: string | null;
 }
 
 export interface ReferralServiceCommissionRate {

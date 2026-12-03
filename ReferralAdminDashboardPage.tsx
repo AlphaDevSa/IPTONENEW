@@ -85,6 +85,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
     entries: ReferralCommissionStatusHistory[];
     error: string;
   }>>({});
+  const [commissionReasons, setCommissionReasons] = useState<Record<number, string>>({});
   const [saving, setSaving] = useState(false);
   const [smtpConfigured, setSmtpConfigured] = useState(false);
   const [smtpSettings, setSmtpSettings] = useState<SmtpSettingsData | null>(null);
@@ -333,15 +334,16 @@ const ReferralAdminDashboardPage: React.FC = () => {
     }
   };
 
-  const updateCommission = async (item: ReferralCommission, status: ReferralCommission['status']) => {
+  const updateCommission = async (item: ReferralCommission, status: ReferralCommission['status'], reason: string) => {
     if (status === 'paid' && !window.confirm(
       `Mark ${zar(item.amount_cents)} for ${item.display_name || 'this referral partner'} as paid? This will update paid commission totals.`,
     )) return;
     setError('');
     try {
       await referralApi(`/api/admin/commissions/${item.id}`, {
-        method: 'PATCH', body: JSON.stringify({ status }),
+        method: 'PATCH', body: JSON.stringify({ status, reason }),
       });
+      setCommissionReasons((current) => ({ ...current, [item.id]: '' }));
       setNotice(`Commission marked ${status}.`);
       await refresh();
       if (expandedCommissionHistory[item.id]) {
@@ -796,7 +798,21 @@ const ReferralAdminDashboardPage: React.FC = () => {
                       {item.sale_amount_cents != null && item.commission_rate_percent != null && <p className="mt-1 text-xs text-slate-500">Sale {zar(item.sale_amount_cents)} × {Number(item.commission_rate_percent).toFixed(2)}%</p>}
                     </td><td className="px-4 py-4 font-bold">{zar(item.amount_cents)}</td><td className="px-4 py-4">{dateLabel(item.created_at)}</td>
                     <td className="px-4 py-4"><span className="font-bold capitalize">{item.status}</span></td>
-                    <td className="px-4 py-4"><button className="font-bold text-blue-700 underline" onClick={() => void updateCommission(item, nextStatus)}>Mark {nextStatus}</button></td>
+                    <td className="min-w-56 px-4 py-4">
+                      <label className="block text-xs font-semibold text-slate-600">
+                        Reason (optional)
+                        <textarea
+                          aria-label={`Reason for commission #${item.id} status update`}
+                          className={`${inputStyle} mt-1`}
+                          maxLength={300}
+                          rows={2}
+                          placeholder="Add context for this update"
+                          value={commissionReasons[item.id] || ''}
+                          onChange={(event) => setCommissionReasons((current) => ({ ...current, [item.id]: event.target.value }))}
+                        />
+                      </label>
+                      <button className="mt-2 font-bold text-blue-700 underline" onClick={() => void updateCommission(item, nextStatus, commissionReasons[item.id] || '')}>Mark {nextStatus}</button>
+                    </td>
                     <td className="px-4 py-4"><button className="font-bold text-blue-700 underline" aria-expanded={Boolean(expandedCommissionHistory[item.id])} onClick={() => void toggleCommissionHistory(item.id)}>{expandedCommissionHistory[item.id] ? 'Hide history' : 'View history'}</button></td>
                   </tr>
                   {expandedCommissionHistory[item.id] && <tr>
@@ -812,6 +828,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
                                 <span className="font-semibold capitalize">Update #{entry.id}: {entry.previous_status} → {entry.new_status}</span>
                                 <span className="ml-2 text-slate-600">by {entry.changed_by_email}</span>
                                 <time className="ml-2 text-slate-500" dateTime={entry.changed_at}>{new Date(entry.changed_at).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' })}</time>
+                                {entry.reason && <p className="mt-1 whitespace-pre-wrap text-slate-700">Reason: {entry.reason}</p>}
                               </li>)}
                             </ol>
                           : <p className="mt-3 text-sm text-slate-600">No status updates recorded yet.</p>
