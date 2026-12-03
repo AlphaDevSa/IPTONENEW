@@ -496,12 +496,37 @@ test('commission status changes keep dashboard totals and amount stable on repea
     assert.ok(statusHistory.every((entry) => entry.changed_by === 'admin-user'
       && entry.changed_by_email === 'admin@example.test'));
 
+    const reversed = await setCommissionStatus(baseUrl, 1, 'approved', 'Payment was reversed by the bank.');
+    assert.equal(reversed.status, 200);
+    dashboard = await getAdminDashboard(baseUrl);
+    assert.equal(dashboard.referrals[0].outstanding_cents, 1234);
+    assert.equal(dashboard.referrals[0].paid_cents, 0);
+    assert.equal(dashboard.commissions[0].status, 'approved');
+    assert.equal(dashboard.commissions[0].amount_cents, 1234);
+    assert.equal(dashboard.commissions[0].paid_at, null);
+    assert.equal(statusHistory.length, 4);
+    assert.deepEqual(
+      statusHistory.map(({ previous_status, new_status }) => [previous_status, new_status]),
+      [
+        ['pending', 'approved'],
+        ['approved', 'paid'],
+        ['paid', 'paid'],
+        ['paid', 'approved'],
+      ],
+    );
+    assert.equal(statusHistory[3].reason, 'Payment was reversed by the bank.');
+
     const historyResponse = await getCommissionStatusHistory(baseUrl, 1);
     assert.equal(historyResponse.status, 200);
     const historyPayload = await historyResponse.json() as { history: SavedStatusHistory[] };
-    assert.deepEqual(historyPayload.history.map((entry) => entry.id), [3, 2, 1]);
+    assert.deepEqual(historyPayload.history.map((entry) => entry.id), [4, 3, 2, 1]);
+    assert.deepEqual(
+      [historyPayload.history[0].previous_status, historyPayload.history[0].new_status],
+      ['paid', 'approved'],
+    );
+    assert.equal(historyPayload.history[0].reason, 'Payment was reversed by the bank.');
     assert.equal(historyPayload.history[0].changed_by_email, 'admin@example.test');
-    assert.equal(historyPayload.history[2].reason, 'Verified against the signed order.');
+    assert.equal(historyPayload.history[3].reason, 'Verified against the signed order.');
   });
 });
 

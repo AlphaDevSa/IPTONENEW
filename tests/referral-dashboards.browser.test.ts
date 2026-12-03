@@ -699,6 +699,26 @@ test('admins confirm before marking a commission paid', { timeout: 30_000 }, asy
     await page.goto(`${baseUrl}/admin`, { waitUntil: 'load', timeout: 30_000 });
     const updatedPaidTotal = page.getByText('Paid commissions', { exact: true }).locator('..');
     await updatedPaidTotal.getByText(/12,34/).waitFor({ state: 'visible' });
+
+    await page.goto(`${baseUrl}/admin/commissions`, { waitUntil: 'load', timeout: 30_000 });
+    const paidCommissionRow = page.getByRole('row').filter({ hasText: 'Referral commission' });
+    await paidCommissionRow.getByLabel('Reason for commission #21 status update').fill('Payment reversed by the bank.');
+    await paidCommissionRow.getByRole('button', { name: 'Mark pending', exact: true }).click();
+    await page.getByRole('status').getByText('Commission marked pending.', { exact: true }).waitFor({ state: 'visible' });
+    await paidCommissionRow.getByText('pending', { exact: true }).waitFor({ state: 'visible' });
+    await paidCommissionRow.getByRole('button', { name: 'View history', exact: true }).click();
+    await page.getByText('paid → pending', { exact: false }).waitFor({ state: 'visible' });
+    await page.getByText('Reason: Payment reversed by the bank.', { exact: true }).waitFor({ state: 'visible' });
+    assert.equal(
+      requests.find((request) => request.path === '/api/admin/commissions/21' && request.method === 'PATCH' && request.body?.status === 'pending')?.body?.reason,
+      'Payment reversed by the bank.',
+    );
+
+    await page.goto(`${baseUrl}/admin`, { waitUntil: 'load', timeout: 30_000 });
+    const reversedPaidTotal = page.getByText('Paid commissions', { exact: true }).locator('..');
+    await reversedPaidTotal.getByText(/0,00/).waitFor({ state: 'visible' });
+    const reversedOutstandingTotal = page.getByText('Outstanding commissions', { exact: true }).locator('..');
+    await reversedOutstandingTotal.getByText(/12,34/).waitFor({ state: 'visible' });
   } finally {
     await page.close();
   }
