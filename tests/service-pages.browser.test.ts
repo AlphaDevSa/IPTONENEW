@@ -1209,6 +1209,16 @@ test('number porting order supports multiple numbers, annual rental, and order-l
 
 test('number porting order keeps its final number and charges visible', { timeout: 60_000 }, async () => {
   const page = await openPage('/services/number-porting');
+  let submitted: { formKey: string; fields: Record<string, string> } | null = null;
+  await page.route('**/api/order-emails/submit', async (route) => {
+    submitted = route.request().postDataJSON() as { formKey: string; fields: Record<string, string> };
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ sent: true, salesSent: true, customerSent: true }),
+    });
+  });
+
   try {
     await page.getByRole('button', { name: 'Build Your Port Order', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Number Setup Order' });
@@ -1218,6 +1228,11 @@ test('number porting order keeps its final number and charges visible', { timeou
 
     await form.getByLabel('Number to port 1').fill('0105550123');
     await form.locator('#minuteBundle').selectOption('250 minutes');
+    await form.locator('#name').fill('Single Number Porting Check');
+    await form.locator('#company').fill('Automated Test Company');
+    await form.locator('#email').fill('single-port@example.test');
+    await form.locator('#contactNumber').fill('0105550100');
+    await form.locator('#terms').check();
 
     assert.equal(await form.getByLabel('Number to port 1').count(), 1);
     assert.equal(await dialog.getByRole('button', { name: 'Remove number 1' }).count(), 0);
@@ -1229,6 +1244,26 @@ test('number porting order keeps its final number and charges visible', { timeou
     assert.match(summary, /Monthly line rental \(1 number\)\s+R49\.00 \/ month/);
     assert.match(summary, /Due now\s+R348\.00/);
     assert.match(summary, /Monthly recurring\s+R148\.00/);
+
+    await Promise.all([
+      page.waitForResponse((response) => (
+        response.url().includes('/api/order-emails/submit') && response.request().method() === 'POST'
+      )),
+      form.getByRole('button', { name: 'Submit Number Order', exact: true }).click(),
+    ]);
+
+    assert.equal(submitted?.formKey, 'number-porting');
+    assert.equal(submitted?.fields.number_setup_type, 'port');
+    assert.equal(submitted?.fields.ported_numbers, '0105550123');
+    assert.equal(submitted?.fields.number_count, '1');
+    assert.equal(submitted?.fields.porting_fee, 'R200.00');
+    assert.equal(submitted?.fields.once_off_fee, 'R200.00');
+    assert.equal(submitted?.fields.number_rental, 'Monthly line rental: R49.00 × 1 number = R49.00 per month');
+    assert.equal(submitted?.fields.line_rental_frequency, 'monthly');
+    assert.equal(submitted?.fields.minute_bundle, '250 minutes - R99.00 per month (once per order)');
+    assert.equal(submitted?.fields.total_due_now, 'R348.00');
+    assert.equal(submitted?.fields.monthly_recurring, 'R148.00');
+    await dialog.getByRole('heading', { name: 'Number order received', exact: true }).waitFor({ state: 'visible' });
   } finally {
     await page.close();
   }
