@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { BankDetails, ReferralCommission, ReferralCommissionSaveResult, ReferralCommissionStatusHistory, ReferralProfile, ReferralServiceCommissionRate, commissionReference, dateLabel, referralApi, zar } from './referralApi';
+import { BankDetails, ReferralApiError, ReferralCommission, ReferralCommissionSaveResult, ReferralCommissionStatusHistory, ReferralProfile, ReferralServiceCommissionRate, commissionReference, dateLabel, referralApi, zar } from './referralApi';
 import { affiliateCommissionServiceLabel, affiliateCommissionServices, affiliateLandingPages, affiliateTrackedUrl } from './affiliateLandingPages';
 import { TelephoneInput } from './components/TelephoneInput';
 import { getTelephoneValidationError } from './telephoneValidation';
@@ -86,6 +86,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
     error: string;
   }>>({});
   const [commissionReasons, setCommissionReasons] = useState<Record<number, string>>({});
+  const [staleCommissionStatuses, setStaleCommissionStatuses] = useState<Record<number, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [smtpConfigured, setSmtpConfigured] = useState(false);
   const [smtpSettings, setSmtpSettings] = useState<SmtpSettingsData | null>(null);
@@ -139,6 +140,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
     setLoading(true);
     setError('');
     setSmtpError('');
+    let dashboardRefreshed = false;
     const smtpRequest = referralApi<SmtpSettingsData>('/api/admin/smtp-settings')
       .then((smtpData) => {
         setSmtpConfigured(smtpData.configured);
@@ -165,6 +167,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
     try {
       const result = await referralApi<AdminData>('/api/admin/referrals');
       setData(result);
+      dashboardRefreshed = true;
       const firstProfileId = result.referrals[0]?.id ? String(result.referrals[0].id) : '';
       setServiceRateProfileId((current) => current || firstProfileId);
       setTrackedLinkProfileId((current) => current || firstProfileId);
@@ -174,6 +177,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
       setLoading(false);
     }
     await Promise.all([smtpRequest, serviceRatesRequest]);
+    return dashboardRefreshed;
   }, []);
 
   const saveSmtpSettings = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -341,7 +345,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
     setError('');
     try {
       await referralApi(`/api/admin/commissions/${item.id}`, {
-        method: 'PATCH', body: JSON.stringify({ status, reason }),
+        method: 'PATCH', body: JSON.stringify({ status, expectedStatus: item.status, reason }),
       });
       setCommissionReasons((current) => ({ ...current, [item.id]: '' }));
       setNotice(`Commission marked ${status}.`);
@@ -377,6 +381,23 @@ const ReferralAdminDashboardPage: React.FC = () => {
         });
       }
     } catch (err) {
+      if (
+        err instanceof ReferralApiError
+        && err.status === 409
+        && ['pending', 'approved', 'paid'].includes(String(err.payload.currentStatus))
+      ) {
+        const currentStatus = err.payload.currentStatus as ReferralCommission['status'];
+        setData((current) => ({
+          ...current,
+          commissions: current.commissions.map((commission) => (
+            commission.id === item.id ? { ...commission, status: currentStatus } : commission
+          )),
+        }));
+        setStaleCommissionStatuses((current) => ({ ...current, [item.id]: true }));
+        setError('');
+        setNotice(`Commission #${item.id} is now ${currentStatus}. Refresh the dashboard before updating it again.`);
+        return;
+      }
       setError(err instanceof Error ? err.message : 'Unable to update commission.');
     }
   };
@@ -788,6 +809,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
                 {!data.commissions.length && <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-500">No commissions have been entered.</td></tr>}
                 {data.commissions.map((item) => {
                   const nextStatus: ReferralCommission['status'] = item.status === 'pending' ? 'approved' : item.status === 'approved' ? 'paid' : 'pending';
+                  const statusIsStale = staleCommissionStatuses[item.id];
                   return <React.Fragment key={item.id}>
                   <tr>
                     <td className="px-4 py-4"><p className="font-bold">{item.display_name}</p><p className="text-xs text-slate-500">{item.referral_code}</p><p className="mt-1 break-all text-xs font-semibold text-slate-600 sm:hidden">Ref: {commissionReference(item.id)}</p></td>
@@ -799,6 +821,22 @@ const ReferralAdminDashboardPage: React.FC = () => {
                     </td><td className="px-4 py-4 font-bold">{zar(item.amount_cents)}</td><td className="px-4 py-4">{dateLabel(item.created_at)}</td>
                     <td className="px-4 py-4"><span className="font-bold capitalize">{item.status}</span></td>
                     <td className="min-w-56 px-4 py-4">
+                      {statusIsStale && <div className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900" role="alert">
+                        <p>This commission is now <strong className="capitalize">{item.status}</strong>. Refresh before trying again.</p>
+                        <button
+                          className="mt-1 font-bold underline"
+                          onClick={() => {
+                            void refresh().then((refreshed) => {
+                              if (!refreshed) return;
+                              setStaleCommissionStatuses((current) => {
+                                const next = { ...current };
+                                delete next[item.id];
+                                return next;
+                              });
+                            });
+                          }}
+                        >Refresh dashboard</button>
+                      </div>}
                       <label className="block text-xs font-semibold text-slate-600">
                         Reason (optional)
                         <textarea
@@ -811,7 +849,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
                           onChange={(event) => setCommissionReasons((current) => ({ ...current, [item.id]: event.target.value }))}
                         />
                       </label>
-                      <button className="mt-2 font-bold text-blue-700 underline" onClick={() => void updateCommission(item, nextStatus, commissionReasons[item.id] || '')}>Mark {nextStatus}</button>
+                      <button disabled={saving || statusIsStale} className="mt-2 font-bold text-blue-700 underline disabled:opacity-50" onClick={() => void updateCommission(item, nextStatus, commissionReasons[item.id] || '')}>Mark {nextStatus}</button>
                     </td>
                     <td className="px-4 py-4"><button className="font-bold text-blue-700 underline" aria-expanded={Boolean(expandedCommissionHistory[item.id])} onClick={() => void toggleCommissionHistory(item.id)}>{expandedCommissionHistory[item.id] ? 'Hide history' : 'View history'}</button></td>
                   </tr>

@@ -299,11 +299,15 @@ const postCommission = (baseUrl: string, body: Record<string, unknown>) =>
     body: JSON.stringify(body),
   });
 
-const setCommissionStatus = (baseUrl: string, id: number, status: string, reason?: string) =>
+const setCommissionStatus = (baseUrl: string, id: number, status: string, expectedStatus?: string, reason?: string) =>
   fetch(`${baseUrl}/api/admin/commissions/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ status, ...(reason === undefined ? {} : { reason }) }),
+    body: JSON.stringify({
+      status,
+      ...(expectedStatus === undefined ? {} : { expectedStatus }),
+      ...(reason === undefined ? {} : { reason }),
+    }),
   });
 
 const getCommissionStatusHistory = (baseUrl: string, id: number) =>
@@ -495,13 +499,13 @@ test('commission status changes keep dashboard totals and amount stable on repea
     assert.equal(dashboard.referrals[0].outstanding_cents, 1234);
     assert.equal(dashboard.referrals[0].paid_cents, 0);
 
-    const approved = await setCommissionStatus(baseUrl, 1, 'approved', 'Verified against the signed order.');
+    const approved = await setCommissionStatus(baseUrl, 1, 'approved', 'pending', 'Verified against the signed order.');
     assert.equal(approved.status, 200);
     dashboard = await getAdminDashboard(baseUrl);
     assert.equal(dashboard.referrals[0].outstanding_cents, 1234);
     assert.equal(dashboard.referrals[0].paid_cents, 0);
 
-    const paid = await setCommissionStatus(baseUrl, 1, 'paid');
+    const paid = await setCommissionStatus(baseUrl, 1, 'paid', 'approved');
     assert.equal(paid.status, 200);
     dashboard = await getAdminDashboard(baseUrl);
     assert.equal(dashboard.referrals[0].outstanding_cents, 0);
@@ -509,7 +513,7 @@ test('commission status changes keep dashboard totals and amount stable on repea
     const paidAt = dashboard.commissions[0].paid_at;
     assert.ok(paidAt);
 
-    const repeatedPaid = await setCommissionStatus(baseUrl, 1, 'paid');
+    const repeatedPaid = await setCommissionStatus(baseUrl, 1, 'paid', 'paid');
     assert.equal(repeatedPaid.status, 200);
     dashboard = await getAdminDashboard(baseUrl);
     assert.equal(dashboard.referrals[0].outstanding_cents, 0);
@@ -527,7 +531,7 @@ test('commission status changes keep dashboard totals and amount stable on repea
     assert.ok(statusHistory.every((entry) => entry.changed_by === 'admin-user'
       && entry.changed_by_email === 'admin@example.test'));
 
-    const reversed = await setCommissionStatus(baseUrl, 1, 'approved', 'Payment was reversed by the bank.');
+    const reversed = await setCommissionStatus(baseUrl, 1, 'approved', 'paid', 'Payment was reversed by the bank.');
     assert.equal(reversed.status, 200);
     dashboard = await getAdminDashboard(baseUrl);
     assert.equal(dashboard.referrals[0].outstanding_cents, 1234);
@@ -561,6 +565,40 @@ test('commission status changes keep dashboard totals and amount stable on repea
   });
 });
 
+test('stale commission status updates return the latest status without changing totals or history', async () => {
+  const { pool, commissions, statusHistory } = makePool();
+  await withApi(pool, async (baseUrl) => {
+    const created = await postCommission(baseUrl, {
+      profileId: 1,
+      amount: '12.34',
+      description: 'Stale status regression test',
+      idempotencyKey: '00000000-0000-4000-8000-000000000007',
+    });
+    assert.equal(created.status, 201);
+
+    // Both administrators loaded "pending". The first update changes it to "approved".
+    const firstAdminUpdate = await setCommissionStatus(baseUrl, 1, 'approved', 'pending');
+    assert.equal(firstAdminUpdate.status, 200);
+    const historyBeforeStaleUpdate = structuredClone(statusHistory);
+
+    // The second administrator's stale screen must not replace the newer status.
+    const staleUpdate = await setCommissionStatus(baseUrl, 1, 'paid', 'pending');
+    assert.equal(staleUpdate.status, 409);
+    assert.deepEqual(await staleUpdate.json(), {
+      error: 'This commission changed since it was loaded. Refresh the dashboard before trying again.',
+      currentStatus: 'approved',
+    });
+    assert.equal(commissions[0].status, 'approved');
+    assert.equal(commissions[0].paidAt, null);
+    assert.deepEqual(statusHistory, historyBeforeStaleUpdate);
+
+    const dashboard = await getAdminDashboard(baseUrl);
+    assert.equal(dashboard.referrals[0].outstanding_cents, 1234);
+    assert.equal(dashboard.referrals[0].paid_cents, 0);
+    assert.equal(dashboard.commissions[0].status, 'approved');
+  });
+});
+
 test('commission status updates reject reasons longer than 300 characters', async () => {
   const { pool, commissions, statusHistory } = makePool();
   await withApi(pool, async (baseUrl) => {
@@ -572,7 +610,10 @@ test('commission status updates reject reasons longer than 300 characters', asyn
     });
     assert.equal(created.status, 201);
 
-    const invalidUpdate = await setCommissionStatus(baseUrl, 1, 'approved', 'x'.repeat(301));
+    const missingExpectedStatus = await setCommissionStatus(baseUrl, 1, 'approved');
+    assert.equal(missingExpectedStatus.status, 400);
+
+    const invalidUpdate = await setCommissionStatus(baseUrl, 1, 'approved', 'pending', 'x'.repeat(301));
     assert.equal(invalidUpdate.status, 400);
     assert.equal(commissions[0].status, 'pending');
     assert.equal(statusHistory.length, 0);
@@ -590,7 +631,7 @@ test('a failed status history insert rolls back the commission update', async ()
     });
     assert.equal(created.status, 201);
 
-    const failedUpdate = await setCommissionStatus(baseUrl, 1, 'paid');
+    const failedUpdate = await setCommissionStatus(baseUrl, 1, 'paid', 'pending');
     assert.equal(failedUpdate.status, 500);
     assert.deepEqual(await failedUpdate.json(), { error: 'Unable to update commission.' });
     assert.deepEqual(commissions.map(({ status, amountCents, paidAt }) => ({ status, amountCents, paidAt })), [

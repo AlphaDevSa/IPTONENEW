@@ -51,11 +51,13 @@ export function createAdminReferralCommissionRouter(pool: Pool) {
   router.patch('/commissions/:id', requireAdmin, async (req, res) => {
     const id = Number(req.params.id);
     const status = req.body?.status;
+    const expectedStatus = req.body?.expectedStatus;
     const rawReason = req.body?.reason;
     if (
       !Number.isSafeInteger(id)
       || id < 1
       || !['pending', 'approved', 'paid'].includes(status)
+      || !['pending', 'approved', 'paid'].includes(expectedStatus)
       || (rawReason !== undefined && typeof rawReason !== 'string')
       || (typeof rawReason === 'string' && rawReason.trim().length > 300)
     ) {
@@ -75,6 +77,13 @@ export function createAdminReferralCommissionRouter(pool: Pool) {
       }
       const admin = (req as AuthRequest).authUser!;
       const previousStatus = commission.rows[0].status;
+      if (previousStatus !== expectedStatus) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          error: 'This commission changed since it was loaded. Refresh the dashboard before trying again.',
+          currentStatus: previousStatus,
+        });
+      }
       await client.query(
         `UPDATE referral_commissions SET status = $1, updated_at = NOW(),
            paid_at = CASE WHEN $1 = 'paid' THEN COALESCE(paid_at, NOW()) ELSE NULL END

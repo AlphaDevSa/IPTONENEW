@@ -64,6 +64,17 @@ export interface BankDetails {
   accountNumber: string;
 }
 
+export class ReferralApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly payload: Record<string, unknown>,
+  ) {
+    super(message);
+    this.name = 'ReferralApiError';
+  }
+}
+
 export async function referralApi<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(path, {
     ...options,
@@ -75,7 +86,11 @@ export async function referralApi<T>(path: string, options: RequestInit = {}): P
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(payload.error || `Request failed (${response.status}).`);
+    throw new ReferralApiError(
+      typeof payload.error === 'string' ? payload.error : `Request failed (${response.status}).`,
+      response.status,
+      payload,
+    );
   }
   return payload as T;
 }
