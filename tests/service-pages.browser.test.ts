@@ -1343,6 +1343,79 @@ test('number porting keeps yearly rental separate after switching to one new num
   }
 });
 
+test('number porting setup switches and submits on a phone viewport', { timeout: 90_000 }, async () => {
+  const page = await openPage('/services/number-porting', [], true, 390, 844, true);
+  let submitted: { formKey: string; fields: Record<string, string> } | null = null;
+  await page.route('**/api/order-emails/submit', async (route) => {
+    submitted = route.request().postDataJSON() as { formKey: string; fields: Record<string, string> };
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ sent: true, salesSent: true, customerSent: true }),
+    });
+  });
+
+  try {
+    assert.equal(await page.evaluate(() => window.innerWidth), 390);
+    assert.ok(await page.evaluate(() => navigator.maxTouchPoints > 0));
+    await page.getByRole('button', { name: 'Build Your Port Order', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Number Setup Order' });
+    await dialog.waitFor({ state: 'visible' });
+    const form = dialog.locator('form');
+    const orderSummary = dialog.locator('#porting-summary-heading').locator('..');
+
+    await dialog.getByRole('radio', { name: 'Port existing number(s)' }).check();
+    await dialog.getByLabel('Number to port 1').fill('0105550123');
+    await dialog.getByRole('button', { name: 'Add a number', exact: true }).click();
+    await dialog.getByLabel('Number to port 2').fill('0115550124');
+    assert.match(await orderSummary.innerText(), /Porting \(2 × R200\)\s+R400\.00/);
+
+    await dialog.getByRole('radio', { name: 'New number', exact: true }).check();
+    await dialog.locator('#number-porting-area-code').selectOption('021');
+    await form.locator('#name').fill('Phone Viewport Number Order');
+    await form.locator('#company').fill('Automated Test Company');
+    await form.locator('#email').fill('phone-order@example.test');
+    await form.locator('#contactNumber').fill('0105550100');
+    await form.locator('#minuteBundle').selectOption('250 minutes');
+    await form.locator('#terms').check();
+
+    await orderSummary.scrollIntoViewIfNeeded();
+    const summaryText = await orderSummary.innerText();
+    assert.match(summaryText, /Number setup\s+New number/);
+    assert.doesNotMatch(summaryText, /Porting/);
+    assert.match(summaryText, /Monthly line rental \(1 number\)\s+R49\.00 \/ month/);
+    assert.match(summaryText, /Due now\s+R148\.00/);
+    assert.match(summaryText, /Monthly recurring\s+R148\.00/);
+    const summaryLayout = await orderSummary.evaluate((element) => ({
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+    }));
+    assert.ok(summaryLayout.scrollWidth <= summaryLayout.clientWidth + 1, 'the order summary should not overflow horizontally');
+    const dialogBox = await dialog.boundingBox();
+    assert.ok(dialogBox && dialogBox.x >= 0 && dialogBox.x + dialogBox.width <= 390, 'the order dialog should fit the phone width');
+
+    await Promise.all([
+      page.waitForResponse((response) => (
+        response.url().includes('/api/order-emails/submit') && response.request().method() === 'POST'
+      )),
+      form.getByRole('button', { name: 'Submit Number Order', exact: true }).click(),
+    ]);
+
+    assert.equal(submitted?.formKey, 'number-porting');
+    assert.equal(submitted?.fields.number_setup_type, 'new');
+    assert.equal(submitted?.fields.number_count, '1');
+    assert.equal(submitted?.fields.area_code, '021');
+    assert.equal(submitted?.fields.porting_fee, 'R0.00');
+    assert.equal(submitted?.fields.ported_numbers, '');
+    assert.equal(submitted?.fields.total_due_now, 'R148.00');
+    assert.equal(submitted?.fields.monthly_recurring, 'R148.00');
+    assert.doesNotMatch(JSON.stringify(submitted?.fields), /0105550123|0115550124/);
+    await dialog.getByRole('heading', { name: 'Number order received', exact: true }).waitFor({ state: 'visible' });
+  } finally {
+    await page.close();
+  }
+});
+
 test('hosted PBX orders use shared number setup and calculate rental per ported number', { timeout: 60_000 }, async () => {
   const page = await openPage('/services/hosted-pbx/vitalpbx');
   let submitted: Record<string, unknown> | null = null;
