@@ -669,12 +669,31 @@ test('MobiContact keeps number totals and submitted fields in sync when switchin
     assert.match(await modal.getByText('Upfront rental and porting').locator('..').innerText(), /R798/);
     assert.match(await modal.getByText('Due now estimate').locator('..').innerText(), /R1[\s,]172/);
 
+    await modal.getByRole('radio', { name: 'Monthly rental' }).check();
+    assert.match(await modal.getByText('Monthly line rental (2 numbers)').locator('..').innerText(), /R98/);
+    assert.match(await modal.getByText('Upfront rental and porting').locator('..').innerText(), /R400/);
+    assert.match(await modal.getByText('Due now estimate').locator('..').innerText(), /R872/);
+    assert.match(await modal.getByText('Monthly recurring after upfront charges').locator('..').innerText(), /R472/);
+
+    await modal.getByRole('radio', { name: 'Yearly rental' }).check();
+    assert.match(await modal.getByText('Yearly line rental (2 numbers)').locator('..').innerText(), /R398/);
+    assert.match(await modal.getByText('Upfront rental and porting').locator('..').innerText(), /R798/);
+    assert.match(await modal.getByText('Due now estimate').locator('..').innerText(), /R1[\s,]172/);
+    assert.match(await modal.getByText('Monthly recurring after upfront charges').locator('..').innerText(), /R374/);
+
     await modal.locator('input[name="phone-choice"][value="new"]').check();
     await modal.locator('#mobi-area').selectOption('021');
     assert.match(await modal.getByText('Yearly line rental (1 number)').locator('..').innerText(), /R199/);
     assert.equal(await modal.getByText('Porting (1 × R200)').count(), 0);
     assert.match(await modal.getByText('Upfront rental and porting').locator('..').innerText(), /R199/);
     assert.match(await modal.getByText('Due now estimate').locator('..').innerText(), /R573/);
+    assert.match(await modal.getByText('Monthly recurring after upfront charges').locator('..').innerText(), /R374/);
+
+    await modal.getByRole('radio', { name: 'Monthly rental' }).check();
+    assert.match(await modal.getByText('Monthly line rental (1 number)').locator('..').innerText(), /R49/);
+    assert.equal(await modal.getByText('Upfront rental and porting').count(), 0);
+    assert.match(await modal.getByText('Due now estimate').locator('..').innerText(), /R423/);
+    assert.match(await modal.getByText('Monthly recurring after upfront charges').locator('..').innerText(), /R423/);
 
     await modal.getByRole('button', { name: 'Request MobiContact' }).click();
     const newNumberSubmission = await submittedRequest;
@@ -686,10 +705,12 @@ test('MobiContact keeps number totals and submitted fields in sync when switchin
     assert.equal(newNumberSubmission.fields?.ported_numbers, '');
     assert.equal(newNumberSubmission.fields?.number_count, '1');
     assert.equal(newNumberSubmission.fields?.porting_fee, 'R0');
-    assert.equal(newNumberSubmission.fields?.number_rental, 'Yearly rental: R199 x 1 number = R199 per year');
-    assert.equal(newNumberSubmission.fields?.upfront_estimate, 'R199');
-    assert.equal(newNumberSubmission.fields?.total_due_now, 'R573');
-    assert.equal(newNumberSubmission.fields?.monthly_recurring, 'R374');
+    assert.equal(newNumberSubmission.fields?.line_rental_frequency, 'monthly');
+    assert.equal(newNumberSubmission.fields?.number_rental, 'Monthly rental: R49 x 1 number = R49 per month');
+    assert.equal(newNumberSubmission.fields?.upfront_estimate, 'R0');
+    assert.equal(newNumberSubmission.fields?.total_due_now, 'R423');
+    assert.equal(newNumberSubmission.fields?.monthly_recurring, 'R423');
+    assert.equal(newNumberSubmission.fields?.monthly_estimate, 'R423');
 
     await modal.locator('input[name="phone-choice"][value="port"]').check();
     assert.deepEqual(
@@ -699,10 +720,11 @@ test('MobiContact keeps number totals and submitted fields in sync when switchin
       ]),
       ['0105550123', '0115550124'],
     );
-    assert.match(await modal.getByText('Yearly line rental (2 numbers)').locator('..').innerText(), /R398/);
+    assert.match(await modal.getByText('Monthly line rental (2 numbers)').locator('..').innerText(), /R98/);
     assert.match(await modal.getByText('Porting (2 × R200)').locator('..').innerText(), /R400/);
-    assert.match(await modal.getByText('Upfront rental and porting').locator('..').innerText(), /R798/);
-    assert.match(await modal.getByText('Due now estimate').locator('..').innerText(), /R1[\s,]172/);
+    assert.match(await modal.getByText('Upfront rental and porting').locator('..').innerText(), /R400/);
+    assert.match(await modal.getByText('Due now estimate').locator('..').innerText(), /R872/);
+    assert.match(await modal.getByText('Monthly recurring after upfront charges').locator('..').innerText(), /R472/);
   } finally {
     releaseSubmission();
     await page.close();
