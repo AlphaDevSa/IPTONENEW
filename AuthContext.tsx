@@ -9,6 +9,7 @@ export interface AuthUser {
   role: 'admin' | 'affiliate';
   isActive: boolean;
   emailVerified: boolean;
+  isPrimaryAdmin?: boolean;
 }
 
 interface SignUpDetails {

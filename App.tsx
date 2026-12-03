@@ -375,6 +375,11 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     description: 'Organise search terms by topic, intent and relevant public destination page.',
     keywords: 'IPT One keyword explorer',
   },
+  '/admin/members': {
+    title: 'Admin Members | IPT One Admin',
+    description: 'Manage administrator access to the IPT One portal.',
+    keywords: 'IPT One admin members, administrator access',
+  },
   '/referral/dashboard': {
     title: 'Affiliate Dashboard Sign In | IPT One Telecoms',
     description: 'Sign in to manage your IPT One affiliate profile, referral links and commission activity.',
@@ -485,6 +490,7 @@ export const routeComponents: { [key: string]: React.LazyExoticComponent<React.C
   '/admin/submissions': ReferralAdminDashboardPage,
   '/admin/smtp-settings': ReferralAdminDashboardPage,
   '/admin/keyword-explorer': ReferralAdminDashboardPage,
+  '/admin/members': ReferralAdminDashboardPage,
   '/admin/affiliate-dashboard': () => <Navigate to="/admin" replace />,
   '/admin/affiliate-dashboard/profiles': () => <Navigate to="/admin/profiles" replace />,
   '/admin/affiliate-dashboard/commissions': () => <Navigate to="/admin/commissions" replace />,
@@ -744,6 +750,7 @@ export default function App() {
       map.set('/admin/website-emails', 'Website Emails');
       map.set('/admin/submissions', 'Form Submissions');
       map.set('/admin/smtp-settings', 'SMTP Settings');
+      map.set('/admin/members', 'Admin Members');
       map.set('/privacy-policy', 'Privacy Policy');
       map.set('/terms-and-conditions', 'Terms and Conditions');
       map.set('/faq', 'FAQ');

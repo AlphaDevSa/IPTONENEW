@@ -34,6 +34,8 @@ const safeUser = (user: AuthUser) => ({
   role: user.role,
   isActive: user.is_active,
   emailVerified: Boolean(user.email_verified_at),
+  isPrimaryAdmin: user.role === 'admin'
+    && user.email.toLowerCase() === (process.env.ADMIN_EMAIL?.trim().toLowerCase() || ''),
 });
 
 const hashToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
@@ -224,9 +226,18 @@ export function requireUser(request: Request, response: Response, next: NextFunc
 export function requireAdmin(request: Request, response: Response, next: NextFunction) {
   const user = (request as AuthRequest).authUser;
   if (!user) return response.status(401).json({ error: 'Please sign in to continue.' });
-  const configuredAdminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  if (user.role !== 'admin' || !configuredAdminEmail || user.email.toLowerCase() !== configuredAdminEmail) {
+  if (user.role !== 'admin') {
     return response.status(403).json({ error: 'Administrator access required.' });
+  }
+  next();
+}
+
+export function requirePrimaryAdmin(request: Request, response: Response, next: NextFunction) {
+  const user = (request as AuthRequest).authUser;
+  const configuredAdminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  if (!user) return response.status(401).json({ error: 'Please sign in to continue.' });
+  if (user.role !== 'admin' || !configuredAdminEmail || user.email.toLowerCase() !== configuredAdminEmail) {
+    return response.status(403).json({ error: 'Only the primary administrator can manage admin members.' });
   }
   next();
 }

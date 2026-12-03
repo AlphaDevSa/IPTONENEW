@@ -43,8 +43,8 @@ const ReferralResetPasswordPage: React.FC = () => {
     <main className="mx-auto w-full max-w-md">
       <ReferralPortalHeader />
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-900/5 sm:p-8">
-        <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">IPT One Affiliate Portal</p>
-        <h1 className="mt-2 text-2xl font-black text-slate-950">Set a new password</h1>
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">IPT One Portal</p>
+        <h1 className="mt-2 text-2xl font-black text-slate-950">Set your portal password</h1>
         {!token && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">This reset link is missing its token. Ask the administrator for a new link.</p>}
         {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         {done ? (

@@ -10,6 +10,7 @@ import WebsiteEmailTemplateManager from './WebsiteEmailTemplateManager';
 import AdminFormSubmissions from './AdminFormSubmissions';
 import AffiliateEmailTemplateManager from './AffiliateEmailTemplateManager';
 import KeywordExplorerPanel from './components/KeywordExplorerPanel';
+import AdminMembersManager from './AdminMembersManager';
 
 interface AdminData {
   referrals: (ReferralProfile & {
@@ -47,6 +48,7 @@ const adminNavigation = [
   { label: 'Form Submissions', path: '/admin/submissions', description: 'Orders and website enquiries' },
   { label: 'SMTP Settings', path: '/admin/smtp-settings', description: 'Email delivery configuration' },
   { label: 'Keyword Explorer', path: '/admin/keyword-explorer', description: 'Organise search phrases and page mappings' },
+  { label: 'Admin Members', path: '/admin/members', description: 'Manage administrator access' },
 ];
 
 const zarInputToCents = (value: string): number | null => {
@@ -575,6 +577,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const isFormSubmissionsPage = activePage.label === 'Form Submissions';
   const isSmtpSettingsPage = activePage.label === 'SMTP Settings';
   const isKeywordExplorerPage = activePage.label === 'Keyword Explorer';
+  const isAdminMembersPage = activePage.label === 'Admin Members';
   const trackedLinkProfile = data.referrals.find((profile) => String(profile.id) === trackedLinkProfileId);
   const selectedRateProfile = data.referrals.find((profile) => String(profile.id) === serviceRateProfileId);
   const profileServiceRates = serviceRates.filter((rate) => String(rate.profile_id) === serviceRateProfileId);
@@ -598,7 +601,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
         <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-3 shadow-sm lg:sticky lg:top-6">
           <p className="px-3 pb-2 pt-2 text-xs font-bold uppercase tracking-wider text-slate-400">Manage</p>
           <nav aria-label="Admin sections" className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
-            {adminNavigation.map((item) => {
+            {adminNavigation.filter((item) => item.path !== '/admin/members' || user?.isPrimaryAdmin).map((item) => {
               const isActive = item.path === activePage.path;
               return <Link key={item.path} to={item.path} aria-current={isActive ? 'page' : undefined} className={`min-w-max rounded-xl px-3 py-3 transition-colors lg:min-w-0 ${isActive ? 'bg-blue-50 text-blue-800 ring-1 ring-inset ring-blue-100' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'}`}>
                 <span className="block text-sm font-bold">{item.label}</span>
@@ -629,7 +632,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
         </div>}
 
         {isOverviewPage && <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {adminNavigation.slice(1).map((item) => <Link key={item.path} to={item.path} className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md">
+          {adminNavigation.slice(1).filter((item) => item.path !== '/admin/members' || user?.isPrimaryAdmin).map((item) => <Link key={item.path} to={item.path} className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md">
             <span className="text-base font-extrabold text-slate-900 group-hover:text-blue-800">{item.label}</span>
             <p className="mt-2 text-sm text-slate-500">{item.description}</p>
             <span className="mt-4 inline-block text-sm font-bold text-blue-700">Open section →</span>
@@ -974,6 +977,8 @@ const ReferralAdminDashboardPage: React.FC = () => {
         {isWebsiteEmailsPage && <WebsiteEmailTemplateManager />}
         {isFormSubmissionsPage && <AdminFormSubmissions />}
         {isKeywordExplorerPage && <div className="mt-8"><KeywordExplorerPanel /></div>}
+        {isAdminMembersPage && user?.isPrimaryAdmin && <AdminMembersManager />}
+        {isAdminMembersPage && !user?.isPrimaryAdmin && <p role="alert" className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">Only the primary administrator can manage admin members.</p>}
         </main>
       </div>
 

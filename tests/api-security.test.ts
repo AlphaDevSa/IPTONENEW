@@ -73,6 +73,15 @@ test('admin APIs reject affiliate sessions', () => {
   assert.equal(result.status, 403);
 });
 
+test('an admin account can access admin APIs independently of the primary admin email', () => {
+  const result = invoke(protectApiAccess, {
+    method: 'GET',
+    originalUrl: '/api/admin/referrals',
+    user: { id: 'secondary-admin', email: 'another-admin@example.test', role: 'admin' },
+  });
+  assert.equal(result.next, true);
+});
+
 test('write APIs allow same-origin requests and reject foreign origins', () => {
   const sameOrigin = invoke(blockCrossOriginApiMutations, {
     method: 'POST',
