@@ -65,6 +65,17 @@ type CommissionFixture = {
   paid_at: string | null;
 };
 
+type CommissionStatusHistoryFixture = {
+  id: number;
+  commission_id: number;
+  previous_status: CommissionFixture['status'];
+  new_status: CommissionFixture['status'];
+  changed_by: string;
+  changed_by_email: string;
+  changed_at: string;
+  reason: string | null;
+};
+
 const sendJson = async (route: Route, status: number, body: unknown) => {
   await route.fulfill({
     status,
@@ -80,20 +91,12 @@ const installApiMocks = async (
   referralProfile = profile,
   commissions: CommissionFixture[] = [],
   handleCommissionPost?: (route: Route, body: Record<string, unknown> | undefined) => Promise<void>,
+  initialCommissionHistory: CommissionStatusHistoryFixture[] = [],
 ) => {
   let submissionDeleted = false;
   let serviceRates: { profile_id: number; service_path: string; commission_percent: string }[] = [];
   const commissionLedger = commissions.map((commission) => ({ ...commission }));
-  const commissionStatusHistory: {
-    id: number;
-    commission_id: number;
-    previous_status: CommissionFixture['status'];
-    new_status: CommissionFixture['status'];
-    changed_by: string;
-    changed_by_email: string;
-    changed_at: string;
-    reason: string | null;
-  }[] = [];
+  const commissionStatusHistory = initialCommissionHistory.map((entry) => ({ ...entry }));
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin === appOrigin || url.protocol === 'data:' || url.protocol === 'blob:') {
@@ -642,6 +645,47 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
     assert.equal(profileRequest?.body?.commissionPercent, '7.5');
     const passwordRequest = requests.find((request) => request.path === '/api/admin/referrals/1/password' && request.method === 'POST');
     assert.equal(passwordRequest?.body?.password, 'NewBrowserPass123!');
+  } finally {
+    await page.close();
+  }
+});
+
+test('admin commission history displays pre-reason entries without an empty reason label', { timeout: 30_000 }, async () => {
+  const page = await browser.newPage();
+  const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];
+  const changedAt = '2026-10-12T08:45:00.000Z';
+  await installApiMocks(page, adminUser, requests, profile, [{
+    id: 42,
+    profile_id: 1,
+    amount_cents: 1234,
+    currency: 'ZAR',
+    description: 'Legacy commission',
+    status: 'approved',
+    created_at: '2026-10-10T08:00:00.000Z',
+    paid_at: null,
+  }], undefined, [{
+    id: 17,
+    commission_id: 42,
+    previous_status: 'pending',
+    new_status: 'approved',
+    changed_by: 'legacy-admin',
+    changed_by_email: 'legacy-admin@example.test',
+    changed_at: changedAt,
+    reason: null,
+  }]);
+
+  try {
+    await page.goto(`${baseUrl}/admin/commissions`, { waitUntil: 'load', timeout: 30_000 });
+    const commissionRow = page.getByRole('row').filter({ hasText: 'Legacy commission' });
+    await commissionRow.getByText('approved', { exact: true }).waitFor({ state: 'visible' });
+    await commissionRow.getByRole('button', { name: 'View history', exact: true }).click();
+
+    await page.getByText('Update #17: pending → approved', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByText('by legacy-admin@example.test', { exact: true }).waitFor({ state: 'visible' });
+    const changedAtLabel = page.locator(`time[datetime="${changedAt}"]`);
+    assert.equal(await changedAtLabel.count(), 1);
+    await changedAtLabel.waitFor({ state: 'visible' });
+    assert.equal(await page.getByText('Reason:', { exact: true }).count(), 0);
   } finally {
     await page.close();
   }

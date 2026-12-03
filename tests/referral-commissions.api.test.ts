@@ -309,6 +309,37 @@ const setCommissionStatus = (baseUrl: string, id: number, status: string, reason
 const getCommissionStatusHistory = (baseUrl: string, id: number) =>
   fetch(`${baseUrl}/api/admin/commissions/${id}/status-history`);
 
+test('legacy commission history loads with its original fields and a null reason', async () => {
+  const { pool, statusHistory } = makePool();
+  const changedAt = '2026-10-12T08:45:00.000Z';
+  statusHistory.push({
+    id: 17,
+    commission_id: 42,
+    previous_status: 'pending',
+    new_status: 'approved',
+    changed_by: 'legacy-admin',
+    changed_by_email: 'legacy-admin@example.test',
+    changed_at: changedAt,
+    reason: null,
+  });
+
+  await withApi(pool, async (baseUrl) => {
+    const response = await getCommissionStatusHistory(baseUrl, 42);
+    assert.equal(response.status, 200);
+    const payload = await response.json() as { history: SavedStatusHistory[] };
+    assert.deepEqual(payload.history, [{
+      id: 17,
+      commission_id: 42,
+      previous_status: 'pending',
+      new_status: 'approved',
+      changed_by: 'legacy-admin',
+      changed_by_email: 'legacy-admin@example.test',
+      changed_at: changedAt,
+      reason: null,
+    }]);
+  });
+});
+
 const getAdminDashboard = async (baseUrl: string) => {
   const response = await fetch(`${baseUrl}/api/admin/referrals`);
   assert.equal(response.status, 200);
