@@ -31,7 +31,10 @@ type SavedStatusHistory = {
   changed_at: string;
 };
 
-const makePool = (affiliateRate = '5') => {
+const makePool = (
+  affiliateRate = '5',
+  options: { failStatusHistoryInsert?: boolean } = {},
+) => {
   const serviceRates = new Map<string, string>();
   const commissions: SavedCommission[] = [];
   const statusHistory: SavedStatusHistory[] = [];
@@ -141,10 +144,33 @@ const makePool = (affiliateRate = '5') => {
       }
       throw new Error(`Unexpected pool query: ${sql}`);
     },
-    connect: async () => ({
+    connect: async () => {
+      let transactionSnapshot: {
+        commissions: SavedCommission[];
+        statusHistory: SavedStatusHistory[];
+      } | null = null;
+      return {
       query: async (sql: string, values: unknown[] = []) => {
         queries.push(sql);
-        if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [], rowCount: 0 };
+        if (sql === 'BEGIN') {
+          transactionSnapshot = {
+            commissions: commissions.map((commission) => ({ ...commission })),
+            statusHistory: statusHistory.map((entry) => ({ ...entry })),
+          };
+          return { rows: [], rowCount: 0 };
+        }
+        if (sql === 'COMMIT') {
+          transactionSnapshot = null;
+          return { rows: [], rowCount: 0 };
+        }
+        if (sql === 'ROLLBACK') {
+          if (transactionSnapshot) {
+            commissions.splice(0, commissions.length, ...transactionSnapshot.commissions);
+            statusHistory.splice(0, statusHistory.length, ...transactionSnapshot.statusHistory);
+            transactionSnapshot = null;
+          }
+          return { rows: [], rowCount: 0 };
+        }
         if (sql.includes('SELECT status FROM referral_commissions')) {
           const commission = commissions.find((entry) => entry.id === Number(values[0]));
           return { rows: commission ? [{ status: commission.status }] : [], rowCount: commission ? 1 : 0 };
@@ -158,6 +184,9 @@ const makePool = (affiliateRate = '5') => {
           return { rows: [{ id: commission.id }], rowCount: 1 };
         }
         if (sql.includes('INSERT INTO referral_commission_status_history')) {
+          if (options.failStatusHistoryInsert) {
+            throw new Error('Simulated status history insert failure');
+          }
           const [commissionId, previousStatus, newStatus, changedBy, changedByEmail] = values;
           const entry: SavedStatusHistory = {
             id: statusHistory.length + 1,
@@ -215,7 +244,8 @@ const makePool = (affiliateRate = '5') => {
         throw new Error(`Unexpected client query: ${sql}`);
       },
       release: () => undefined,
-    }),
+      };
+    },
   };
 
   return { pool: pool as unknown as Pool, serviceRates, commissions, statusHistory, queries };
@@ -468,6 +498,34 @@ test('commission status changes keep dashboard totals and amount stable on repea
     const historyPayload = await historyResponse.json() as { history: SavedStatusHistory[] };
     assert.deepEqual(historyPayload.history.map((entry) => entry.id), [3, 2, 1]);
     assert.equal(historyPayload.history[0].changed_by_email, 'admin@example.test');
+  });
+});
+
+test('a failed status history insert rolls back the commission update', async () => {
+  const { pool, commissions, statusHistory } = makePool('5', { failStatusHistoryInsert: true });
+  await withApi(pool, async (baseUrl) => {
+    const created = await postCommission(baseUrl, {
+      profileId: 1,
+      amount: '12.34',
+      description: 'Audit failure rollback regression test',
+      idempotencyKey: '00000000-0000-4000-8000-000000000005',
+    });
+    assert.equal(created.status, 201);
+
+    const failedUpdate = await setCommissionStatus(baseUrl, 1, 'paid');
+    assert.equal(failedUpdate.status, 500);
+    assert.deepEqual(await failedUpdate.json(), { error: 'Unable to update commission.' });
+    assert.deepEqual(commissions.map(({ status, amountCents, paidAt }) => ({ status, amountCents, paidAt })), [
+      { status: 'pending', amountCents: 1234, paidAt: null },
+    ]);
+    assert.equal(statusHistory.length, 0);
+
+    const dashboard = await getAdminDashboard(baseUrl);
+    assert.equal(dashboard.referrals[0].outstanding_cents, 1234);
+    assert.equal(dashboard.referrals[0].paid_cents, 0);
+    assert.equal(dashboard.commissions[0].status, 'pending');
+    assert.equal(dashboard.commissions[0].amount_cents, 1234);
+    assert.equal(dashboard.commissions[0].paid_at, null);
   });
 });
 
