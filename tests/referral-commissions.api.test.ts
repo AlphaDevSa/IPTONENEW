@@ -34,13 +34,14 @@ type SavedStatusHistory = {
 
 const makePool = (
   affiliateRate = '5',
-  options: { failStatusHistoryInsert?: boolean } = {},
+  options: { failStatusHistoryInsert?: boolean; failCommissionInsertAfterWriteOnce?: boolean } = {},
 ) => {
   const serviceRates = new Map<string, string>();
   const commissions: SavedCommission[] = [];
   const statusHistory: SavedStatusHistory[] = [];
   const queries: string[] = [];
   const profileExists = true;
+  let failCommissionInsertAfterWriteOnce = options.failCommissionInsertAfterWriteOnce ?? false;
   const rateKey = (profileId: unknown, servicePath: unknown) => `${profileId}:${servicePath}`;
 
   const pool = {
@@ -241,6 +242,10 @@ const makePool = (
             idempotencyKey: String(idempotencyKey),
           };
           commissions.push(commission);
+          if (failCommissionInsertAfterWriteOnce) {
+            failCommissionInsertAfterWriteOnce = false;
+            throw new Error('Simulated failure after commission insert');
+          }
           return { rows: [{ id: commission.id }], rowCount: 1 };
         }
         throw new Error(`Unexpected client query: ${sql}`);
@@ -645,6 +650,44 @@ test('a failed status history insert rolls back the commission update', async ()
     assert.equal(dashboard.commissions[0].status, 'pending');
     assert.equal(dashboard.commissions[0].amount_cents, 1234);
     assert.equal(dashboard.commissions[0].paid_at, null);
+  });
+});
+
+test('a failed commission save rolls back and the same request can be retried', async () => {
+  const { pool, commissions, queries } = makePool('5', { failCommissionInsertAfterWriteOnce: true });
+  await withApi(pool, async (baseUrl) => {
+    const request = saleDetails('/services/hosted-pbx', '2000');
+    const failed = await postCommission(baseUrl, request);
+    assert.equal(failed.status, 500);
+    assert.deepEqual(await failed.json(), { error: 'Unable to add commission.' });
+    assert.equal(commissions.length, 0, 'the rolled-back attempt must leave no partial ledger row');
+    assert.ok(queries.includes('ROLLBACK'));
+
+    const retry = await postCommission(baseUrl, request);
+    assert.equal(retry.status, 201);
+    assert.deepEqual(await retry.json(), {
+      saved: true,
+      duplicate: false,
+      commissionId: 1,
+      amountCents: 10000,
+      saleAmountCents: 200000,
+      commissionRatePercent: 5,
+      servicePath: '/services/hosted-pbx',
+    });
+    assert.deepEqual(commissions, [{
+      id: 1,
+      profileId: 1,
+      amountCents: 10000,
+      description: 'API commission regression test',
+      createdBy: 'admin-user',
+      saleAmountCents: 200000,
+      commissionRatePercent: 5,
+      servicePath: '/services/hosted-pbx',
+      status: 'pending',
+      paidAt: null,
+      idempotencyKey: request.idempotencyKey,
+    }]);
+    assert.equal(commissions.length, 1);
   });
 });
 
