@@ -775,6 +775,62 @@ test('MobiContact clears an invalid number error after removing that row', { tim
   }
 });
 
+test('MobiContact caps porting orders at 25 numbers', { timeout: 90_000 }, async () => {
+  const page = await openPage('/services/call-center-solutions');
+  let submitted: Record<string, unknown> | null = null;
+  await page.route('**/api/order-emails/submit', async (route) => {
+    submitted = route.request().postDataJSON() as Record<string, unknown>;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+  });
+
+  try {
+    await page.getByRole('button', { name: 'Build your MobiContact order' }).click();
+    const modal = page.getByRole('dialog', { name: 'Build your MobiContact order' });
+    await modal.waitFor({ state: 'visible' });
+    await modal.getByLabel('Contact name').fill('Maximum Porting Order');
+    await modal.getByLabel('Company').fill('Example Business');
+    await modal.getByLabel('Email address').fill('max-porting@example.test');
+    await modal.getByLabel('Telephone').fill('0125550100');
+    await modal.locator('input[name="phone-choice"][value="port"]').check();
+    await modal.locator('#mobi-bundle').selectOption('250');
+
+    const addButton = modal.getByRole('button', { name: 'Add a number', exact: true });
+    for (let count = 1; count < 25; count += 1) {
+      await addButton.click();
+    }
+    assert.equal(await modal.locator('input[id^="mobi-port-"]').count(), 25);
+    assert.equal(await addButton.isDisabled(), true, 'the add control must stop at 25 ported numbers');
+    await addButton.evaluate((button) => (button as HTMLButtonElement).click());
+    assert.equal(await modal.locator('input[id^="mobi-port-"]').count(), 25, 'a disabled click must not add a 26th row');
+
+    const portedNumbers: string[] = [];
+    for (let index = 1; index <= 25; index += 1) {
+      const number = `010555${String(index).padStart(4, '0')}`;
+      portedNumbers.push(number);
+      await modal.getByLabel(`Number to port ${index}`, { exact: true }).fill(number);
+    }
+
+    const portingSummary = await modal.getByText('Porting (25 × R150)').locator('..').innerText();
+    assert.ok(portingSummary.replace(/\D/g, '').endsWith('3750'), '25 numbers should remain selected and total R3,750 in porting fees');
+    assert.match(
+      await modal.getByText('Monthly line rental (25 numbers)').locator('..').innerText(),
+      /25 numbers/,
+    );
+
+    await modal.getByRole('button', { name: 'Request MobiContact' }).click();
+    await modal.getByRole('status').waitFor({ state: 'visible' });
+    const payload = submitted as { formKey?: string; fields?: Record<string, string> } | null;
+    assert.equal(payload?.formKey, 'mobicontact');
+    assert.equal(payload?.fields?.number_count, '25');
+    assert.deepEqual(payload?.fields?.ported_numbers?.split('\n'), portedNumbers);
+    assert.equal(new Set(payload?.fields?.ported_numbers?.split('\n')).size, 25);
+    assert.ok((payload?.fields?.ported_numbers?.split('\n') || []).every((number) => /^\d{10}$/.test(number)));
+    assert.equal(payload?.fields?.porting_fee?.replace(/\D/g, ''), '3750');
+  } finally {
+    await page.close();
+  }
+});
+
 test('LTE navigation reaches the MTN data SIM order form after hydration', { timeout: 45_000 }, async () => {
   const page = await openPage('/connectivity/lte-5g');
   try {
