@@ -6,10 +6,10 @@ import { pageMetadata, routeComponents } from '../App';
 import { faqData, serviceFaqData } from '../faqData';
 import { locationEntries, provinces } from '../locationDirectoryData';
 import { landlineCityPages } from '../landlineCityPages';
-import { TELEPHONE_INPUT_PATTERN } from '../telephoneValidation';
 import { isCrawlablePage, renderCrawlablePage } from './ssr';
 
 const SITE_ORIGIN = 'https://iptone.co.za';
+const LANDLINE_ORDER_URL = `${SITE_ORIGIN}/services/landline-numbers`;
 const SERVICE_AREAS = [
   { '@type': 'Country', name: 'South Africa' },
   { '@type': 'City', name: 'Pretoria' },
@@ -216,7 +216,7 @@ const renderCityLandingBody = (city: string) => {
       <a href="/services">Services</a>
       <a href="/locations">Locations</a>
       <a href="/about">About IPT One</a>
-      <a class="city-nav-cta" href="#enquiry">Talk to our team <span aria-hidden="true">→</span></a>
+      <a class="city-nav-cta" href="${LANDLINE_ORDER_URL}">Order a number <span aria-hidden="true">→</span></a>
     </nav>
   </header>
   <main id="main-content">
@@ -231,7 +231,7 @@ const renderCityLandingBody = (city: string) => {
         </div>
       </div>
     </section>
-    <section class="city-content" aria-label="${name} number information and enquiry">
+    <section class="city-content" aria-label="${name} number information and ordering">
       <article class="city-info">
         <span class="city-kicker">The ${areaCode} number range</span>
         <h2>Make it easy for local customers to reach you.</h2>
@@ -241,36 +241,14 @@ const renderCityLandingBody = (city: string) => {
           <p><strong>Availability and porting.</strong> Contact IPT One to confirm current number availability and porting eligibility for your requirements.</p>
         </div>
       </article>
-      <aside id="enquiry" class="city-form-card" aria-labelledby="city-form-title">
-        <div class="city-form-head">
-          <div><h2 id="city-form-title">Ask about ${areaCode} numbers</h2><p>Tell us a little about your business.</p></div>
-          <span class="city-form-code" aria-hidden="true">${areaCode}</span>
+      <aside class="city-order-card" aria-labelledby="city-order-title">
+        <div class="city-order-head">
+          <div><h2 id="city-order-title">Ready to order a ${areaCode} number?</h2><p>Choose your landline number and order online.</p></div>
+          <span class="city-order-code" aria-hidden="true">${areaCode}</span>
         </div>
-        <form method="post" action="/api/form-submissions/forward">
-          <input type="hidden" name="_subject" value="Landline Number Inquiry - ${name}">
-          <input type="hidden" name="source_city" value="${city}">
-          <div class="city-fields">
-            <div class="city-field">
-              <label for="name">Your name <span aria-hidden="true">*</span></label>
-              <input id="name" name="name" type="text" placeholder="e.g. Thandi Mokoena" autocomplete="name" required>
-            </div>
-            <div class="city-field">
-              <label for="email">Work email <span aria-hidden="true">*</span></label>
-              <input id="email" name="email" type="email" placeholder="you@business.co.za" autocomplete="email" required>
-            </div>
-            <div class="city-field">
-              <label for="phone">Phone number <span aria-hidden="true">*</span></label>
-              <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" pattern="${TELEPHONE_INPUT_PATTERN}" maxlength="24" placeholder="012 345 6789" aria-describedby="phone-hint" required>
-              <p class="city-field-hint" id="phone-hint">Enter exactly 10 local digits; spaces, brackets, hyphens or dots are accepted.</p>
-            </div>
-            <div class="city-field">
-              <label for="company">Business name</label>
-              <input id="company" name="company" type="text" placeholder="Your company" autocomplete="organization">
-            </div>
-          </div>
-          <button class="city-submit" type="submit">Send enquiry <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M3.75 10h12.5m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
-        </form>
-        <p class="city-form-note">Our team will be in touch about your enquiry.</p>
+        <p class="city-order-copy">Review number setup options, pricing and porting choices on the IPT One landline numbers page.</p>
+        <a class="city-order-button" href="${LANDLINE_ORDER_URL}">Order a landline number <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M3.75 10h12.5m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></a>
+        <p class="city-order-note">Complete your order securely on the IPT One website.</p>
       </aside>
     </section>
     <section class="city-local-band" aria-label="IPT One service information">
@@ -728,9 +706,15 @@ export const createSeoMiddleware = ({
   loadIndexHtml,
   transformIndexHtml,
 }: SeoMiddlewareOptions): RequestHandler => async (req, res, next) => {
-  if (!['GET', 'HEAD'].includes(req.method) || req.path.startsWith('/api/') || req.path.startsWith('/@') || path.extname(req.path)) {
+  if (!['GET', 'HEAD'].includes(req.method) || req.path.startsWith('/api/') || req.path.startsWith('/@')) {
     return next();
   }
+
+  const legacyCityPage = req.path.match(/^\/services\/landline-numbers\/([a-z-]+)\.html$/)?.[1];
+  if (legacyCityPage && CITY_LANDING_PAGES.includes(legacyCityPage)) {
+    return res.redirect(308, `/services/landline-numbers/${legacyCityPage}`);
+  }
+  if (path.extname(req.path)) return next();
 
   let pathname = req.path || '/';
   if (pathname.length > 1 && pathname.endsWith('/')) {

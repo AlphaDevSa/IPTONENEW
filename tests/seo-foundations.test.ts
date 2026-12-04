@@ -180,11 +180,14 @@ test('dynamic sitemap contains unique canonical URLs and no stale dates', async 
        assert.match(html, /Business voice, made practical\./, `${pathname} should use the approved local-service band`);
        assert.match(html, /A credible local presence/, `${pathname} should use the approved city-page copy`);
        assert.doesNotMatch(html, /class=["']city-mobile-nav["']/, `${pathname} should match the approved compact mobile header`);
-      assert.match(html, /name=["']phone["'][^>]*required/i, `${pathname} should require a contact telephone number`);
-      assert.match(html, /pattern=["'][^"']*\\s[^"']*\{9\}[^"']*["']/i, `${pathname} should allow normal separators while enforcing 10 digits`);
-      assert.match(html, /Enter exactly 10 local digits; spaces, brackets, hyphens or dots are accepted/i, `${pathname} should explain the telephone format`);
-      assert.match(html, /name=["']_subject["'][^>]*Landline Number Inquiry/i, `${pathname} should retain its enquiry email subject`);
-      assert.match(html, /name=["']source_city["'][^>]*value=["'][a-z-]+["']/i, `${pathname} should retain the source city`);
+       assert.match(html, /class=["']city-order-card["']/, `${pathname} should show the online order card`);
+       assert.match(html, /Order a landline number/, `${pathname} should label the order button clearly`);
+       assert.equal(
+         (html.match(/href=["']https:\/\/iptone\.co\.za\/services\/landline-numbers["']/g) || []).length,
+         2,
+         `${pathname} should link both order calls to action to the requested order page`,
+       );
+       assert.doesNotMatch(html, /<form\b|name=["']phone["']|id=["']enquiry["']/i, `${pathname} should not contain an enquiry form`);
       assert.doesNotMatch(
         html,
         /Source: ICASA Numbering Plan Amendment Regulations|Amendment-of-the-Numbering-Plan-Regulations-2016\.pdf/i,
@@ -370,6 +373,10 @@ test('robots and llms.txt point only to live canonical content', async () => {
 });
 
 test('private pages stay noindex and legacy paths redirect', async () => {
+  const citySlugs = [
+    'bloemfontein', 'cape-town', 'durban', 'east-london', 'george',
+    'gqeberha', 'johannesburg', 'nelspruit', 'polokwane', 'pretoria',
+  ];
   const [admin, keywordExplorer, login, trailingSlash, missing] = await Promise.all([
     fetchResponse('/admin'),
     fetchResponse('/admin/keyword-explorer'),
@@ -389,4 +396,13 @@ test('private pages stay noindex and legacy paths redirect', async () => {
   assert.equal(trailingSlash.headers.get('location'), '/services');
   assert.equal(missing.status, 404);
   assert.match(missing.headers.get('x-robots-tag') || '', /noindex, nofollow/i);
+
+  const legacyCityRedirects = await Promise.all(citySlugs.map(async (city) => ({
+    city,
+    response: await fetch(`${baseUrl}/services/landline-numbers/${city}.html`, { redirect: 'manual' }),
+  })));
+  for (const { city, response } of legacyCityRedirects) {
+    assert.equal(response.status, 308, `${city} HTML alias should redirect to its clean city URL`);
+    assert.equal(response.headers.get('location'), `/services/landline-numbers/${city}`);
+  }
 });
