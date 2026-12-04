@@ -3,7 +3,7 @@
 - [SEO canonical domain](seo-canonical-domain.md) — all SEO, AEO, and local/GEO URLs must use the public domain `https://iptone.co.za`, never a Replit preview URL.
 - [Public site hosting](public-site-hosting.md) — `iptone.co.za` is connected to the current Replit Autoscale deployment; verify it after publishing.
 - [Hosted PBX confirmation routing](hosted-pbx-confirmation-routing.md) — use the relative confirmation path for JavaScript redirects; keep the absolute IPT One URL for native Formspree returns.
-- [SSR stylesheet loading](ssr-stylesheet-loading.md) — keep global CSS linked in the HTML head so server-rendered pages are styled before client JavaScript hydrates.
+- [SSR rendering and development refreshes](ssr-stylesheet-loading.md) — keep SSR routes styled and restart after shared component edits so server and browser markup stay in sync.
 - [Workflow restart leftovers](workflow-restart-leftovers.md) — duplicate dev servers can hold Vite’s HMR port after a restart; inspect listeners and clean up confirmed orphans before retrying.
 - [Browser test init scripts](browser-test-init-scripts.md) — use `addInitScript` with content strings for reliable tracker mocks in Playwright browser tests.
 - [Telephone field policy](telephone-number-policy.md) — require exactly 10 local digits in every telephone field, including each number to port.
