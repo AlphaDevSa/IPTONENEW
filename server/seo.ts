@@ -5,6 +5,7 @@ import type { Pool } from 'pg';
 import { pageMetadata, routeComponents } from '../App';
 import { faqData, serviceFaqData } from '../faqData';
 import { locationEntries, provinces } from '../locationDirectoryData';
+import { landlineCityPages } from '../landlineCityPages';
 import { isCrawlablePage, renderCrawlablePage } from './ssr';
 
 const SITE_ORIGIN = 'https://iptone.co.za';
@@ -58,42 +59,13 @@ const REDIRECTS: Record<string, string> = {
   '/admin/affiliate-dashboard/submissions': '/admin/submissions',
   '/admin/affiliate-dashboard/smtp-settings': '/admin/smtp-settings',
 };
-const CITY_LANDING_PAGES = [
-  'bloemfontein',
-  'cape-town',
-  'durban',
-  'east-london',
-  'george',
-  'gqeberha',
-  'johannesburg',
-  'nelspruit',
-  'polokwane',
-  'pretoria',
-];
-const CITY_LABELS: Record<string, string> = {
-  'bloemfontein': 'Bloemfontein',
-  'cape-town': 'Cape Town',
-  'durban': 'Durban',
-  'east-london': 'East London',
-  'george': 'George',
-  'gqeberha': 'Gqeberha',
-  'johannesburg': 'Johannesburg',
-  'nelspruit': 'Nelspruit',
-  'polokwane': 'Polokwane',
-  'pretoria': 'Pretoria',
-};
-const CITY_AREA_CODES: Record<string, string> = {
-  'bloemfontein': '051',
-  'cape-town': '021',
-  'durban': '031',
-  'east-london': '043',
-  'george': '044',
-  'gqeberha': '041',
-  'johannesburg': '010 and 011',
-  'nelspruit': '013',
-  'polokwane': '015',
-  'pretoria': '012',
-};
+const CITY_LANDING_PAGES = landlineCityPages.map((city) => city.slug);
+const CITY_LABELS: Record<string, string> = Object.fromEntries(
+  landlineCityPages.map((city) => [city.slug, city.name]),
+);
+const CITY_AREA_CODES: Record<string, string> = Object.fromEntries(
+  landlineCityPages.map((city) => [city.slug, city.areaCode]),
+);
 
 export interface SeoMetadataOverride {
   title: string;
@@ -316,6 +288,32 @@ const getPageSchemas = (
       isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
       publisher: { '@id': `${SITE_ORIGIN}/#organization` },
     });
+  } else if (pathname === '/services/landline-numbers/locations') {
+    schemas.push({
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      '@id': `${url}#collection`,
+      url,
+      name: metadata.title,
+      description: metadata.description,
+      inLanguage: 'en-ZA',
+      about: { '@type': 'Country', name: 'South Africa' },
+      isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
+      publisher: { '@id': `${SITE_ORIGIN}/#organization` },
+      mainEntity: { '@id': `${url}#city-pages` },
+    });
+    schemas.push({
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      '@id': `${url}#city-pages`,
+      name: 'South African city landline number guides',
+      itemListElement: landlineCityPages.map((city, index) => ({
+        '@type': 'ListItem',
+        position: index + 1,
+        name: `${city.name} (${city.areaCode})`,
+        url: `${SITE_ORIGIN}/services/landline-numbers/${city.slug}`,
+      })),
+    });
   } else if (pathname.startsWith('/services/') || pathname.startsWith('/connectivity/') || pathname.startsWith('/partners/')) {
     schemas.push({
       '@context': 'https://schema.org',
@@ -449,6 +447,7 @@ const routeSchemaTypes = (pathname: string) => {
   const types = ['BreadcrumbList'];
   if (pathname === '/faq' || serviceFaqData[pathname]) types.push('FAQPage');
   if (pathname === '/locations') types.push('CollectionPage');
+  else if (pathname === '/services/landline-numbers/locations') types.push('CollectionPage', 'ItemList');
   else if (pathname.startsWith('/services/') || pathname.startsWith('/connectivity/') || pathname.startsWith('/partners/')) types.push('Service');
   else if (pathname !== '/faq') types.push('WebPage');
   return types;

@@ -35,6 +35,7 @@ const HostedPBXPage = lazy(() => import('./HostedPBXPage'));
 const SIPTrunksPage = lazy(() => import('./SIPTrunksPage'));
 const VoIPSolutionsPage = lazy(() => import('./VoIPSolutionsPage'));
 const LandlineNumbersPage = lazy(() => import('./LandlineNumbersPage'));
+const LandlineLocationsPage = lazy(() => import('./LandlineLocationsPage'));
 const MobileCLIPage = lazy(() => import('./MobileCLIPage'));
 const NumberRotationPage = lazy(() => import('./NumberRotationPage'));
 const CallCenterSolutionsPage = lazy(() => import('./CallCenterSolutionsPage'));
@@ -99,6 +100,11 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     title: 'Business ICT & Telecoms Services | IPT One South Africa',
     description: 'Explore business VoIP, hosted PBX, SIP trunking, virtual landlines, contact centre solutions, fibre, LTE/5G and web hosting from IPT One in South Africa.',
     keywords: "business ICT services South Africa, VoIP services South Africa, hosted PBX South Africa, business phone systems South Africa, SIP trunking South Africa, business fibre South Africa, LTE and 5G internet South Africa, web hosting South Africa, telecoms solutions South Africa, call centre software South Africa",
+  },
+  '/services/landline-numbers/locations': {
+    title: 'Business Landline Numbers by City in South Africa | IPT One',
+    description: 'Explore city guides for South African geographic business landline numbers, with area-code references for Pretoria, Johannesburg, Cape Town, Durban and more. Number availability and porting eligibility are confirmed before an order.',
+    keywords: 'business landline numbers by city South Africa, virtual landline numbers South Africa, geographic business numbers, Pretoria 012 landline, Johannesburg 010 011 landline, Cape Town 021 landline, Durban 031 landline, Gqeberha 041 landline, Bloemfontein 051 landline, George 044 landline, East London 043 landline, Polokwane 015 landline, Nelspruit 013 landline',
   },
   '/connectivity': {
     title: 'Business Fibre, LTE & 5G in South Africa | IPT One',
@@ -453,6 +459,7 @@ export const routeComponents: { [key: string]: React.LazyExoticComponent<React.C
   '/services/sip-trunks': SIPTrunksPage,
   '/services/voip-solutions': VoIPSolutionsPage,
   '/services/landline-numbers': LandlineNumbersPage,
+  '/services/landline-numbers/locations': LandlineLocationsPage,
   '/services/mobile-cli': MobileCLIPage,
   '/services/number-rotation': NumberRotationPage,
   '/services/call-center': CallCenterSolutionsPage,
@@ -740,6 +747,7 @@ export default function App() {
       traverse(navStructure);
       map.set('/about', 'About');
       map.set('/locations', 'Locations');
+      map.set('/services/landline-numbers/locations', 'Landline Number Locations');
       map.set('/coverage-check', 'Coverage Check');
       map.set('/contact', 'Contact');
       map.set('/admin', 'Admin Dashboard');

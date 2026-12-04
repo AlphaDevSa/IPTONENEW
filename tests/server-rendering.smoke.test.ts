@@ -58,6 +58,13 @@ const pages = [
     formCount: 1,
   },
   {
+    path: '/services/landline-numbers/locations',
+    heading: 'Business Landline Numbers by City in South Africa',
+    copy: 'Explore geographic business number information for major South African cities.',
+    internalLink: '/services/landline-numbers/johannesburg',
+    formCount: 0,
+  },
+  {
     path: '/services/mobile-cli',
     heading: 'Mobile CLI Solutions.',
     copy: 'Improve outbound contactability and answer rates. Present South African mobile Caller Line Identifiers',
@@ -345,6 +352,7 @@ const assertPageMarkup = (markup: string, page: (typeof pages)[number]) => {
   }
   if (page.path === '/services/landline-numbers') {
     assert.ok(markup.includes('href="/locations"'), 'landline numbers should link to the locations directory');
+    assert.ok(markup.includes('href="/services/landline-numbers/locations"'), 'landline numbers should link to the city guide hub');
   }
 
   const forms = markup.match(/<form\b/gi) || [];

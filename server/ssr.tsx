@@ -11,6 +11,7 @@ import HostedPBXPage from '../HostedPBXPage';
 import SIPTrunksPage from '../SIPTrunksPage';
 import VoIPSolutionsPage from '../VoIPSolutionsPage';
 import LandlineNumbersPage from '../LandlineNumbersPage';
+import LandlineLocationsPage from '../LandlineLocationsPage';
 import MobileCLIPage from '../MobileCLIPage';
 import NumberRotationPage from '../NumberRotationPage';
 import NumberPortingPage from '../NumberPortingPage';
@@ -80,6 +81,7 @@ const crawlablePages: Record<string, React.ComponentType<any>> = {
   '/services/sip-trunks': SIPTrunksPage,
   '/services/voip-solutions': VoIPSolutionsPage,
   '/services/landline-numbers': LandlineNumbersPage,
+  '/services/landline-numbers/locations': LandlineLocationsPage,
   '/services/mobile-cli': MobileCLIPage,
   '/services/number-rotation': NumberRotationPage,
   '/services/number-porting': NumberPortingPage,

@@ -337,12 +337,14 @@ const LandlineNumbersPage: React.FC = () => {
                             <p className="text-sm text-gray-600 max-w-xs">Make and receive calls instantly. Your landline rings wherever you are.</p>
                         </div>
                     </div>
-                    <p className="mt-8 text-center text-sm text-gray-600">
-                        Looking for a city or town?{' '}
-                        <a href="/locations" className="font-semibold text-brand-blue underline underline-offset-4">
-                            Browse South African locations
+                    <div className="mt-8 flex flex-wrap justify-center gap-x-5 gap-y-2 text-center text-sm text-gray-600">
+                        <a href="/services/landline-numbers/locations" className="font-semibold text-brand-blue underline underline-offset-4">
+                            Browse landline number locations
                         </a>
-                    </p>
+                        <a href="/locations" className="font-semibold text-brand-blue underline underline-offset-4">
+                            Search all South African towns and cities
+                        </a>
+                    </div>
                 </div>
             </section>
 
