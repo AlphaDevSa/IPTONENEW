@@ -615,7 +615,7 @@ export const createSeoMiddleware = ({
   loadIndexHtml,
   transformIndexHtml,
 }: SeoMiddlewareOptions): RequestHandler => async (req, res, next) => {
-  if (req.method !== 'GET' || req.path.startsWith('/api/') || req.path.startsWith('/@') || path.extname(req.path)) {
+  if (!['GET', 'HEAD'].includes(req.method) || req.path.startsWith('/api/') || req.path.startsWith('/@') || path.extname(req.path)) {
     return next();
   }
 

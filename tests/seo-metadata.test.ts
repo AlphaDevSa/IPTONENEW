@@ -142,6 +142,10 @@ test('admins can review, edit, publish, and reset active page SEO metadata', asy
       assert.equal(cityResponse.status, 200);
       assert.match(cityHtml, /<title>Gqeberha Business Landline Numbers \| IPT One<\/title>/);
       assert.match(cityHtml, /name="description" content="Business landline numbers and porting options for Gqeberha\."/);
+
+      const cityHeadResponse = await fetch(`${baseUrl}/services/landline-numbers/gqeberha`, { method: 'HEAD' });
+      assert.equal(cityHeadResponse.status, 200);
+      assert.equal(await cityHeadResponse.text(), '');
     });
 
     await withServer(adminApp, async (baseUrl) => {
