@@ -218,16 +218,6 @@ const renderCityLandingBody = (city: string) => {
       <a href="/about">About IPT One</a>
       <a class="city-nav-cta" href="#enquiry">Talk to our team <span aria-hidden="true">→</span></a>
     </nav>
-    <a class="city-nav-cta city-header-cta" href="#enquiry">Talk to our team <span aria-hidden="true">→</span></a>
-    <details class="city-mobile-nav">
-      <summary aria-label="Open site navigation">Menu</summary>
-      <nav class="city-mobile-links" aria-label="Mobile navigation">
-        <a href="/services">Services</a>
-        <a href="/locations">Locations</a>
-        <a href="/about">About IPT One</a>
-        <a href="/contact">Contact</a>
-      </nav>
-    </details>
   </header>
   <main id="main-content">
     <section class="city-hero" aria-labelledby="city-title">
@@ -245,7 +235,7 @@ const renderCityLandingBody = (city: string) => {
       <article class="city-info">
         <span class="city-kicker">The ${areaCode} number range</span>
         <h2>Make it easy for local customers to reach you.</h2>
-        <p>${rangeDescription} A geographic number gives your business a local point of contact.</p>
+        <p>${rangeDescription} A geographic number helps customers recognise your local connection while giving your business a dependable point of contact.</p>
         <div class="city-callout">
           <span class="city-callout-mark" aria-hidden="true">i</span>
           <p><strong>Availability and porting.</strong> Contact IPT One to confirm current number availability and porting eligibility for your requirements.</p>
@@ -284,9 +274,10 @@ const renderCityLandingBody = (city: string) => {
       </aside>
     </section>
     <section class="city-local-band" aria-label="IPT One service information">
-      <strong>South African business voice</strong><i aria-hidden="true"></i>
-      <span>Geographic numbers</span><i aria-hidden="true"></i>
-      <span>Number porting options</span>
+      <strong>Business voice, made practical.</strong><i aria-hidden="true"></i>
+      <span>Dependable voice services</span><i aria-hidden="true"></i>
+      <span>A credible local presence</span><i aria-hidden="true"></i>
+      <span>Guidance from IPT One</span>
     </section>
   </main>
   <footer class="city-footer">
@@ -296,7 +287,7 @@ const renderCityLandingBody = (city: string) => {
         ${cityLinks}
       </nav>
       <a class="city-directory" href="/locations">Browse all South African locations <span aria-hidden="true">→</span></a>
-      <div class="city-footnote"><span>IPT One Telecoms</span><span>Business voice solutions across South Africa</span></div>
+      <div class="city-footnote"><span>IPT One Telecoms · Business voice services</span><span>${name}, ${province} · ${areaCode}</span></div>
     </div>
   </footer>
 </body>`;

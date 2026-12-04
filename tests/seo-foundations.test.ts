@@ -177,6 +177,9 @@ test('dynamic sitemap contains unique canonical URLs and no stale dates', async 
       assert.match(html, /class=["']city-header["']/, `${pathname} should use the IPT One city-page header`);
       assert.match(html, /src=["']\/images\/Logo2\.png["']/, `${pathname} should show the IPT One logo`);
       assert.match(html, /class=["']city-hero["']/, `${pathname} should render its branded city hero`);
+       assert.match(html, /Business voice, made practical\./, `${pathname} should use the approved local-service band`);
+       assert.match(html, /A credible local presence/, `${pathname} should use the approved city-page copy`);
+       assert.doesNotMatch(html, /class=["']city-mobile-nav["']/, `${pathname} should match the approved compact mobile header`);
       assert.match(html, /name=["']phone["'][^>]*required/i, `${pathname} should require a contact telephone number`);
       assert.match(html, /pattern=["'][^"']*\\s[^"']*\{9\}[^"']*["']/i, `${pathname} should allow normal separators while enforcing 10 digits`);
       assert.match(html, /Enter exactly 10 local digits; spaces, brackets, hyphens or dots are accepted/i, `${pathname} should explain the telephone format`);
@@ -207,6 +210,8 @@ test('dynamic sitemap contains unique canonical URLs and no stale dates', async 
   assert.equal(cityStyles.status, 200, 'city landing-page stylesheet should be available');
   const cityStyleText = await cityStyles.text();
   assert.match(cityStyleText, /\.city-hero/);
+  assert.match(cityStyleText, /data:image\/svg\+xml/, 'city hero should use the approved wave illustration');
+  assert.match(cityStyleText, /\.city-hero::after/, 'city hero should retain the layered ring detail');
   assert.match(cityStyleText, /@media \(max-width: 800px\)/);
   const favicon = await fetchResponse('/images/favicon.png');
   assert.equal(favicon.status, 200, 'the saved site favicon should be served');
