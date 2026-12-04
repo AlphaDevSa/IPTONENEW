@@ -6,6 +6,7 @@ import { pageMetadata, routeComponents } from '../App';
 import { faqData, serviceFaqData } from '../faqData';
 import { locationEntries, provinces } from '../locationDirectoryData';
 import { landlineCityPages } from '../landlineCityPages';
+import { TELEPHONE_INPUT_PATTERN } from '../telephoneValidation';
 import { isCrawlablePage, renderCrawlablePage } from './ssr';
 
 const SITE_ORIGIN = 'https://iptone.co.za';
@@ -181,6 +182,126 @@ const cityKeywords = (city: string) => {
   ].join(', ');
 };
 
+const CITY_RANGE_DESCRIPTIONS: Record<string, string> = {
+  bloemfontein: 'The 051 geographic code is associated with southern and central Free State, including Bloemfontein, and the far eastern part of Eastern Cape.',
+  'cape-town': 'The 021 geographic code is associated with the Cape Town region, including Stellenbosch, Somerset West and Gordon’s Bay.',
+  durban: 'The 031 geographic code is associated with the Durban region.',
+  'east-london': 'The 043 geographic code is associated with the East London region.',
+  george: 'The 044 geographic code is associated with the Garden Route, including George, Oudtshoorn, Knysna, Plettenberg Bay and Mossel Bay.',
+  gqeberha: 'The 041 geographic code is associated with the former Port Elizabeth region, including Uitenhage. Port Elizabeth is now named Gqeberha.',
+  johannesburg: 'The 010 and 011 geographic codes are associated with the Johannesburg region.',
+  nelspruit: 'The 013 geographic code is associated with northern and western Mpumalanga, including Middelburg, Witbank and Nelspruit (now Mbombela).',
+  polokwane: 'The 015 geographic code is associated with northern and eastern Limpopo, including Polokwane.',
+  pretoria: 'The 012 geographic code is associated with the Tshwane region, including Pretoria.',
+};
+
+const renderCityLandingBody = (city: string) => {
+  const cityInfo = landlineCityPages.find((entry) => entry.slug === city);
+  const name = escapeHtml(CITY_LABELS[city] || city);
+  const areaCode = escapeHtml((cityInfo?.areaCode || CITY_AREA_CODES[city] || '').replace(/\s+and\s+/gi, ' / '));
+  const province = escapeHtml(cityInfo?.province || 'South Africa');
+  const rangeDescription = escapeHtml(CITY_RANGE_DESCRIPTIONS[city] || `The ${areaCode} geographic code serves the ${name} region.`);
+  const cityLinks = landlineCityPages.map((entry) => {
+    const label = escapeHtml(entry.name);
+    const code = escapeHtml(entry.areaCode.replace(/\s+and\s+/gi, ' / '));
+    const current = entry.slug === city ? ' aria-current="page"' : '';
+    return `<a href="/services/landline-numbers/${entry.slug}"${current}><span>${label}</span><span class="city-list-code">${code}</span></a>`;
+  }).join('\n        ');
+
+  return `<body class="city-page">
+  <a class="city-skip-link" href="#main-content">Skip to content</a>
+  <header class="city-header">
+    <a href="/" aria-label="IPT One Telecoms home"><img class="city-logo" src="/images/Logo2.png" alt="IPT One Telecoms" width="480" height="174"></a>
+    <nav class="city-nav" aria-label="Main navigation">
+      <a href="/services">Services</a>
+      <a href="/locations">Locations</a>
+      <a href="/about">About IPT One</a>
+      <a class="city-nav-cta" href="#enquiry">Talk to our team <span aria-hidden="true">→</span></a>
+    </nav>
+    <a class="city-nav-cta city-header-cta" href="#enquiry">Talk to our team <span aria-hidden="true">→</span></a>
+    <details class="city-mobile-nav">
+      <summary aria-label="Open site navigation">Menu</summary>
+      <nav class="city-mobile-links" aria-label="Mobile navigation">
+        <a href="/services">Services</a>
+        <a href="/locations">Locations</a>
+        <a href="/about">About IPT One</a>
+        <a href="/contact">Contact</a>
+      </nav>
+    </details>
+  </header>
+  <main id="main-content">
+    <section class="city-hero" aria-labelledby="city-title">
+      <div class="city-hero-inner">
+        <p class="city-eyebrow">Geographic business numbers · ${province}</p>
+        <h1 id="city-title">A local voice for <span>${name}.</span></h1>
+        <p class="city-hero-copy">Give your business a credible local phone presence with a ${name} geographic number. Straightforward voice services, backed by a team that understands your business.</p>
+        <div class="city-hero-code">
+          <span class="city-code-mark" aria-hidden="true">${areaCode}</span>
+          <div><strong>${name} area code</strong><br><span>Local identity. Business-ready voice.</span></div>
+        </div>
+      </div>
+    </section>
+    <section class="city-content" aria-label="${name} number information and enquiry">
+      <article class="city-info">
+        <span class="city-kicker">The ${areaCode} number range</span>
+        <h2>Make it easy for local customers to reach you.</h2>
+        <p>${rangeDescription} A geographic number gives your business a local point of contact.</p>
+        <div class="city-callout">
+          <span class="city-callout-mark" aria-hidden="true">i</span>
+          <p><strong>Availability and porting.</strong> Contact IPT One to confirm current number availability and porting eligibility for your requirements.</p>
+        </div>
+      </article>
+      <aside id="enquiry" class="city-form-card" aria-labelledby="city-form-title">
+        <div class="city-form-head">
+          <div><h2 id="city-form-title">Ask about ${areaCode} numbers</h2><p>Tell us a little about your business.</p></div>
+          <span class="city-form-code" aria-hidden="true">${areaCode}</span>
+        </div>
+        <form method="post" action="/api/form-submissions/forward">
+          <input type="hidden" name="_subject" value="Landline Number Inquiry - ${name}">
+          <input type="hidden" name="source_city" value="${city}">
+          <div class="city-fields">
+            <div class="city-field">
+              <label for="name">Your name <span aria-hidden="true">*</span></label>
+              <input id="name" name="name" type="text" placeholder="e.g. Thandi Mokoena" autocomplete="name" required>
+            </div>
+            <div class="city-field">
+              <label for="email">Work email <span aria-hidden="true">*</span></label>
+              <input id="email" name="email" type="email" placeholder="you@business.co.za" autocomplete="email" required>
+            </div>
+            <div class="city-field">
+              <label for="phone">Phone number <span aria-hidden="true">*</span></label>
+              <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" pattern="${TELEPHONE_INPUT_PATTERN}" maxlength="24" placeholder="012 345 6789" aria-describedby="phone-hint" required>
+              <p class="city-field-hint" id="phone-hint">Enter exactly 10 local digits; spaces, brackets, hyphens or dots are accepted.</p>
+            </div>
+            <div class="city-field">
+              <label for="company">Business name</label>
+              <input id="company" name="company" type="text" placeholder="Your company" autocomplete="organization">
+            </div>
+          </div>
+          <button class="city-submit" type="submit">Send enquiry <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M3.75 10h12.5m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+        </form>
+        <p class="city-form-note">Our team will be in touch about your enquiry.</p>
+      </aside>
+    </section>
+    <section class="city-local-band" aria-label="IPT One service information">
+      <strong>South African business voice</strong><i aria-hidden="true"></i>
+      <span>Geographic numbers</span><i aria-hidden="true"></i>
+      <span>Number porting options</span>
+    </section>
+  </main>
+  <footer class="city-footer">
+    <div class="city-footer-inner">
+      <div class="city-footer-top"><h2>Choose your city</h2><p>Explore geographic business numbers across South Africa.</p></div>
+      <nav class="city-list" aria-label="South African landline city pages">
+        ${cityLinks}
+      </nav>
+      <a class="city-directory" href="/locations">Browse all South African locations <span aria-hidden="true">→</span></a>
+      <div class="city-footnote"><span>IPT One Telecoms</span><span>Business voice solutions across South Africa</span></div>
+    </div>
+  </footer>
+</body>`;
+};
+
 const renderCitySeoHtml = (
   html: string,
   pathname: string,
@@ -226,6 +347,7 @@ const renderCitySeoHtml = (
       }
     },
   );
+  result = result.replace(/<body\b[^>]*>[\s\S]*?<\/body>/i, renderCityLandingBody(city));
   return result;
 };
 

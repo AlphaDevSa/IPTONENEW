@@ -76,6 +76,39 @@ test('order-email API rejects invalid contact and ported telephone numbers befor
     });
     assert.equal(invalidForwardedTelephone.status, 400);
 
+    const missingLandlineCityTelephone = await fetch(
+      `http://127.0.0.1:${address.port}/api/form-submissions/forward`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          _subject: 'Landline Number Inquiry - Polokwane',
+          source_city: 'polokwane',
+          name: 'Test customer',
+          email: 'customer@example.test',
+        }),
+      },
+    );
+    assert.equal(missingLandlineCityTelephone.status, 400);
+    assert.match((await missingLandlineCityTelephone.json()).errors.join(' '), /phone is required/i);
+
+    const invalidLandlineCityTelephone = await fetch(
+      `http://127.0.0.1:${address.port}/api/form-submissions/forward`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          _subject: 'Landline Number Inquiry - Polokwane',
+          source_city: 'polokwane',
+          name: 'Test customer',
+          email: 'customer@example.test',
+          phone: '012345678',
+        }),
+      },
+    );
+    assert.equal(invalidLandlineCityTelephone.status, 400);
+    assert.match((await invalidLandlineCityTelephone.json()).errors.join(' '), /exactly 10 digits/i);
+
     const unavailableAreaCode = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

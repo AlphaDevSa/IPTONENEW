@@ -141,6 +141,7 @@ test('dynamic sitemap contains unique canonical URLs and no stale dates', async 
     const openGraphUrl = html.match(/<meta\b(?=[^>]*\bproperty=["']og:url["'])[^>]*\bcontent=["']([^"']+)["']/i)?.[1];
     assert.ok(title, `${pathname} should have a title`);
     assert.ok(description, `${pathname} should have a description`);
+    assert.match(html, /<link\b(?=[^>]*\brel=["']icon["'])(?=[^>]*\bhref=["']\/images\/favicon\.png["'])[^>]*>/i, `${pathname} should use the IPT One favicon`);
     assert.ok(canonical, `${pathname} should have a canonical`);
     assert.equal(canonical, `${canonicalOrigin}${pathname === '/' ? '/' : pathname}`, `${pathname} should canonicalize to itself`);
     assert.equal(openGraphUrl, canonical, `${pathname} Open Graph URL should match its canonical`);
@@ -173,7 +174,19 @@ test('dynamic sitemap contains unique canonical URLs and no stale dates', async 
       assert.match(html, /href="\/locations"/, `${pathname} should link to the location directory`);
       assert.match(html, /hreflang="en-ZA"[^>]*href=["']https:\/\/iptone\.co\.za/i, `${pathname} should have an en-ZA alternate`);
       assert.match(html, /hreflang="x-default"[^>]*href=["']https:\/\/iptone\.co\.za/i, `${pathname} should have an x-default alternate`);
-      assert.match(html, /Source: ICASA Numbering Plan Amendment Regulations/, `${pathname} should cite its local number-range facts`);
+      assert.match(html, /class=["']city-header["']/, `${pathname} should use the IPT One city-page header`);
+      assert.match(html, /src=["']\/images\/Logo2\.png["']/, `${pathname} should show the IPT One logo`);
+      assert.match(html, /class=["']city-hero["']/, `${pathname} should render its branded city hero`);
+      assert.match(html, /name=["']phone["'][^>]*required/i, `${pathname} should require a contact telephone number`);
+      assert.match(html, /pattern=["'][^"']*\\s[^"']*\{9\}[^"']*["']/i, `${pathname} should allow normal separators while enforcing 10 digits`);
+      assert.match(html, /Enter exactly 10 local digits; spaces, brackets, hyphens or dots are accepted/i, `${pathname} should explain the telephone format`);
+      assert.match(html, /name=["']_subject["'][^>]*Landline Number Inquiry/i, `${pathname} should retain its enquiry email subject`);
+      assert.match(html, /name=["']source_city["'][^>]*value=["'][a-z-]+["']/i, `${pathname} should retain the source city`);
+      assert.doesNotMatch(
+        html,
+        /Source: ICASA Numbering Plan Amendment Regulations|Amendment-of-the-Numbering-Plan-Regulations-2016\.pdf/i,
+        `${pathname} should not display or link to the ICASA source`,
+      );
       assert.doesNotMatch(html, /Why .* businesses trust IPT One|load-shedding resilient|Popular with teams|Ideal for teams|Trusted by teams/i);
     }
 
@@ -192,7 +205,13 @@ test('dynamic sitemap contains unique canonical URLs and no stale dates', async 
 
   const cityStyles = await fetchResponse('/city-landline.css');
   assert.equal(cityStyles.status, 200, 'city landing-page stylesheet should be available');
-  assert.match(await cityStyles.text(), /main > section/);
+  const cityStyleText = await cityStyles.text();
+  assert.match(cityStyleText, /\.city-hero/);
+  assert.match(cityStyleText, /@media \(max-width: 800px\)/);
+  const favicon = await fetchResponse('/images/favicon.png');
+  assert.equal(favicon.status, 200, 'the saved site favicon should be served');
+  assert.match(favicon.headers.get('content-type') || '', /image\/png/i);
+  assert.ok((await favicon.arrayBuffer()).byteLength > 0, 'the saved favicon should contain image data');
 });
 
 test('metadata.json stays synchronized with every live indexable route', async () => {

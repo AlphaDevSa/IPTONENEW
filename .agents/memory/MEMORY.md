@@ -1,7 +1,7 @@
 - [Affiliate and reseller portals](affiliate-and-reseller-portals.md) — the affiliate referral dashboard is internal; partner/reseller access uses the separate reseller platform.
 - [Dropdowns in embedded previews](dropdown-preview-selects.md) — if a native select appears not to open, verify the exact field; a portaled listbox can avoid native popup visibility issues.
 - [SEO canonical domain](seo-canonical-domain.md) — all SEO, AEO, and local/GEO URLs must use the public domain `https://iptone.co.za`, never a Replit preview URL.
-- [Public site hosting](public-site-hosting.md) — the public domain currently serves a separate LiteSpeed site; Replit changes do not reach it automatically.
+- [Public site hosting](public-site-hosting.md) — `iptone.co.za` is connected to the current Replit Autoscale deployment; verify it after publishing.
 - [Hosted PBX confirmation routing](hosted-pbx-confirmation-routing.md) — use the relative confirmation path for JavaScript redirects; keep the absolute IPT One URL for native Formspree returns.
 - [SSR stylesheet loading](ssr-stylesheet-loading.md) — keep global CSS linked in the HTML head so server-rendered pages are styled before client JavaScript hydrates.
 - [Workflow restart leftovers](workflow-restart-leftovers.md) — duplicate dev servers can hold Vite’s HMR port after a restart; inspect listeners and clean up confirmed orphans before retrying.

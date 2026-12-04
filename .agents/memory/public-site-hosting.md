@@ -3,8 +3,8 @@ name: Public site hosting
 description: The current hosting distinction between the Replit app and the public IPT One domain.
 ---
 
-The public domain `https://iptone.co.za` was observed serving a separate static site from LiteSpeed, while the Replit app preview serves the current Express/Vite application.
+The production domain `https://iptone.co.za` is connected to the current Replit Autoscale deployment. The earlier LiteSpeed-hosting observation is stale.
 
-**Why:** Updating files in Replit does not automatically update the separate public host.
+**Why:** Production deployment information identifies the public domain as a Replit-hosted app, so the old separate-host warning would misdirect future production checks.
 
-**How to apply:** Before saying production SEO or sitemap changes are live, check the public domain directly and confirm whether the generated root files need to be uploaded or the domain needs to be connected to Replit.
+**How to apply:** Use the Replit deployment as the publishing path, then verify the public domain after publishing. Recheck current deployment details if hosting may have changed.

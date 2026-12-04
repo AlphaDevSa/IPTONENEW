@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Router, type Request } from 'express';
 import type { Pool } from 'pg';
 import { FORMSPREE_FORWARD_URL, PBX_SIGNUP_CONFIRMATION_URL } from '../config';
+import { landlineCityPages } from '../landlineCityPages';
 import { isValidTenDigitTelephone } from '../telephoneValidation';
 import { createRateLimiter, requireAdmin } from './auth';
 import { sendSubmissionConfirmation, sendSubmissionFailureAlert, sendSubmissionNotification } from './submissionEmail';
@@ -198,10 +199,11 @@ const wholesaleFormValidation = (fields: FormFields) => {
 };
 
 const telephoneSubmissionValidation = (fields: FormFields) => {
-  const telephoneFieldNames = Object.keys(fields).filter((key) =>
+  const telephoneFieldNames = new Set(Object.keys(fields).filter((key) =>
     /(?:phone|telephone|mobile|whatsapp|cell|contactnumber)(?:number|no)?$/.test(key.toLowerCase().replace(/[_\s-]/g, '')),
-  );
-  return telephoneFieldNames.flatMap((key) => {
+  ));
+  if (landlineCityPages.some((city) => city.slug === fields.source_city)) telephoneFieldNames.add('phone');
+  return [...telephoneFieldNames].flatMap((key) => {
     const value = fields[key]?.trim() || '';
     if (!value) return [`${key} is required.`];
     return isValidTenDigitTelephone(value) ? [] : [`${key} must contain exactly 10 digits.`];
