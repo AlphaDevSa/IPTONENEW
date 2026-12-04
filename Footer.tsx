@@ -85,7 +85,7 @@ const Footer: React.FC = () => {
                 <Separator className="my-8 bg-gray-700" />
                 
                 <div className="text-center">
-                    <p className="text-base text-gray-400">&copy; 2024 IPT One Telecoms. All rights reserved.</p>
+                    <p className="text-base text-gray-400">&copy; 2026 IPT One Telecoms. All rights reserved.</p>
                     <p className="mt-2 text-sm text-gray-500">Designed and Maintained by <a href="https://www.website365.co.za" target="_blank" rel="noopener noreferrer" className="hover:text-brand-green transition-colors">Website365</a></p>
                 </div>
             </div>
