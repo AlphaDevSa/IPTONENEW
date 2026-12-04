@@ -2221,6 +2221,37 @@ test('service navigation still changes pages after hydration', { timeout: 45_000
   }
 });
 
+test('Durban city links load the server-rendered guide instead of the SPA not-found page', { timeout: 60_000 }, async () => {
+  const entryPoints = [
+    {
+      source: '/services/landline-numbers/locations',
+      linkName: /Landline number information for Durban/,
+    },
+    {
+      source: '/locations/kwazulu-natal',
+      linkName: /Landline number guide for Durban/,
+    },
+    {
+      source: '/locations/kwazulu-natal',
+      linkName: /Open landline number guide for Durban/,
+    },
+  ];
+
+  for (const entryPoint of entryPoints) {
+    const page = await openPage(entryPoint.source);
+    try {
+      await page.getByRole('link', { name: entryPoint.linkName }).click();
+      await page.waitForURL(`${baseUrl}/services/landline-numbers/durban`);
+      const cityHeading = page.locator('#city-title');
+      await cityHeading.waitFor({ state: 'visible' });
+      assert.equal((await cityHeading.innerText()).replace(/\s+/g, ' '), 'A local voice for Durban.');
+      assert.equal(await page.getByRole('heading', { name: '404 Page Not Found' }).count(), 0);
+    } finally {
+      await page.close();
+    }
+  }
+});
+
 for (const product of hostedPbxPages) {
   test(`${product.path} renders and hydrates its page and sign-up form`, { timeout: 45_000 }, async () => {
     const hydrationErrors: string[] = [];

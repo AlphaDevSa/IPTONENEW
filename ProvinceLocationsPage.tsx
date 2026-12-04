@@ -41,9 +41,9 @@ const ProvinceLocationsPage: React.FC = () => {
     <li key={entry.geonameId} id={`place-${entry.geonameId}`} className="flex min-h-16 flex-col justify-between gap-2 border-b border-slate-100 py-3 sm:flex-row sm:items-center">
       <div>
         {entry.landlinePath ? (
-          <Link to={entry.landlinePath} className="font-bold text-blue-800 underline decoration-blue-300 underline-offset-4 hover:text-blue-950">
+          <a href={entry.landlinePath} className="font-bold text-blue-800 underline decoration-blue-300 underline-offset-4 hover:text-blue-950">
             {entry.name}
-          </Link>
+          </a>
         ) : (
           <span className="font-semibold text-slate-900">{entry.name}</span>
         )}
@@ -52,13 +52,13 @@ const ProvinceLocationsPage: React.FC = () => {
         )}
       </div>
       {entry.landlinePath && (
-        <Link
-          to={entry.landlinePath}
+        <a
+          href={entry.landlinePath}
           className="shrink-0 text-sm font-bold text-blue-700 underline underline-offset-4 hover:text-blue-900"
           aria-label={`Open landline number guide for ${entry.name}`}
         >
           Landline guide <span aria-hidden="true">→</span>
-        </Link>
+        </a>
       )}
     </li>
   );
@@ -104,15 +104,15 @@ const ProvinceLocationsPage: React.FC = () => {
               <ul className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {province.cityGuides.map((city) => (
                   <li key={city.slug}>
-                    <Link
-                      to={city.path}
+                    <a
+                      href={city.path}
                       className="group flex min-h-36 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
                       aria-label={`Landline number guide for ${city.name}, area code ${city.areaCode}`}
                     >
                       <span className="text-lg font-extrabold text-slate-950 group-hover:text-blue-800">{city.name}</span>
                       <span className="mt-2 text-sm text-slate-600">Geographic area code {city.areaCode}</span>
                       <span className="mt-auto pt-5 text-sm font-bold text-blue-700">View city guide <span aria-hidden="true">→</span></span>
-                    </Link>
+                    </a>
                   </li>
                 ))}
               </ul>

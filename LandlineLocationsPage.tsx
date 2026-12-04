@@ -38,13 +38,13 @@ const LandlineLocationsPage: React.FC = () => {
         )}
       </div>
       {entry.landlinePath && (
-        <Link
-          to={entry.landlinePath}
+        <a
+          href={entry.landlinePath}
           className="shrink-0 text-sm font-bold text-blue-700 underline underline-offset-4 hover:text-blue-900"
           aria-label={`Open landline number guide for ${entry.name}`}
         >
           Landline guide <span aria-hidden="true">→</span>
-        </Link>
+        </a>
       )}
     </li>
   );
@@ -93,8 +93,8 @@ const LandlineLocationsPage: React.FC = () => {
         <ul className="mt-9 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {landlineCityPages.map((city) => (
             <li key={city.slug}>
-              <Link
-                to={`/services/landline-numbers/${city.slug}`}
+              <a
+                href={`/services/landline-numbers/${city.slug}`}
                 className="group flex h-full min-h-44 flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
                 aria-label={`Landline number information for ${city.name}, ${city.province}, area code ${city.areaCode}`}
               >
@@ -106,7 +106,7 @@ const LandlineLocationsPage: React.FC = () => {
                 <span className="mt-auto pt-5 text-sm font-bold text-blue-700">
                   View city guide <span aria-hidden="true">→</span>
                 </span>
-              </Link>
+              </a>
             </li>
           ))}
         </ul>
