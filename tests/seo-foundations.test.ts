@@ -268,12 +268,15 @@ test('landline locations hub lists the city guides and appears as an indexable p
   assert.ok(paths.includes('/services/landline-numbers/locations'));
   const html = await response.text();
   const rootMarkup = extractRootMarkup(html);
-  assert.match(rootMarkup, /Business Landline Numbers by City in South Africa/);
+  assert.match(rootMarkup, /Business Landline Numbers by City, Town &amp; Province|Business Landline Numbers by City, Town & Province/);
   assert.match(rootMarkup, /Choose a city or area code/);
+  assert.match(rootMarkup, /Search South African cities and towns/);
   assert.match(rootMarkup, /aria-label="Landline number information for Johannesburg, Gauteng, area code 010 and 011"/);
   assert.match(rootMarkup, /Gqeberha/);
   assert.match(rootMarkup, /Nelspruit/);
   assert.match(rootMarkup, /area code is a geographic reference and does not guarantee/i);
+  assert.equal((rootMarkup.match(/id="place-\d+"/g) || []).length, locationEntries.length);
+  for (const province of provinces) assert.ok(rootMarkup.includes(province.name), `${province.name} should be listed`);
   for (const city of [
     'bloemfontein', 'cape-town', 'durban', 'east-london', 'george',
     'gqeberha', 'johannesburg', 'nelspruit', 'polokwane', 'pretoria',

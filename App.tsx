@@ -102,9 +102,9 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     keywords: "business ICT services South Africa, VoIP services South Africa, hosted PBX South Africa, business phone systems South Africa, SIP trunking South Africa, business fibre South Africa, LTE and 5G internet South Africa, web hosting South Africa, telecoms solutions South Africa, call centre software South Africa",
   },
   '/services/landline-numbers/locations': {
-    title: 'Business Landline Numbers by City in South Africa | IPT One',
-    description: 'Explore city guides for South African geographic business landline numbers, with area-code references for Pretoria, Johannesburg, Cape Town, Durban and more. Number availability and porting eligibility are confirmed before an order.',
-    keywords: 'business landline numbers by city South Africa, virtual landline numbers South Africa, geographic business numbers, Pretoria 012 landline, Johannesburg 010 011 landline, Cape Town 021 landline, Durban 031 landline, Gqeberha 041 landline, Bloemfontein 051 landline, George 044 landline, East London 043 landline, Polokwane 015 landline, Nelspruit 013 landline',
+    title: 'South African Landline Number Locations by City & Town | IPT One',
+    description: 'Search listed cities and towns across all nine South African provinces, with landline guides and area-code references for major cities. Availability and porting eligibility require confirmation.',
+    keywords: 'business landline numbers South Africa, landline locations by city and town, South African cities and towns, landline numbers by province, Gauteng, Western Cape, KwaZulu-Natal, Eastern Cape, Free State, Limpopo, Mpumalanga, Northern Cape, North West, Pretoria 012, Johannesburg 010 011, Cape Town 021, Durban 031, Gqeberha 041',
   },
   '/connectivity': {
     title: 'Business Fibre, LTE & 5G in South Africa | IPT One',

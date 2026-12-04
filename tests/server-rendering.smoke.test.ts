@@ -59,8 +59,8 @@ const pages = [
   },
   {
     path: '/services/landline-numbers/locations',
-    heading: 'Business Landline Numbers by City in South Africa',
-    copy: 'Explore geographic business number information for major South African cities.',
+    heading: 'Business Landline Numbers by City, Town & Province',
+    copy: 'Browse listed cities and towns across all nine South African provinces',
     internalLink: '/services/landline-numbers/johannesburg',
     formCount: 0,
   },
