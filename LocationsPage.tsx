@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { locationEntries, locationSource, provinces } from './locationDirectoryData';
 import type { DirectoryLocation } from './locationDirectoryData';
+import { provinceRoutes } from './provinceRouteInfo';
 
 const normalize = (value: string) =>
   value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
@@ -18,7 +20,7 @@ const LocationsPage: React.FC = () => {
     return matchesProvince && matchesQuery;
   }), [normalizedQuery, selectedProvince]);
 
-  const entriesByProvince = useMemo(() => provinces.map((province) => ({
+  const entriesByProvince = useMemo(() => provinceRoutes.map((province) => ({
     ...province,
     places: filteredEntries
       .filter((entry) => entry.provinceCode === province.code)
@@ -94,7 +96,9 @@ const LocationsPage: React.FC = () => {
         .province-block { display:grid; grid-template-columns:220px minmax(0,1fr); gap:27px; padding:27px 0 25px; border-bottom:1px solid var(--line); }
         .province-heading { position:relative; padding-left:17px; }
         .province-heading:before { content:""; position:absolute; left:0; top:4px; bottom:3px; width:4px; background:var(--ipt-lime); }
-        .province-heading h3 { margin:0 0 7px; color:var(--ipt-blue); font-size:17px; letter-spacing:-.02em; }
+         .province-heading h3 { margin:0 0 7px; color:var(--ipt-blue); font-size:17px; letter-spacing:-.02em; }
+         .province-heading h3 a { color:inherit; text-decoration:none; }
+         .province-heading h3 a:hover { text-decoration:underline; text-underline-offset:3px; }
         .province-heading span { color:var(--muted); font-size:12px; }
         .place-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 26px; margin:0; padding:0; list-style:none; }
         .location-place { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; min-height:48px; padding:10px 0; border-bottom:1px solid #edf1f4; scroll-margin-top:8rem; }
@@ -193,8 +197,11 @@ const LocationsPage: React.FC = () => {
               {entriesByProvince.map((province) => (
                 <section className="province-block" key={province.code} aria-labelledby={`province-${province.code}`}>
                   <div className="province-heading">
-                    <h3 id={`province-${province.code}`}>{province.name}</h3>
-                    <span>{province.places.length.toLocaleString()} {province.places.length === 1 ? 'place' : 'places'}</span>
+                    <h3 id={`province-${province.code}`}><Link to={province.path}>{province.name}</Link></h3>
+                    <span>
+                      {province.places.length.toLocaleString()} {province.places.length === 1 ? 'place' : 'places'}
+                      {' · '}<Link to={province.path}>Province page →</Link>
+                    </span>
                   </div>
                   <ul className="place-list">{province.places.map(renderPlace)}</ul>
                 </section>

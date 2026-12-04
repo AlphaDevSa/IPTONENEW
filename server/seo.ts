@@ -6,6 +6,7 @@ import { pageMetadata, routeComponents } from '../App';
 import { faqData, serviceFaqData } from '../faqData';
 import { locationEntries, provinces } from '../locationDirectoryData';
 import { landlineCityPages } from '../landlineCityPages';
+import { provinceRoutes } from '../provinceRouteInfo';
 import { isCrawlablePage, renderCrawlablePage } from './ssr';
 
 const SITE_ORIGIN = 'https://iptone.co.za';
@@ -348,6 +349,7 @@ const getPageSchemas = (
   activeMetadata: Record<string, { title: string; description: string; keywords?: string }>,
 ) => {
   const url = `${SITE_ORIGIN}${pathname}`;
+  const provincePage = provinceRoutes.find((province) => province.path === pathname);
   const schemas: Record<string, unknown>[] = [{
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
@@ -379,6 +381,38 @@ const getPageSchemas = (
       isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
       publisher: { '@id': `${SITE_ORIGIN}/#organization` },
     });
+  } else if (provincePage) {
+    schemas.push({
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      '@id': `${url}#collection`,
+      url,
+      name: metadata.title,
+      description: metadata.description,
+      inLanguage: 'en-ZA',
+      about: {
+        '@type': 'AdministrativeArea',
+        name: provincePage.name,
+        containedInPlace: { '@type': 'Country', name: 'South Africa' },
+      },
+      isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
+      publisher: { '@id': `${SITE_ORIGIN}/#organization` },
+      ...(provincePage.cityGuides.length ? { mainEntity: { '@id': `${url}#city-guides` } } : {}),
+    });
+    if (provincePage.cityGuides.length) {
+      schemas.push({
+        '@context': 'https://schema.org',
+        '@type': 'ItemList',
+        '@id': `${url}#city-guides`,
+        name: `Business landline guides in ${provincePage.name}`,
+        itemListElement: provincePage.cityGuides.map((city, index) => ({
+          '@type': 'ListItem',
+          position: index + 1,
+          name: `${city.name} (${city.areaCode})`,
+          url: `${SITE_ORIGIN}${city.path}`,
+        })),
+      });
+    }
   } else if (pathname === '/services/landline-numbers/locations') {
     schemas.push({
       '@context': 'https://schema.org',
@@ -536,8 +570,13 @@ const sitemapPaths = () => {
 
 const routeSchemaTypes = (pathname: string) => {
   const types = ['BreadcrumbList'];
+  const provincePage = provinceRoutes.find((province) => province.path === pathname);
   if (pathname === '/faq' || serviceFaqData[pathname]) types.push('FAQPage');
   if (pathname === '/locations') types.push('CollectionPage');
+  else if (provincePage) {
+    types.push('CollectionPage');
+    if (provincePage.cityGuides.length) types.push('ItemList');
+  }
   else if (pathname === '/services/landline-numbers/locations') types.push('CollectionPage', 'ItemList');
   else if (pathname.startsWith('/services/') || pathname.startsWith('/connectivity/') || pathname.startsWith('/partners/')) types.push('Service');
   else if (pathname !== '/faq') types.push('WebPage');

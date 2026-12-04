@@ -4,6 +4,7 @@ import path from 'node:path';
 import { before, test } from 'node:test';
 import { pageMetadata, routeComponents } from '../App';
 import { locationEntries, locationSource, provinces } from '../locationDirectoryData';
+import { provinceRoutes } from '../provinceRouteInfo';
 
 const baseUrl = (process.env.SSR_TEST_BASE_URL || 'http://127.0.0.1:5000').replace(/\/+$/, '');
 const canonicalOrigin = 'https://iptone.co.za';
@@ -90,6 +91,11 @@ test('location data covers all provinces and links only verified city pages', ()
     new Set(locationEntries.map((entry) => entry.provinceCode)),
     new Set(provinces.map((province) => province.code)),
   );
+  assert.deepEqual(
+    provinceRoutes.map(({ code, name }) => ({ code, name })),
+    provinces,
+    'province pages should stay aligned with the authoritative province list',
+  );
   assert.match(locationSource.dataLicense, /Creative Commons Attribution 4\.0/i);
   assert.ok(locationSource.retrievedAt);
   assert.ok(locationEntries.find((entry) => entry.name === 'Gqeberha')?.aliases.includes('Port Elizabeth'));
@@ -98,6 +104,29 @@ test('location data covers all provinces and links only verified city pages', ()
   const linkedPages = new Set(locationEntries.flatMap((entry) => entry.landlinePath ? [entry.landlinePath] : []));
   assert.equal(linkedPages.size, 10, 'only the existing ten city landline pages should receive directory links');
   assert.ok([...linkedPages].every((pathname) => pathname.startsWith('/services/landline-numbers/')));
+});
+
+test('province pages list their towns and link to available city guides', async () => {
+  const responses = await Promise.all(provinceRoutes.map(async (province) => ({
+    province,
+    response: await fetchResponse(province.path),
+  })));
+
+  for (const { province, response } of responses) {
+    assert.equal(response.status, 200, `${province.name} should have a live province page`);
+    const html = await response.text();
+    assert.match(html, new RegExp(`<h1[^>]*>Cities and towns in (?:<!-- -->)*${province.name}</h1>`));
+    const expectedPlaces = locationEntries.filter((entry) => entry.provinceCode === province.code);
+    const renderedPlaceIds = [...html.matchAll(/id="place-(\d+)"/g)].map((match) => match[1]);
+    assert.equal(renderedPlaceIds.length, expectedPlaces.length, `${province.name} should list every recorded place`);
+    assert.equal(new Set(renderedPlaceIds).size, renderedPlaceIds.length, `${province.name} should not duplicate place entries`);
+    for (const city of province.cityGuides) {
+      assert.ok(html.includes(`href="${city.path}"`), `${province.name} should link to ${city.name}'s live landline page`);
+    }
+    assert.match(html, /does not confirm IPT One service, a number inventory, or porting eligibility/i);
+    assert.match(html, /"@type":"AdministrativeArea"/);
+    assert.match(html, new RegExp(`"name":"${province.name}"`));
+  }
 });
 
 test('dynamic sitemap contains unique canonical URLs and no stale dates', async () => {
@@ -304,11 +333,17 @@ test('landline locations hub lists the city guides and appears as an indexable p
   assert.match(rootMarkup, /area code is a geographic reference and does not guarantee/i);
   assert.equal((rootMarkup.match(/id="place-\d+"/g) || []).length, locationEntries.length);
   for (const province of provinces) assert.ok(rootMarkup.includes(province.name), `${province.name} should be listed`);
+  for (const province of provinceRoutes) {
+    assert.ok(rootMarkup.includes(`href="${province.path}"`), `${province.name} should link to its province page`);
+  }
   for (const city of [
     'bloemfontein', 'cape-town', 'durban', 'east-london', 'george',
     'gqeberha', 'johannesburg', 'nelspruit', 'polokwane', 'pretoria',
   ]) {
     assert.match(rootMarkup, new RegExp(`/services/landline-numbers/${city}`));
+  }
+  for (const province of provinceRoutes) {
+    assert.ok(rootMarkup.includes(`href="${province.path}"`), `${province.name} should link to its province page`);
   }
   assert.match(html, /https:\/\/iptone\.co\.za\/services\/landline-numbers\/locations/);
   assert.match(html, /"@type":"CollectionPage"/);

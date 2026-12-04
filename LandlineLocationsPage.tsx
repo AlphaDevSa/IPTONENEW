@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { landlineCityPages } from './landlineCityPages';
 import { locationEntries, locationSource, provinces } from './locationDirectoryData';
 import type { DirectoryLocation } from './locationDirectoryData';
+import { provinceRoutes } from './provinceRouteInfo';
 
 const normalize = (value: string) =>
   value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
@@ -18,7 +19,7 @@ const LandlineLocationsPage: React.FC = () => {
     );
     return matchesProvince && matchesQuery;
   }), [normalizedQuery, selectedProvince]);
-  const entriesByProvince = useMemo(() => provinces.map((province) => ({
+  const entriesByProvince = useMemo(() => provinceRoutes.map((province) => ({
     ...province,
     places: filteredEntries
       .filter((entry) => entry.provinceCode === province.code)
@@ -166,8 +167,13 @@ const LandlineLocationsPage: React.FC = () => {
             {entriesByProvince.map((province) => (
               <section key={province.code} aria-labelledby={`landline-province-${province.code}`} className="py-6">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 id={`landline-province-${province.code}`} className="text-lg font-extrabold text-blue-900">{province.name}</h3>
-                  <span className="text-xs font-semibold text-slate-500">{province.places.length.toLocaleString()} {province.places.length === 1 ? 'place' : 'places'}</span>
+                  <h3 id={`landline-province-${province.code}`} className="text-lg font-extrabold text-blue-900">
+                    <Link to={province.path} className="underline-offset-4 hover:underline">{province.name}</Link>
+                  </h3>
+                  <span className="text-xs font-semibold text-slate-500">
+                    {province.places.length.toLocaleString()} {province.places.length === 1 ? 'place' : 'places'}
+                    {' · '}<Link to={province.path} className="text-blue-700 underline underline-offset-2">Province page</Link>
+                  </span>
                 </div>
                 <ul className="mt-3 grid gap-x-8 sm:grid-cols-2">{province.places.map(renderPlace)}</ul>
               </section>

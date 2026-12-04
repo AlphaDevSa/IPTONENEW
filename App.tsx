@@ -7,6 +7,7 @@ import FloatingSocialShare from "./FloatingSocialShare";
 import CookieConsentBanner from "./CookieConsentBanner";
 import { NavigationProvider } from './NavigationContext';
 import { navStructure, NavItem } from "./servicesData";
+import { provinceRoutes } from './provinceRouteInfo';
 import Breadcrumbs from "./Breadcrumbs";
 import { faqData, serviceFaqData } from "./faqData";
 import * as analytics from './analytics';
@@ -28,6 +29,7 @@ const ReferralResetPasswordPage = lazy(() => import('./ReferralResetPasswordPage
 
 const HomePage = lazy(() => import('./HomePage'));
 const LocationsPage = lazy(() => import('./LocationsPage'));
+const ProvinceLocationsPage = lazy(() => import('./ProvinceLocationsPage'));
 const CoverageCheckPage = lazy(() => import('./CoverageCheckPage'));
 const PBXSignupConfirmationPage = lazy(() => import('./PBXSignupConfirmationPage'));
 const ServicesPage = lazy(() => import('./ServicesPage'));
@@ -96,6 +98,11 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     description: 'Search cities and towns across all nine South African provinces. Find place names and alternate spellings, then explore relevant IPT One services.',
     keywords: 'South Africa locations, cities and towns South Africa, South African provinces, geographic number area codes',
   },
+  ...Object.fromEntries(provinceRoutes.map((province) => [province.path, {
+    title: province.title,
+    description: province.description,
+    keywords: province.keywords,
+  }])),
   '/services': {
     title: 'Business ICT & Telecoms Services | IPT One South Africa',
     description: 'Explore business VoIP, hosted PBX, SIP trunking, virtual landlines, contact centre solutions, fibre, LTE/5G and web hosting from IPT One in South Africa.',
@@ -438,6 +445,7 @@ export const routeComponents: { [key: string]: React.LazyExoticComponent<React.C
   '/pbx-signup-confirmation': PBXSignupConfirmationPage,
   '/services': ServicesPage,
   '/locations': LocationsPage,
+  ...Object.fromEntries(provinceRoutes.map((province) => [province.path, ProvinceLocationsPage])),
   '/connectivity': ConnectivityPage,
   '/coverage-check': CoverageCheckPage,
   '/connectivity/fiber-internet': FiberInternetPage,
@@ -616,6 +624,7 @@ const updateStructuredData = (path: string, trail: { name: string; path: string 
     const normalizedPath = path.startsWith('/') ? path : `/${path}`;
     const fullUrl = origin + normalizedPath;
     const serviceName = metadata.title.split('|')[0].trim();
+    const provincePage = provinceRoutes.find((province) => province.path === path);
     const schemas = [];
 
     if (trail && trail.length > 0) {
@@ -647,8 +656,8 @@ const updateStructuredData = (path: string, trail: { name: string; path: string 
                 }))
             )
         });
-    } else if (path === '/locations') {
-        schemas.push({
+    } else if (path === '/locations' || provincePage) {
+        const collection: Record<string, unknown> = {
             "@context": "https://schema.org",
             "@type": "CollectionPage",
             "@id": `${fullUrl}#collection`,
@@ -656,10 +665,28 @@ const updateStructuredData = (path: string, trail: { name: string; path: string 
             "name": metadata.title,
             "description": metadata.description,
             "inLanguage": "en-ZA",
-            "about": { "@type": "Country", "name": "South Africa" },
+            "about": provincePage
+              ? { "@type": "AdministrativeArea", "name": provincePage.name, "containedInPlace": { "@type": "Country", "name": "South Africa" } }
+              : { "@type": "Country", "name": "South Africa" },
             "isPartOf": { "@id": "https://iptone.co.za/#website" },
-            "publisher": { "@id": "https://iptone.co.za/#organization" }
-        });
+            "publisher": { "@id": "https://iptone.co.za/#organization" },
+            ...(provincePage?.cityGuides.length ? { "mainEntity": { "@id": `${fullUrl}#city-guides` } } : {}),
+        };
+        schemas.push(collection);
+        if (provincePage?.cityGuides.length) {
+          schemas.push({
+            "@context": "https://schema.org",
+            "@type": "ItemList",
+            "@id": `${fullUrl}#city-guides`,
+            "name": `Business landline guides in ${provincePage.name}`,
+            "itemListElement": provincePage.cityGuides.map((city, index) => ({
+              "@type": "ListItem",
+              "position": index + 1,
+              "name": `${city.name} (${city.areaCode})`,
+              "url": `${origin}${city.path}`,
+            })),
+          });
+        }
     } else if (path.startsWith('/services/') || path.startsWith('/partners/')) {
         schemas.push({
             "@context": "https://schema.org",
@@ -747,6 +774,7 @@ export default function App() {
       traverse(navStructure);
       map.set('/about', 'About');
       map.set('/locations', 'Locations');
+      provinceRoutes.forEach((province) => map.set(province.path, province.name));
       map.set('/services/landline-numbers/locations', 'Landline Number Locations');
       map.set('/coverage-check', 'Coverage Check');
       map.set('/contact', 'Contact');

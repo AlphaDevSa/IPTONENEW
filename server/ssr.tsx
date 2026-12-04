@@ -6,6 +6,8 @@ import { AuthProvider } from '../AuthContext';
 import CrawlablePageContext from '../CrawlablePageContext';
 import HomePage from '../HomePage';
 import LocationsPage from '../LocationsPage';
+import ProvinceLocationsPage from '../ProvinceLocationsPage';
+import { provinceRoutes } from '../provinceRouteInfo';
 import CoverageCheckPage from '../CoverageCheckPage';
 import HostedPBXPage from '../HostedPBXPage';
 import SIPTrunksPage from '../SIPTrunksPage';
@@ -60,6 +62,7 @@ import ResellersPage from '../ResellersPage';
 const crawlablePages: Record<string, React.ComponentType<any>> = {
   '/': HomePage,
   '/locations': LocationsPage,
+  ...Object.fromEntries(provinceRoutes.map((province) => [province.path, ProvinceLocationsPage])),
   '/coverage-check': CoverageCheckPage,
   '/services': ServicesPage,
   '/connectivity': ConnectivityPage,
