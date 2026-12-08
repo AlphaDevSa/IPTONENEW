@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Logo } from './components/Logo';
 import { useAuth } from './AuthContext';
 
@@ -9,11 +9,13 @@ const labelClass = 'block text-sm font-semibold text-slate-700';
 
 const ReferralSignInPage: React.FC = () => {
   const { login } = useAuth();
+  const location = useLocation();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const signOutNotice = (location.state as { idleLogout?: boolean; logoutError?: string } | null);
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -38,6 +40,8 @@ const ReferralSignInPage: React.FC = () => {
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">IPT One Affiliate Portal</p>
         <h1 className="mt-2 text-2xl font-black text-slate-950">Sign in</h1>
         <p className="mt-2 text-sm leading-6 text-slate-600">Sign in to manage your referral account.</p>
+        {signOutNotice?.idleLogout && <p role="status" className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">You were logged out after 10 minutes of inactivity.</p>}
+        {signOutNotice?.logoutError && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{signOutNotice.logoutError}</p>}
         {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         <form onSubmit={submit} className="mt-6 space-y-4">
           <label className={labelClass}>

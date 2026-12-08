@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { BankDetails, ReferralCommission, ReferralProfile, dateLabel, referralApi, zar } from './referralApi';
 import ReferralPortalHeader from './components/ReferralPortalHeader';
@@ -133,10 +133,67 @@ const ReferralDashboardPage: React.FC = () => {
     }
   };
 
-  const signOut = async () => {
-    await logout();
-    navigate('/', { replace: true });
-  };
+  const signOut = useCallback(async (reason: 'manual' | 'idle' = 'manual') => {
+    let logoutError = '';
+    try {
+      await logout();
+    } catch {
+      logoutError = 'The server could not confirm logout. Close this browser if it is shared.';
+    }
+    navigate('/sign-in', {
+      replace: true,
+      state: {
+        ...(reason === 'idle' ? { idleLogout: true } : {}),
+        ...(logoutError ? { logoutError } : {}),
+      },
+    });
+  }, [logout, navigate]);
+
+  useEffect(() => {
+    if (!isLoaded || user?.role !== 'affiliate') return;
+
+    const idleTimeoutMs = 10 * 60 * 1000;
+    let lastActivityAt = Date.now();
+    let timeoutId: number | undefined;
+    let logoutStarted = false;
+
+    const checkIdle = () => {
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+      if (logoutStarted) return;
+
+      const remainingMs = idleTimeoutMs - (Date.now() - lastActivityAt);
+      if (remainingMs <= 0) {
+        logoutStarted = true;
+        void signOut('idle');
+        return;
+      }
+
+      timeoutId = window.setTimeout(checkIdle, remainingMs);
+    };
+
+    const recordActivity = () => {
+      lastActivityAt = Date.now();
+      checkIdle();
+    };
+
+    const activityEvents: (keyof WindowEventMap)[] = ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart'];
+    activityEvents.forEach((eventName) => window.addEventListener(eventName, recordActivity, { passive: true }));
+    const checkWhenVisible = () => {
+      if (document.visibilityState === 'visible') checkIdle();
+    };
+    document.addEventListener('visibilitychange', checkWhenVisible);
+    window.addEventListener('focus', checkWhenVisible);
+    window.addEventListener('pageshow', checkWhenVisible);
+    checkIdle();
+
+    return () => {
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+      activityEvents.forEach((eventName) => window.removeEventListener(eventName, recordActivity));
+      document.removeEventListener('visibilitychange', checkWhenVisible);
+      window.removeEventListener('focus', checkWhenVisible);
+      window.removeEventListener('pageshow', checkWhenVisible);
+    };
+  }, [isLoaded, signOut, user?.id, user?.role]);
 
   if (!isLoaded || loading) {
     return (
@@ -210,7 +267,7 @@ const ReferralDashboardPage: React.FC = () => {
           </div>
           <div className="flex gap-3">
             <button onClick={() => void refresh()} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">Refresh dashboard</button>
-            <button onClick={() => void signOut()} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">Sign out</button>
+            <button onClick={() => void signOut()} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">Log out</button>
           </div>
         </div>
 

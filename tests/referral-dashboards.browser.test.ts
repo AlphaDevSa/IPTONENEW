@@ -116,6 +116,10 @@ const installApiMocks = async (
       await sendJson(route, 200, { user });
       return;
     }
+    if (path === '/api/auth/logout' && request.method() === 'POST') {
+      await sendJson(route, 200, { success: true });
+      return;
+    }
     if (path === '/api/referrals/me' && request.method() === 'GET') {
       await sendJson(route, 200, {
         role: 'affiliate',
@@ -499,6 +503,46 @@ test('affiliate dashboard profile, link, and bank forms submit their values', { 
       accountType: 'Cheque',
       accountNumber: '0001234567',
     });
+  } finally {
+    await page.close();
+  }
+});
+
+test('affiliate dashboard can log out manually', { timeout: 30_000 }, async () => {
+  const page = await browser.newPage();
+  const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];
+  await installApiMocks(page, affiliateUser, requests);
+
+  try {
+    await page.goto(`${baseUrl}/referral/dashboard`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByRole('heading', { name: 'Welcome, Browser Affiliate', exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Log out', exact: true }).click();
+    await page.waitForURL((url) => url.pathname === '/sign-in');
+    await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor({ state: 'visible' });
+    assert.ok(requests.some((request) => request.path === '/api/auth/logout' && request.method === 'POST'));
+  } finally {
+    await page.close();
+  }
+});
+
+test('affiliate dashboard logs out after 10 idle minutes and resets after activity', { timeout: 45_000 }, async () => {
+  const page = await browser.newPage();
+  const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];
+  await page.clock.install({ time: new Date('2026-12-08T12:00:00.000Z') });
+  await installApiMocks(page, affiliateUser, requests);
+
+  try {
+    await page.goto(`${baseUrl}/referral/dashboard`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByRole('heading', { name: 'Welcome, Browser Affiliate', exact: true }).waitFor({ state: 'visible' });
+    await page.clock.fastForward(9 * 60 * 1000);
+    await page.mouse.move(180, 160);
+    await page.clock.fastForward(9 * 60 * 1000);
+    await page.getByRole('heading', { name: 'Welcome, Browser Affiliate', exact: true }).waitFor({ state: 'visible' });
+    await page.clock.fastForward(60 * 1000);
+    await page.waitForURL((url) => url.pathname === '/sign-in');
+    await page.getByRole('status').getByText('You were logged out after 10 minutes of inactivity.', { exact: true })
+      .waitFor({ state: 'visible' });
+    assert.ok(requests.some((request) => request.path === '/api/auth/logout' && request.method === 'POST'));
   } finally {
     await page.close();
   }
