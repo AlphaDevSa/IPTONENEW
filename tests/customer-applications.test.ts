@@ -827,6 +827,7 @@ test('customers can request replacements without learning whether their details 
   const statements: { sql: string; values?: unknown[] }[] = [];
   let eligible = true;
   let failDelivery = false;
+  let failDatabaseOperation = false;
   let activeTokenHash = crypto.createHash('sha256').update('initial active token').digest('hex');
   let sentEmailCount = 0;
   let sentEmail: { email: string; reference: string; path: string; expiresAt: string } | undefined;
@@ -834,6 +835,9 @@ test('customers can request replacements without learning whether their details 
   const pool = {
     query: async (sql: string, values?: unknown[]) => {
       statements.push({ sql, values });
+      if (failDatabaseOperation && sql.includes('UPDATE customer_applications ca')) {
+        throw new Error('Test-only database failure.');
+      }
       if (sql.includes('INSERT INTO customer_application_link_deliveries')) {
         return { rows: [{ id: String(statements.length) }], rowCount: 1 };
       }
@@ -908,16 +912,27 @@ test('customers can request replacements without learning whether their details 
     assert.equal(sentEmailCount, sentEmailsBeforeMismatch);
     assert.equal(activeTokenHash, tokenHashBeforeMismatch);
 
+    const sentEmailsBeforeDatabaseFailure = sentEmailCount;
+    const deliveryAttemptsBeforeDatabaseFailure = statements.filter((statement) =>
+      statement.sql.includes('INSERT INTO customer_application_link_deliveries'),
+    ).length;
+    failDatabaseOperation = true;
+    const databaseFailure = await request();
+    failDatabaseOperation = false;
+    assert.equal(databaseFailure.status, matched.status);
+    assert.deepEqual(await databaseFailure.json(), matchedBody);
+    assert.equal(sentEmailCount, sentEmailsBeforeDatabaseFailure);
+    assert.equal(
+      statements.filter((statement) => statement.sql.includes('INSERT INTO customer_application_link_deliveries')).length,
+      deliveryAttemptsBeforeDatabaseFailure,
+    );
+
     failDelivery = true;
     const deliveryFailure = await request();
     assert.equal(deliveryFailure.status, matched.status);
     assert.deepEqual(await deliveryFailure.json(), matchedBody);
 
     failDelivery = false;
-    const unmatched = await request('customer@example.test', 'IPT-2026-999999');
-    assert.equal(unmatched.status, matched.status);
-    assert.deepEqual(await unmatched.json(), matchedBody);
-
     eligible = false;
     assert.equal((await request()).status, 202);
     assert.equal((await request()).status, 429);
