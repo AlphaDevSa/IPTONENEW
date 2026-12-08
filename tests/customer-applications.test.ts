@@ -12,7 +12,7 @@ import {
   createCustomerApplicationRouter,
 } from '../server/customerApplications';
 
-test('admin deletion removes the application and every encrypted document', {
+test('admin deletion removes the application, encrypted documents, and link delivery history', {
   skip: !process.env.DATABASE_URL,
 }, async () => {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -56,6 +56,14 @@ test('admin deletion removes the application and every encrypted document', {
     );
     applicationId = inserted.rows[0].id;
 
+    const deliveryAttempts = await pool.query(
+      `INSERT INTO customer_application_link_deliveries (application_id, source, delivery_status)
+       VALUES ($1, 'customer', 'sent'), ($1, 'admin', 'failed')
+       RETURNING id`,
+      [applicationId],
+    );
+    assert.equal(deliveryAttempts.rowCount, 2);
+
     const documentKeys = ['proofOfAddress', 'idDocument', 'companyRegistration'] as const;
     for (const documentKey of documentKeys) {
       const iv = crypto.randomBytes(12);
@@ -96,6 +104,14 @@ test('admin deletion removes the application and every encrypted document', {
       ],
     );
     otherApplicationId = otherInserted.rows[0].id;
+
+    const otherDeliveryAttempt = await pool.query(
+      `INSERT INTO customer_application_link_deliveries (application_id, source, delivery_status)
+       VALUES ($1, 'admin', 'sent')
+       RETURNING id`,
+      [otherApplicationId],
+    );
+    assert.equal(otherDeliveryAttempt.rowCount, 1);
 
     for (const documentKey of documentKeys) {
       const iv = crypto.randomBytes(12);
@@ -189,6 +205,14 @@ test('admin deletion removes the application and every encrypted document', {
       'SELECT document_key FROM customer_application_documents WHERE application_id = $1',
       [applicationId],
     );
+    const removedDeliveryAttempts = await pool.query(
+      'SELECT id FROM customer_application_link_deliveries WHERE application_id = $1',
+      [applicationId],
+    );
+    const retainedOtherDeliveryAttempts = await pool.query(
+      'SELECT id FROM customer_application_link_deliveries WHERE application_id = $1',
+      [otherApplicationId],
+    );
     const retainedOrder = await pool.query<{
       id: string;
       submitted_email: string;
@@ -203,6 +227,8 @@ test('admin deletion removes the application and every encrypted document', {
     );
     assert.equal(removedApplication.rowCount, 0);
     assert.equal(removedDocuments.rowCount, 0);
+    assert.equal(removedDeliveryAttempts.rowCount, 0);
+    assert.equal(retainedOtherDeliveryAttempts.rowCount, 1);
 
     const retainedOtherApplication = await pool.query(
       'SELECT id, application_data_encrypted FROM customer_applications WHERE id = $1',
