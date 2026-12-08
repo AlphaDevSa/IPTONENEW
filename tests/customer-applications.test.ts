@@ -431,24 +431,33 @@ test('admin can resend only an eligible link and the replacement keeps its order
   const statements: { sql: string; values?: unknown[] }[] = [];
   let eligible = true;
   let failDelivery = false;
+  const initialToken = Buffer.alloc(32, 7).toString('base64url');
+  let activeTokenHash = crypto.createHash('sha256').update(initialToken).digest('hex');
   let sentEmail: { email: string; reference: string; path: string; expiresAt: string } | undefined;
   const pool = {
     query: async (sql: string, values?: unknown[]) => {
       statements.push({ sql, values });
+      if (sql.includes('SELECT id FROM customer_applications')) {
+        const isValid = values?.[0] === activeTokenHash && values?.[1] === 'IPT-2026-000123';
+        return { rows: isValid ? [{ id: '123' }] : [], rowCount: isValid ? 1 : 0 };
+      }
       if (sql.includes('INSERT INTO customer_application_link_deliveries')) {
         return { rows: [{ id: String(statements.length) }], rowCount: 1 };
       }
       if (sql.includes('UPDATE customer_applications ca')) {
-        return eligible ? {
+        if (!eligible) return { rows: [], rowCount: 0 };
+        activeTokenHash = String(values?.[1]);
+        return {
           rows: [{ id: '123', order_reference: 'IPT-2026-000123', submitted_email: 'customer@example.test' }],
           rowCount: 1,
-        } : { rows: [], rowCount: 0 };
+        };
       }
       return { rows: [], rowCount: 0 };
     },
   } as unknown as Pool;
   const app = express();
   app.use(express.json());
+  app.use('/api/customer-applications', createCustomerApplicationRouter(pool));
   app.use('/api/admin/customer-applications', (request, _response, next) => {
     (request as Request & { authUser?: { role: 'admin' } }).authUser = { role: 'admin' };
     next();
@@ -465,8 +474,18 @@ test('admin can resend only an eligible link and the replacement keeps its order
   const address = server.address();
   assert.ok(address && typeof address === 'object');
   const origin = `http://127.0.0.1:${address.port}`;
+  const verifyToken = async (token: string) => {
+    const verification = await fetch(`${origin}/api/customer-applications/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, reference: 'IPT-2026-000123' }),
+    });
+    return (await verification.json() as { valid: boolean }).valid;
+  };
 
   try {
+    assert.equal(await verifyToken(initialToken), true);
+
     const response = await fetch(`${origin}/api/admin/customer-applications/123/resend`, { method: 'POST' });
     assert.equal(response.status, 200);
     const body = await response.json() as Record<string, unknown>;
@@ -484,6 +503,7 @@ test('admin can resend only an eligible link and the replacement keeps its order
     assert.ok(update);
     const token = new URL(sentEmail!.path, 'https://iptone.co.za').hash.slice(1).replace(/^token=/, '');
     assert.equal(update.values?.[1], crypto.createHash('sha256').update(token).digest('hex'));
+    assert.equal(await verifyToken(token), true);
     assert.ok((update.values?.[2] as Date).getTime() > Date.now());
     const deliveryInsert = statements.find((statement) => statement.sql.includes('INSERT INTO customer_application_link_deliveries'));
     assert.deepEqual(deliveryInsert?.values, ['123', 'admin']);
@@ -497,17 +517,29 @@ test('admin can resend only an eligible link and the replacement keeps its order
 
     eligible = true;
     failDelivery = true;
+    const priorToken = new URL(sentEmail!.path, 'https://iptone.co.za').hash.slice(1).replace(/^token=/, '');
+    assert.equal(await verifyToken(priorToken), true);
     const failedDelivery = await fetch(`${origin}/api/admin/customer-applications/123/resend`, { method: 'POST' });
     assert.equal(failedDelivery.status, 502);
     const failureBody = await failedDelivery.text();
     assert.match(failureBody, /previous link is no longer valid/i);
     const failedToken = new URL(sentEmail!.path, 'https://iptone.co.za').hash.slice(1).replace(/^token=/, '');
     assert.doesNotMatch(failureBody, new RegExp(failedToken));
+    assert.equal(await verifyToken(priorToken), false);
+    assert.equal(await verifyToken(failedToken), true);
+    assert.equal(activeTokenHash, crypto.createHash('sha256').update(failedToken).digest('hex'));
     assert.equal(statements.filter((statement) => statement.sql.includes('UPDATE customer_applications ca')).length, 3);
     assert.equal(statements.filter((statement) => statement.sql.includes('INSERT INTO customer_application_link_deliveries')).length, 2);
     assert.equal(statements.filter((statement) =>
       statement.sql.includes('INSERT INTO customer_application_link_deliveries'),
     )[1].values?.[1], 'admin');
+
+    assert.equal((await fetch(`${origin}/api/admin/customer-applications/123/resend`, { method: 'POST' })).status, 502);
+    assert.equal((await fetch(`${origin}/api/admin/customer-applications/123/resend`, { method: 'POST' })).status, 502);
+    const statementsBeforeRateLimit = statements.length;
+    const rateLimited = await fetch(`${origin}/api/admin/customer-applications/123/resend`, { method: 'POST' });
+    assert.equal(rateLimited.status, 429);
+    assert.equal(statements.length, statementsBeforeRateLimit);
   } finally {
     server.close();
     await once(server, 'close');
