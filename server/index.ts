@@ -103,7 +103,10 @@ app.use('/api/admin/submission-email-templates', createAdminSubmissionEmailRoute
 app.use('/api/admin/smtp-settings', createAdminSmtpSettingsRouter(pool));
 app.use('/api/form-submissions', createFormSubmissionRouter(pool));
 app.use('/api/admin/form-submissions', createAdminFormSubmissionRouter(pool));
-app.use('/api/customer-applications', createCustomerApplicationRouter(pool));
+app.use('/api/customer-applications', createCustomerApplicationRouter(
+  pool,
+  (email, invite) => sendCustomerApplicationInviteEmail(pool, email, invite),
+));
 app.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(
   pool,
   (email, invite) => sendCustomerApplicationInviteEmail(pool, email, invite),

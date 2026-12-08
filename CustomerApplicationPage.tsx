@@ -28,10 +28,38 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
   const [verified, setVerified] = useState(preview);
   const [applicantType, setApplicantType] = useState<'individual' | 'company'>(preview ? 'company' : 'individual');
   const [verifying, setVerifying] = useState(false);
+  const [replacementEmail, setReplacementEmail] = useState('');
+  const [requestingReplacement, setRequestingReplacement] = useState(false);
+  const [replacementRequested, setReplacementRequested] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [submittedReference, setSubmittedReference] = useState('');
+
+  const requestReplacement = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setRequestingReplacement(true);
+    setError('');
+    try {
+      const response = await fetch('/api/customer-applications/replacement', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          reference: reference.trim().toUpperCase(),
+          email: replacementEmail.trim(),
+        }),
+      });
+      if (!response.ok) {
+        setError('We could not process your request right now. Please try again later.');
+        return;
+      }
+      setReplacementRequested(true);
+    } catch {
+      setError('We could not process your request right now. Please try again later.');
+    } finally {
+      setRequestingReplacement(false);
+    }
+  };
 
   const verifyReference = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -96,17 +124,59 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
           </a>
           <h1 className="mt-6 text-3xl font-black sm:text-4xl">Complete your service application</h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-200">
-            This private form is available only through your one-time order link and matching reference number.
+            Your application is protected by a one-time link and matching order reference. Request a replacement below if you no longer have the link.
             Your information and documents are visible to IPT One administrators only.
           </p>
         </header>
 
         {!token ? (
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-            <h2 className="text-xl font-extrabold">Private link required</h2>
+            <h2 className="text-xl font-extrabold">Request a replacement application link</h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">
-              Open the one-time application link from your order confirmation. If you no longer have it, contact IPT One.
+              Enter your order reference and the email address used for the order. If they match a pending application, we’ll email you a replacement link.
             </p>
+            {replacementRequested ? (
+              <p role="status" className="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-900">
+                If the details match a pending application, we’ll email a replacement link. If it does not arrive, contact IPT One.
+              </p>
+            ) : (
+              <form onSubmit={requestReplacement} className="mt-5 max-w-md space-y-4">
+                <label className="block text-sm font-semibold">
+                  Order reference
+                  <input
+                    className={inputClass}
+                    required
+                    autoComplete="off"
+                    maxLength={40}
+                    value={reference}
+                    onChange={(event) => {
+                      setReference(event.target.value);
+                      setReplacementRequested(false);
+                    }}
+                    placeholder="IPT-2026-000123"
+                  />
+                </label>
+                <label className="block text-sm font-semibold">
+                  Order email address
+                  <input
+                    className={inputClass}
+                    type="email"
+                    autoComplete="email"
+                    maxLength={254}
+                    required
+                    value={replacementEmail}
+                    onChange={(event) => {
+                      setReplacementEmail(event.target.value);
+                      setReplacementRequested(false);
+                    }}
+                  />
+                </label>
+                {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+                <button type="submit" disabled={requestingReplacement} className="min-h-12 rounded-xl bg-blue-700 px-5 py-3 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50">
+                  {requestingReplacement ? 'Sending request…' : 'Email me a replacement link'}
+                </button>
+              </form>
+            )}
           </section>
         ) : submitted ? (
           <section className="rounded-2xl border border-emerald-200 bg-white p-6 shadow-sm sm:p-8">
@@ -139,6 +209,39 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
                 {verifying ? 'Checking reference…' : 'Continue'}
               </button>
             </form>
+            <div className="mt-6 border-t border-slate-200 pt-5">
+              <h3 className="font-bold">Lost or expired link?</h3>
+              <p className="mt-1 text-sm leading-6 text-slate-600">
+                Request a replacement using your order reference and the email address used for the order.
+              </p>
+              {replacementRequested ? (
+                <p role="status" className="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-900">
+                  If the details match a pending application, we’ll email a replacement link. If it does not arrive, contact IPT One.
+                </p>
+              ) : (
+                <form onSubmit={requestReplacement} className="mt-4 max-w-md space-y-4">
+                  <label className="block text-sm font-semibold">
+                    Order email address
+                    <input
+                      className={inputClass}
+                      type="email"
+                      autoComplete="email"
+                      maxLength={254}
+                      required
+                      value={replacementEmail}
+                      onChange={(event) => {
+                        setReplacementEmail(event.target.value);
+                        setReplacementRequested(false);
+                      }}
+                    />
+                  </label>
+                  {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+                  <button type="submit" disabled={requestingReplacement} className="min-h-12 rounded-xl bg-blue-700 px-5 py-3 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50">
+                    {requestingReplacement ? 'Sending request…' : 'Email me a replacement link'}
+                  </button>
+                </form>
+              )}
+            </div>
           </section>
         ) : (
           <form onSubmit={submitApplication} className="space-y-6">

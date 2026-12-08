@@ -276,10 +276,64 @@ const hasValidInvite = async (pool: Pool, token: string, reference: string) => {
   return result.rowCount === 1;
 };
 
-export function createCustomerApplicationRouter(pool: Pool) {
+export function createCustomerApplicationRouter(
+  pool: Pool,
+  sendInvite: (email: string, invite: CustomerApplicationInvite) => Promise<void> = async () => {
+    throw new Error('Customer application email delivery is not configured.');
+  },
+) {
   const router = Router();
   const verifyLimiter = createRateLimiter('customer-application-verify', 10, 10 * 60 * 1000);
   const submitLimiter = createRateLimiter('customer-application-submit', 5, 15 * 60 * 1000);
+  const replacementLimiter = createRateLimiter('customer-application-replacement', 5, 15 * 60 * 1000);
+
+  router.post('/replacement', replacementLimiter, async (request, response) => {
+    const reference = normalizeReference(request.body?.reference);
+    const email = typeof request.body?.email === 'string'
+      ? request.body.email.trim().toLowerCase().slice(0, 254)
+      : '';
+    const acknowledgement = {
+      message: 'If the details match a pending application, we’ll email a replacement link. If it does not arrive, contact IPT One.',
+    };
+    if (!/^IPT-\d{4}-\d{6,}$/.test(reference) || !emailPattern.test(email)) {
+      return response.status(202).json(acknowledgement);
+    }
+
+    const token = crypto.randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + CUSTOMER_APPLICATION_INVITE_DAYS * 24 * 60 * 60 * 1000);
+    try {
+      const result = await pool.query<{
+        order_reference: string;
+        submitted_email: string;
+      }>(
+        `UPDATE customer_applications ca
+         SET token_hash = $3, expires_at = $4
+         FROM form_submissions fs
+         WHERE fs.id = ca.order_submission_id
+           AND ca.order_reference = $1
+           AND LOWER(TRIM(fs.submitted_email)) = $2
+           AND ca.expires_at > NOW() AND ca.submitted_at IS NULL
+         RETURNING ca.order_reference, LOWER(TRIM(fs.submitted_email)) AS submitted_email`,
+        [reference, email, hashAccessToken(token), expiresAt],
+      );
+      const row = result.rows[0];
+      if (row?.submitted_email && emailPattern.test(row.submitted_email)) {
+        try {
+          await sendInvite(row.submitted_email, {
+            reference: row.order_reference,
+            path: makeApplicationPath(token),
+            expiresAt: expiresAt.toISOString(),
+          });
+        } catch {
+          console.warn('Customer application replacement email delivery failed.');
+        }
+      }
+      return response.status(202).json(acknowledgement);
+    } catch {
+      console.warn('Unable to process a customer application replacement request.');
+      return response.status(202).json(acknowledgement);
+    }
+  });
 
   router.post('/verify', verifyLimiter, async (request, response) => {
     const token = normalizeToken(request.body?.token);

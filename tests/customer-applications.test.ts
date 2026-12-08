@@ -396,6 +396,84 @@ test('admin can resend only an eligible link and the replacement keeps its order
   }
 });
 
+test('customers can request replacements without learning whether their details match', async () => {
+  const statements: { sql: string; values?: unknown[] }[] = [];
+  let eligible = true;
+  let failDelivery = false;
+  let sentEmail: { email: string; reference: string; path: string; expiresAt: string } | undefined;
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push({ sql, values });
+      if (!sql.includes('UPDATE customer_applications ca')) return { rows: [], rowCount: 0 };
+      return eligible ? {
+        rows: [{ order_reference: 'IPT-2026-000123', submitted_email: 'customer@example.test' }],
+        rowCount: 1,
+      } : { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/customer-applications', createCustomerApplicationRouter(
+    pool,
+    async (email, invite) => {
+      sentEmail = { email, ...invite };
+      if (failDelivery) throw new Error('Test-only email delivery failure.');
+    },
+  ));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const origin = `http://127.0.0.1:${address.port}`;
+  const request = () => fetch(`${origin}/api/customer-applications/replacement`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      reference: 'ipt-2026-000123',
+      email: ' Customer@Example.Test ',
+    }),
+  });
+
+  try {
+    const matched = await request();
+    assert.equal(matched.status, 202);
+    const matchedBody = await matched.json();
+    assert.deepEqual(matchedBody, {
+      message: 'If the details match a pending application, we’ll email a replacement link. If it does not arrive, contact IPT One.',
+    });
+    assert.equal(sentEmail?.email, 'customer@example.test');
+    assert.equal(sentEmail?.reference, 'IPT-2026-000123');
+    assert.match(sentEmail?.path || '', /^\/customer-application#token=[A-Za-z0-9_-]{43}$/);
+
+    const update = statements[0];
+    assert.match(update.sql, /LOWER\(TRIM\(fs\.submitted_email\)\) = \$2/);
+    assert.match(update.sql, /ca\.expires_at > NOW\(\) AND ca\.submitted_at IS NULL/);
+    assert.deepEqual(update.values?.slice(0, 2), ['IPT-2026-000123', 'customer@example.test']);
+    const token = new URL(sentEmail!.path, 'https://iptone.co.za').hash.slice(1).replace(/^token=/, '');
+    assert.equal(update.values?.[2], crypto.createHash('sha256').update(token).digest('hex'));
+    assert.ok((update.values?.[3] as Date).getTime() > Date.now());
+
+    failDelivery = true;
+    const deliveryFailure = await request();
+    assert.equal(deliveryFailure.status, matched.status);
+    assert.deepEqual(await deliveryFailure.json(), matchedBody);
+
+    failDelivery = false;
+    eligible = false;
+    const unmatched = await request();
+    assert.equal(unmatched.status, matched.status);
+    assert.deepEqual(await unmatched.json(), matchedBody);
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      assert.equal((await request()).status, 202);
+    }
+    assert.equal((await request()).status, 429);
+  } finally {
+    server.close();
+    await once(server, 'close');
+  }
+});
+
 test('replacement application email keeps the order reference and one-time link together', async () => {
   const previousUrl = process.env.SMTP_URL;
   const previousFrom = process.env.SMTP_FROM;

@@ -12,6 +12,7 @@ const publicApiRoutes = new Set([
   'POST /form-submissions/forward',
   'POST /order-emails/submit',
   'POST /customer-applications/verify',
+  'POST /customer-applications/replacement',
   'POST /customer-applications/submit',
 ]);
 
