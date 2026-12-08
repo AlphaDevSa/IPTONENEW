@@ -587,7 +587,10 @@ test('customers can request replacements without learning whether their details 
   const statements: { sql: string; values?: unknown[] }[] = [];
   let eligible = true;
   let failDelivery = false;
+  let activeTokenHash = crypto.createHash('sha256').update('initial active token').digest('hex');
+  let sentEmailCount = 0;
   let sentEmail: { email: string; reference: string; path: string; expiresAt: string } | undefined;
+  const savedEmail = 'customer@example.test';
   const pool = {
     query: async (sql: string, values?: unknown[]) => {
       statements.push({ sql, values });
@@ -595,7 +598,11 @@ test('customers can request replacements without learning whether their details 
         return { rows: [{ id: String(statements.length) }], rowCount: 1 };
       }
       if (!sql.includes('UPDATE customer_applications ca')) return { rows: [], rowCount: 0 };
-      return eligible ? {
+      const matchesSavedOrder = eligible
+        && values?.[0] === 'IPT-2026-000123'
+        && values?.[1] === savedEmail;
+      if (matchesSavedOrder) activeTokenHash = String(values?.[2]);
+      return matchesSavedOrder ? {
         rows: [{ id: '123', order_reference: 'IPT-2026-000123', submitted_email: 'customer@example.test' }],
         rowCount: 1,
       } : { rows: [], rowCount: 0 };
@@ -606,6 +613,7 @@ test('customers can request replacements without learning whether their details 
   app.use('/api/customer-applications', createCustomerApplicationRouter(
     pool,
     async (email, invite) => {
+      sentEmailCount += 1;
       sentEmail = { email, ...invite };
       if (failDelivery) throw new Error('Test-only email delivery failure.');
     },
@@ -615,14 +623,15 @@ test('customers can request replacements without learning whether their details 
   const address = server.address();
   assert.ok(address && typeof address === 'object');
   const origin = `http://127.0.0.1:${address.port}`;
-  const request = () => fetch(`${origin}/api/customer-applications/replacement`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      reference: 'ipt-2026-000123',
-      email: ' Customer@Example.Test ',
-    }),
-  });
+  const request = (email = ' Customer@Example.Test ', reference = 'ipt-2026-000123') =>
+    fetch(`${origin}/api/customer-applications/replacement`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        reference,
+        email,
+      }),
+    });
 
   try {
     const matched = await request();
@@ -642,6 +651,7 @@ test('customers can request replacements without learning whether their details 
     const token = new URL(sentEmail!.path, 'https://iptone.co.za').hash.slice(1).replace(/^token=/, '');
     assert.equal(update.values?.[2], crypto.createHash('sha256').update(token).digest('hex'));
     assert.ok((update.values?.[3] as Date).getTime() > Date.now());
+    assert.equal(activeTokenHash, update.values?.[2]);
     assert.deepEqual(
       statements.find((statement) => statement.sql.includes('INSERT INTO customer_application_link_deliveries'))?.values,
       ['123', 'customer'],
@@ -650,20 +660,26 @@ test('customers can request replacements without learning whether their details 
       statement.sql.includes('SET delivery_status = \'sent\''),
     ));
 
+    const tokenHashBeforeMismatch = activeTokenHash;
+    const sentEmailsBeforeMismatch = sentEmailCount;
+    const mismatchedEmail = await request('attacker@example.test');
+    assert.equal(mismatchedEmail.status, matched.status);
+    assert.deepEqual(await mismatchedEmail.json(), matchedBody);
+    assert.equal(sentEmailCount, sentEmailsBeforeMismatch);
+    assert.equal(activeTokenHash, tokenHashBeforeMismatch);
+
     failDelivery = true;
     const deliveryFailure = await request();
     assert.equal(deliveryFailure.status, matched.status);
     assert.deepEqual(await deliveryFailure.json(), matchedBody);
 
     failDelivery = false;
-    eligible = false;
-    const unmatched = await request();
+    const unmatched = await request('customer@example.test', 'IPT-2026-999999');
     assert.equal(unmatched.status, matched.status);
     assert.deepEqual(await unmatched.json(), matchedBody);
 
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      assert.equal((await request()).status, 202);
-    }
+    eligible = false;
+    assert.equal((await request()).status, 202);
     assert.equal((await request()).status, 429);
     assert.equal(statements.filter((statement) => statement.sql.includes('INSERT INTO customer_application_link_deliveries')).length, 2);
   } finally {
