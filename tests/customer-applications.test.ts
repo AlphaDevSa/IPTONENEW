@@ -18,11 +18,15 @@ test('admin deletion removes the application and every encrypted document', {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const suffix = crypto.randomUUID();
   const applicationData = crypto.randomBytes(48).toString('base64');
+  const otherApplicationData = crypto.randomBytes(48).toString('base64');
   const orderFields = { customerName: 'Application deletion regression', plan: 'Test plan' };
   let applicationId: string | undefined;
+  let otherApplicationId: string | undefined;
   let orderSubmissionId: string | undefined;
+  let otherOrderSubmissionId: string | undefined;
   const servers: ReturnType<typeof express.application.listen>[] = [];
   const encryptedDocuments = new Map<string, Buffer>();
+  const otherEncryptedDocuments = new Map<string, Buffer>();
   const closeServer = async (server: ReturnType<typeof express.application.listen>) => {
     server.close();
     await once(server, 'close');
@@ -64,6 +68,46 @@ test('admin deletion removes the application and every encrypted document', {
            (application_id, document_key, content_type, extension, byte_size, encrypted_content)
          VALUES ($1, $2, 'application/pdf', 'pdf', 32, $3)`,
         [applicationId, documentKey, encryptedContent],
+      );
+    }
+
+    const otherOrder = await pool.query<{ id: string }>(
+      `INSERT INTO form_submissions
+         (capture_token, form_name, source_path, submitted_email, fields, channel, delivery_status)
+       VALUES ($1, 'Other customer application deletion test', '/test/customer-application', $2, $3, 'order_email', 'sent')
+       RETURNING id::text AS id`,
+      [crypto.randomUUID(), `other-customer-${suffix}@example.test`, JSON.stringify({
+        customerName: 'Other customer',
+        plan: 'Other test plan',
+      })],
+    );
+    otherOrderSubmissionId = otherOrder.rows[0].id;
+
+    const otherInserted = await pool.query<{ id: string }>(
+      `INSERT INTO customer_applications
+         (order_submission_id, order_reference, form_key, token_hash, expires_at, application_data_encrypted)
+       VALUES ($1, $2, 'test-customer-application', $3, NOW() + INTERVAL '1 day', $4)
+       RETURNING id::text AS id`,
+      [
+        otherOrderSubmissionId,
+        `OTHER-TEST-${suffix}`,
+        crypto.createHash('sha256').update(`other-${suffix}`).digest('hex'),
+        otherApplicationData,
+      ],
+    );
+    otherApplicationId = otherInserted.rows[0].id;
+
+    for (const documentKey of documentKeys) {
+      const iv = crypto.randomBytes(12);
+      const cipher = crypto.createCipheriv('aes-256-gcm', crypto.randomBytes(32), iv);
+      const ciphertext = Buffer.concat([cipher.update(`other-encrypted-${documentKey}`), cipher.final()]);
+      const encryptedContent = Buffer.concat([iv, cipher.getAuthTag(), ciphertext]);
+      otherEncryptedDocuments.set(documentKey, encryptedContent);
+      await pool.query(
+        `INSERT INTO customer_application_documents
+           (application_id, document_key, content_type, extension, byte_size, encrypted_content)
+         VALUES ($1, $2, 'application/pdf', 'pdf', 32, $3)`,
+        [otherApplicationId, documentKey, encryptedContent],
       );
     }
 
@@ -159,6 +203,27 @@ test('admin deletion removes the application and every encrypted document', {
     );
     assert.equal(removedApplication.rowCount, 0);
     assert.equal(removedDocuments.rowCount, 0);
+
+    const retainedOtherApplication = await pool.query(
+      'SELECT id, application_data_encrypted FROM customer_applications WHERE id = $1',
+      [otherApplicationId],
+    );
+    const retainedOtherDocuments = await pool.query(
+      `SELECT document_key, encrypted_content FROM customer_application_documents
+       WHERE application_id = $1 ORDER BY document_key`,
+      [otherApplicationId],
+    );
+    assert.equal(retainedOtherApplication.rowCount, 1);
+    assert.equal(retainedOtherApplication.rows[0].application_data_encrypted, otherApplicationData);
+    assert.equal(retainedOtherDocuments.rowCount, documentKeys.length);
+    assert.deepEqual(
+      Object.fromEntries(retainedOtherDocuments.rows.map((document) => [
+        document.document_key,
+        (document.encrypted_content as Buffer).toString('hex'),
+      ])),
+      Object.fromEntries([...otherEncryptedDocuments].map(([key, value]) => [key, value.toString('hex')])),
+    );
+
     assert.equal(retainedOrder.rowCount, 1);
     assert.equal(retainedOrder.rows[0].id, orderSubmissionId);
     assert.equal(retainedOrder.rows[0].submitted_email, `customer-${suffix}@example.test`);
@@ -169,8 +234,14 @@ test('admin deletion removes the application and every encrypted document', {
     if (applicationId) {
       await pool.query('DELETE FROM customer_applications WHERE id = $1', [applicationId]).catch(() => undefined);
     }
+    if (otherApplicationId) {
+      await pool.query('DELETE FROM customer_applications WHERE id = $1', [otherApplicationId]).catch(() => undefined);
+    }
     if (orderSubmissionId) {
       await pool.query('DELETE FROM form_submissions WHERE id = $1', [orderSubmissionId]).catch(() => undefined);
+    }
+    if (otherOrderSubmissionId) {
+      await pool.query('DELETE FROM form_submissions WHERE id = $1', [otherOrderSubmissionId]).catch(() => undefined);
     }
     await pool.end();
   }
