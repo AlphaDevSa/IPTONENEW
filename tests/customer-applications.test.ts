@@ -119,13 +119,17 @@ test('admin deletion removes the application, encrypted documents, and link deli
     );
     otherApplicationId = otherInserted.rows[0].id;
 
-    const otherDeliveryAttempt = await pool.query(
+    const otherDeliveryAttempts = await pool.query<{
+      id: string;
+      source: string;
+      delivery_status: string;
+    }>(
       `INSERT INTO customer_application_link_deliveries (application_id, source, delivery_status)
-       VALUES ($1, 'admin', 'sent')
-       RETURNING id`,
+       VALUES ($1, 'admin', 'sent'), ($1, 'customer', 'failed')
+       RETURNING id::text AS id, source, delivery_status`,
       [otherApplicationId],
     );
-    assert.equal(otherDeliveryAttempt.rowCount, 1);
+    assert.equal(otherDeliveryAttempts.rowCount, 2);
 
     for (const documentKey of documentKeys) {
       const iv = crypto.randomBytes(12);
@@ -223,8 +227,15 @@ test('admin deletion removes the application, encrypted documents, and link deli
       'SELECT id FROM customer_application_link_deliveries WHERE application_id = $1',
       [applicationId],
     );
-    const retainedOtherDeliveryAttempts = await pool.query(
-      'SELECT id FROM customer_application_link_deliveries WHERE application_id = $1',
+    const retainedOtherDeliveryAttempts = await pool.query<{
+      id: string;
+      source: string;
+      delivery_status: string;
+    }>(
+      `SELECT id::text AS id, source, delivery_status
+       FROM customer_application_link_deliveries
+       WHERE application_id = $1
+       ORDER BY id`,
       [otherApplicationId],
     );
     const retainedOrder = await pool.query<{
@@ -242,7 +253,12 @@ test('admin deletion removes the application, encrypted documents, and link deli
     assert.equal(removedApplication.rowCount, 0);
     assert.equal(removedDocuments.rowCount, 0);
     assert.equal(removedDeliveryAttempts.rowCount, 0);
-    assert.equal(retainedOtherDeliveryAttempts.rowCount, 1);
+    const byId = (left: { id: string }, right: { id: string }) =>
+      BigInt(left.id) < BigInt(right.id) ? -1 : BigInt(left.id) > BigInt(right.id) ? 1 : 0;
+    assert.deepEqual(
+      [...retainedOtherDeliveryAttempts.rows].sort(byId),
+      [...otherDeliveryAttempts.rows].sort(byId),
+    );
 
     const retainedOtherApplication = await pool.query(
       'SELECT id, application_data_encrypted FROM customer_applications WHERE id = $1',
