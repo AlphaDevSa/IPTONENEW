@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { once } from 'node:events';
 import express from 'express';
 import type { Request } from 'express';
 import type { Pool } from 'pg';
 import test from 'node:test';
+import { sendCustomerApplicationInviteEmail } from '../server/email';
 import {
   createAdminCustomerApplicationsRouter,
   createCustomerApplicationInvite,
@@ -187,5 +189,119 @@ test('order application links are one-use and encrypt details and downloadable d
     await once(server, 'close');
     if (originalSecret === undefined) delete process.env.SESSION_SECRET;
     else process.env.SESSION_SECRET = originalSecret;
+  }
+});
+
+test('admin can resend only an eligible link and the replacement keeps its order reference private', async () => {
+  const statements: { sql: string; values?: unknown[] }[] = [];
+  let eligible = true;
+  let failDelivery = false;
+  let sentEmail: { email: string; reference: string; path: string; expiresAt: string } | undefined;
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push({ sql, values });
+      if (sql.includes('UPDATE customer_applications ca')) {
+        return eligible ? {
+          rows: [{ order_reference: 'IPT-2026-000123', submitted_email: 'customer@example.test' }],
+          rowCount: 1,
+        } : { rows: [], rowCount: 0 };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin/customer-applications', (request, _response, next) => {
+    (request as Request & { authUser?: { role: 'admin' } }).authUser = { role: 'admin' };
+    next();
+  });
+  app.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(
+    pool,
+    async (email, invite) => {
+      sentEmail = { email, ...invite };
+      if (failDelivery) throw new Error('Test-only email delivery failure.');
+    },
+  ));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const origin = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${origin}/api/admin/customer-applications/123/resend`, { method: 'POST' });
+    assert.equal(response.status, 200);
+    const body = await response.json() as Record<string, unknown>;
+    assert.deepEqual(body, {
+      sent: true,
+      reference: 'IPT-2026-000123',
+      expiresAt: sentEmail?.expiresAt,
+    });
+    assert.equal(sentEmail?.email, 'customer@example.test');
+    assert.equal(sentEmail?.reference, 'IPT-2026-000123');
+    assert.match(sentEmail?.path || '', /^\/customer-application#token=[A-Za-z0-9_-]{43}$/);
+    assert.equal(Object.hasOwn(body, 'token'), false);
+
+    const update = statements.find((statement) => statement.sql.includes('UPDATE customer_applications ca'));
+    assert.ok(update);
+    const token = new URL(sentEmail!.path, 'https://iptone.co.za').hash.slice(1).replace(/^token=/, '');
+    assert.equal(update.values?.[1], crypto.createHash('sha256').update(token).digest('hex'));
+    assert.ok((update.values?.[2] as Date).getTime() > Date.now());
+
+    eligible = false;
+    const denied = await fetch(`${origin}/api/admin/customer-applications/123/resend`, { method: 'POST' });
+    assert.equal(denied.status, 409);
+    assert.equal(sentEmail?.reference, 'IPT-2026-000123');
+
+    eligible = true;
+    failDelivery = true;
+    const failedDelivery = await fetch(`${origin}/api/admin/customer-applications/123/resend`, { method: 'POST' });
+    assert.equal(failedDelivery.status, 502);
+    const failureBody = await failedDelivery.text();
+    assert.match(failureBody, /previous link is no longer valid/i);
+    const failedToken = new URL(sentEmail!.path, 'https://iptone.co.za').hash.slice(1).replace(/^token=/, '');
+    assert.doesNotMatch(failureBody, new RegExp(failedToken));
+    assert.equal(statements.filter((statement) => statement.sql.includes('UPDATE customer_applications ca')).length, 3);
+  } finally {
+    server.close();
+    await once(server, 'close');
+  }
+});
+
+test('replacement application email keeps the order reference and one-time link together', async () => {
+  const previousUrl = process.env.SMTP_URL;
+  const previousFrom = process.env.SMTP_FROM;
+  process.env.SMTP_URL = 'smtp://mailer@example.test:password@mail.example.test:587';
+  process.env.SMTP_FROM = 'mailer@example.test';
+  let message: { to: string; subject: string; html: string } | undefined;
+  let closed = false;
+  const pool = {
+    query: async () => ({ rows: [], rowCount: 0 }),
+  } as unknown as Pool;
+  try {
+    await sendCustomerApplicationInviteEmail(
+      pool,
+      'customer@example.test',
+      {
+        reference: 'IPT-2026-000123',
+        path: '/customer-application#token=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG',
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      },
+      (() => ({
+        sendMail: async (mail: { to: string; subject: string; html: string }) => { message = mail; },
+        close: () => { closed = true; },
+      })) as never,
+    );
+    assert.equal(message?.to, 'customer@example.test');
+    assert.match(message?.subject || '', /IPT-2026-000123/);
+    assert.match(message?.html || '', /IPT-2026-000123/);
+    assert.match(message?.html || '', /https:\/\/iptone\.co\.za\/customer-application#token=/);
+    assert.match(message?.html || '', /expires in 30 days/);
+    assert.equal(closed, true);
+  } finally {
+    if (previousUrl === undefined) delete process.env.SMTP_URL;
+    else process.env.SMTP_URL = previousUrl;
+    if (previousFrom === undefined) delete process.env.SMTP_FROM;
+    else process.env.SMTP_FROM = previousFrom;
   }
 });

@@ -374,8 +374,14 @@ export function createCustomerApplicationRouter(pool: Pool) {
   return router;
 }
 
-export function createAdminCustomerApplicationsRouter(pool: Pool) {
+export function createAdminCustomerApplicationsRouter(
+  pool: Pool,
+  sendInvite: (email: string, invite: CustomerApplicationInvite) => Promise<void> = async () => {
+    throw new Error('Customer application email delivery is not configured.');
+  },
+) {
   const router = Router();
+  const resendLimiter = createRateLimiter('admin-customer-application-resend', 5, 15 * 60 * 1000);
   router.use(requireAdmin);
 
   router.get('/', async (_request, response) => {
@@ -449,6 +455,58 @@ export function createAdminCustomerApplicationsRouter(pool: Pool) {
       });
     } catch {
       response.status(500).json({ error: 'Unable to load customer application details.' });
+    }
+  });
+
+  router.post('/:id/resend', resendLimiter, async (request, response) => {
+    const applicationId = Array.isArray(request.params.id) ? request.params.id[0] : request.params.id;
+    if (!/^\d+$/.test(applicationId)) return response.status(400).json({ error: 'Invalid application record.' });
+
+    const token = crypto.randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + CUSTOMER_APPLICATION_INVITE_DAYS * 24 * 60 * 60 * 1000);
+    try {
+      const result = await pool.query<{
+        order_reference: string;
+        submitted_email: string | null;
+      }>(
+        `UPDATE customer_applications ca
+         SET token_hash = $2, expires_at = $3
+         FROM form_submissions fs
+         WHERE ca.id = $1 AND fs.id = ca.order_submission_id
+           AND ca.expires_at > NOW() AND ca.submitted_at IS NULL
+         RETURNING ca.order_reference, fs.submitted_email`,
+        [applicationId, hashAccessToken(token), expiresAt],
+      );
+      const row = result.rows[0];
+      if (!row) {
+        return response.status(409).json({
+          error: 'Only pending, unexpired applications can receive a replacement link.',
+        });
+      }
+      if (!row.submitted_email || !emailPattern.test(row.submitted_email)) {
+        console.warn('Customer application replacement link has no valid customer email.');
+        return response.status(502).json({
+          error: 'The replacement link was created, but the customer email address is unavailable. The previous link is no longer valid.',
+        });
+      }
+
+      const invite = {
+        reference: row.order_reference,
+        path: makeApplicationPath(token),
+        expiresAt: expiresAt.toISOString(),
+      };
+      try {
+        await sendInvite(row.submitted_email, invite);
+      } catch {
+        console.warn('Customer application replacement email delivery failed.');
+        return response.status(502).json({
+          error: 'The replacement link was created, but email delivery failed. The previous link is no longer valid. Try resending again.',
+        });
+      }
+      return response.json({ sent: true, reference: row.order_reference, expiresAt: expiresAt.toISOString() });
+    } catch {
+      console.warn('Unable to create a customer application replacement link.');
+      return response.status(500).json({ error: 'Unable to resend the customer application link.' });
     }
   });
 

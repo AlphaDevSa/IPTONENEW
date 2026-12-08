@@ -57,6 +57,8 @@ const AdminCustomerApplications: React.FC = () => {
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [notice, setNotice] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -109,6 +111,30 @@ const AdminCustomerApplications: React.FC = () => {
     }
   };
 
+  const resendApplication = async () => {
+    if (!selected) return;
+    const confirmed = window.confirm(
+      `Send a replacement application link to ${selected.customerEmail}? The current link will stop working immediately.`,
+    );
+    if (!confirmed) return;
+    setResending(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await referralApi<{ sent: true; reference: string; expiresAt: string }>(
+        `/api/admin/customer-applications/${selected.id}/resend`,
+        { method: 'POST' },
+      );
+      setSelected((current) => current ? { ...current, expiresAt: result.expiresAt } : current);
+      setNotice(`A replacement link was emailed to ${selected.customerEmail}. The previous link is no longer valid.`);
+      await load();
+    } catch (resendError) {
+      setError(resendError instanceof Error ? resendError.message : 'Unable to resend the application link.');
+    } finally {
+      setResending(false);
+    }
+  };
+
   const submittedCount = applications.filter((application) => application.submittedAt).length;
   const waitingCount = applications.filter((application) => !application.submittedAt && new Date(application.expiresAt).getTime() > Date.now()).length;
 
@@ -131,6 +157,7 @@ const AdminCustomerApplications: React.FC = () => {
       </header>
 
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
+      {notice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <div className={panelClass}><p className="text-xs font-bold uppercase tracking-wide text-slate-500">All links</p><p className="mt-2 text-3xl font-black">{applications.length}</p></div>
@@ -251,9 +278,16 @@ const AdminCustomerApplications: React.FC = () => {
 
             <div className="mt-7 flex flex-wrap justify-between gap-3 border-t border-slate-200 pt-5">
               <p className="self-center text-xs text-slate-500">Created {dateLabel(selected.createdAt)}</p>
-              <button type="button" onClick={() => void deleteApplication()} disabled={deleting} className="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">
-                {deleting ? 'Deleting record and files…' : 'Delete application and files'}
-              </button>
+              <div className="flex flex-wrap justify-end gap-2">
+                {selected.customerEmail && statusFor(selected).label === 'Awaiting customer' && (
+                  <button type="button" onClick={() => void resendApplication()} disabled={resending || deleting} className={buttonClass}>
+                    {resending ? 'Sending replacement…' : 'Resend application link'}
+                  </button>
+                )}
+                <button type="button" onClick={() => void deleteApplication()} disabled={deleting || resending} className="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                  {deleting ? 'Deleting record and files…' : 'Delete application and files'}
+                </button>
+              </div>
             </div>
           </section>
         </div>
