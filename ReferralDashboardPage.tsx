@@ -240,79 +240,47 @@ const ReferralDashboardPage: React.FC = () => {
           ))}
         </div>
 
-        <div className="mt-8 grid gap-6 lg:grid-cols-2">
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-xl font-extrabold text-slate-950">Your saved referral link</h2>
-            <p className="mt-2 text-sm text-slate-600">Share this link to record visits and enquiries from your referrals when your account is active.</p>
-            <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-              <input aria-label="Referral link" readOnly value={referralLink} className={fieldClass} />
-              <button onClick={() => void copyLink(referralLink, 'Saved', data.profile?.landing_path || '/')} className="shrink-0 rounded-xl bg-blue-700 px-5 py-3 font-bold text-white hover:bg-blue-800">Copy link</button>
-            </div>
-            <p className="mt-3 text-xs text-slate-500">Code: <strong>{data.profile.referral_code}</strong></p>
-            <form onSubmit={saveLandingPage} className="mt-5 border-t border-slate-100 pt-5">
-              <label className={labelClass}>Landing page
-                <select
-                  className={fieldClass}
-                  value={selectedLandingPath}
-                  onChange={(event) => setSelectedLandingPath(event.target.value)}
-                >
-                  {affiliateLandingPages.map((page) => (
-                    <option key={page.path} value={page.path}>{page.label}</option>
-                  ))}
-                </select>
-              </label>
-              <p className="mt-2 text-xs text-slate-500">Choose where visitors land. Your IPT One domain and referral tracking code stay on the link.</p>
-              <button
-                type="submit"
-                disabled={saving || selectedLandingPath === (data.profile.landing_path || '/')}
-                className="mt-4 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {saving ? 'Saving…' : 'Save landing page'}
-              </button>
-            </form>
-            <div className="mt-6 border-t border-slate-100 pt-5">
-              <h3 className="text-lg font-extrabold text-slate-950">Links for every destination</h3>
-              <p className="mt-2 text-sm text-slate-600">Choose the page that best fits your audience. Each link uses your referral code and the IPT One website.</p>
-              <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
-                <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
-                  <thead className="bg-slate-50 text-slate-600">
-                    <tr><th className="px-4 py-3">Destination</th><th className="px-4 py-3">Referral link</th><th className="px-4 py-3">Copy</th></tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {affiliateLandingPages.map((page) => {
-                      const link = affiliateTrackedUrl(page.path, data.profile!.referral_code);
-                      return <tr key={page.path}>
-                        <td className="whitespace-nowrap px-4 py-3">
-                          <span className="font-semibold text-slate-900">{page.label}</span>
-                          <span className="ml-2 text-xs text-slate-500">{page.path}</span>
-                        </td>
-                        <td className="min-w-[300px] px-4 py-3">
-                          <input aria-label={`Referral link: ${page.label}`} className={fieldClass} readOnly value={link} />
-                        </td>
-                        <td className="px-4 py-3">
-                          <button type="button" className="whitespace-nowrap font-bold text-blue-700 underline" onClick={() => void copyLink(link, page.label, page.path)}>
-                            {copiedLandingPath === page.path ? 'Copied' : `Copy ${page.label} link`}
-                          </button>
-                        </td>
-                      </tr>;
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </section>
+        <form onSubmit={saveProfile} className="mt-8 max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 className="text-xl font-extrabold text-slate-950">Referral profile</h2>
+          <p className="mt-2 text-sm text-slate-600">Update the contact information attached to your partner account.</p>
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <label className={labelClass}>Full name<input className={fieldClass} required maxLength={120} value={profileForm.displayName} onChange={(e) => setProfileForm({ ...profileForm, displayName: e.target.value })} /></label>
+            <label className={labelClass}>Business name<input className={fieldClass} maxLength={120} value={profileForm.companyName} onChange={(e) => setProfileForm({ ...profileForm, companyName: e.target.value })} /></label>
+            <label className={labelClass}>WhatsApp number<TelephoneInput className={fieldClass} value={profileForm.phone} onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })} aria-invalid={!!error} /></label>
+          </div>
+          <button disabled={saving} className="mt-5 rounded-xl bg-slate-900 px-5 py-3 font-bold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save profile'}</button>
+        </form>
 
-          <form onSubmit={saveProfile} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-xl font-extrabold text-slate-950">Referral profile</h2>
-            <p className="mt-2 text-sm text-slate-600">Update the contact information attached to your partner account.</p>
-            <div className="mt-5 grid gap-4">
-              <label className={labelClass}>Full name<input className={fieldClass} required maxLength={120} value={profileForm.displayName} onChange={(e) => setProfileForm({ ...profileForm, displayName: e.target.value })} /></label>
-              <label className={labelClass}>Business name<input className={fieldClass} maxLength={120} value={profileForm.companyName} onChange={(e) => setProfileForm({ ...profileForm, companyName: e.target.value })} /></label>
-              <label className={labelClass}>WhatsApp number<TelephoneInput className={fieldClass} value={profileForm.phone} onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })} aria-invalid={!!error} /></label>
-            </div>
-            <button disabled={saving} className="mt-5 rounded-xl bg-slate-900 px-5 py-3 font-bold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save profile'}</button>
+        <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 className="text-xl font-extrabold text-slate-950">Your saved referral link</h2>
+          <p className="mt-2 text-sm text-slate-600">Share this link to record visits and enquiries from your referrals when your account is active.</p>
+          <div className="mt-4 flex min-w-0 flex-col gap-3 sm:flex-row">
+            <input aria-label="Referral link" readOnly value={referralLink} className={`${fieldClass} min-w-0 sm:flex-1`} />
+            <button onClick={() => void copyLink(referralLink, 'Saved', data.profile?.landing_path || '/')} className="shrink-0 rounded-xl bg-blue-700 px-5 py-3 font-bold text-white hover:bg-blue-800">Copy link</button>
+          </div>
+          <p className="mt-3 text-xs text-slate-500">Code: <strong>{data.profile.referral_code}</strong></p>
+          <form onSubmit={saveLandingPage} className="mt-5 border-t border-slate-100 pt-5">
+            <label className={labelClass}>Landing page
+              <select
+                className={fieldClass}
+                value={selectedLandingPath}
+                onChange={(event) => setSelectedLandingPath(event.target.value)}
+              >
+                {affiliateLandingPages.map((page) => (
+                  <option key={page.path} value={page.path}>{page.label}</option>
+                ))}
+              </select>
+            </label>
+            <p className="mt-2 text-xs text-slate-500">Choose where visitors land. Your IPT One domain and referral tracking code stay on the link.</p>
+            <button
+              type="submit"
+              disabled={saving || selectedLandingPath === (data.profile.landing_path || '/')}
+              className="mt-4 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving ? 'Saving…' : 'Save landing page'}
+            </button>
           </form>
-        </div>
+        </section>
 
         <div className="mt-8 grid gap-6 lg:grid-cols-2">
           <form onSubmit={saveBank} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -350,6 +318,37 @@ const ReferralDashboardPage: React.FC = () => {
             </div>
           </section>
         </div>
+
+        <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 className="text-xl font-extrabold text-slate-950">Links for every destination</h2>
+          <p className="mt-2 text-sm text-slate-600">Choose the page that best fits your audience. Each link uses your referral code and the IPT One website.</p>
+          <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
+            <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
+              <thead className="bg-slate-50 text-slate-600">
+                <tr><th className="px-4 py-3">Destination</th><th className="px-4 py-3">Referral link</th><th className="px-4 py-3">Copy</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {affiliateLandingPages.map((page) => {
+                  const link = affiliateTrackedUrl(page.path, data.profile!.referral_code);
+                  return <tr key={page.path}>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <span className="font-semibold text-slate-900">{page.label}</span>
+                      <span className="ml-2 text-xs text-slate-500">{page.path}</span>
+                    </td>
+                    <td className="min-w-[300px] px-4 py-3">
+                      <input aria-label={`Referral link: ${page.label}`} className={fieldClass} readOnly value={link} />
+                    </td>
+                    <td className="px-4 py-3">
+                      <button type="button" className="whitespace-nowrap font-bold text-blue-700 underline" onClick={() => void copyLink(link, page.label, page.path)}>
+                        {copiedLandingPath === page.path ? 'Copied' : `Copy ${page.label} link`}
+                      </button>
+                    </td>
+                  </tr>;
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
     </section>
   );

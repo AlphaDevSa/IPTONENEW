@@ -435,7 +435,9 @@ test('affiliate dashboard profile, link, and bank forms submit their values', { 
     const forms = page.locator('form');
     assert.equal(await forms.count(), 3);
 
-    const landingForm = forms.nth(0);
+    const profileForm = forms.nth(0);
+    assert.equal(await profileForm.getByRole('heading', { name: 'Referral profile', exact: true }).count(), 1);
+    const landingForm = forms.nth(1);
     const landingSelect = landingForm.locator('select');
     const landingLabel = (await landingSelect.locator('option').nth(1).innerText()).trim();
     const landingPath = await chooseNativeOptionByLabel(landingSelect, landingLabel);
@@ -461,7 +463,6 @@ test('affiliate dashboard profile, link, and bank forms submit their values', { 
       await page.getByRole('status').getByText(`${destination.label} referral link copied.`, { exact: true }).waitFor({ state: 'visible' });
     }
 
-    const profileForm = forms.nth(1);
     await profileForm.getByLabel('Full name').fill('Updated Browser Affiliate');
     await profileForm.getByLabel('Business name').fill('Updated Test Co');
     await profileForm.getByLabel('WhatsApp number').fill('0105550111');
@@ -477,6 +478,13 @@ test('affiliate dashboard profile, link, and bank forms submit their values', { 
     await bankForm.getByRole('button', { name: 'Save bank details', exact: true }).click();
     await page.getByRole('status').getByText('Your payout details have been saved securely.', { exact: true })
       .waitFor({ state: 'visible' });
+
+    const destinationLinksHeading = page.getByRole('heading', { name: 'Links for every destination', exact: true });
+    assert.equal(await destinationLinksHeading.count(), 1);
+    assert.ok(await destinationLinksHeading.evaluate((node) => {
+      const commissionHeading = [...document.querySelectorAll('h2')].find((heading) => heading.textContent?.trim() === 'Commission history');
+      return Boolean(commissionHeading && (commissionHeading.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING));
+    }));
 
     assert.deepEqual(requests.find((request) => request.path === '/api/referrals/me/landing-page')?.body, { landingPath });
     assert.deepEqual(requests.find((request) => request.path === '/api/referrals/me/profile')?.body, {
