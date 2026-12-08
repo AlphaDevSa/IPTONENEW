@@ -15,19 +15,17 @@ import {
 import { buildOrderEmailVariables, createOrderEmailRouter } from '../server/email';
 import { createSmtpTransporter } from '../server/smtpSettings';
 
-test('every default customer order email includes the requested contact footer', () => {
+test('every default customer order email has the contact footer without the outdated details request', () => {
   for (const form of orderEmailCatalog) {
     const template = defaultOrderEmailTemplate(form.key, 'customer');
     assert.ok(template.htmlBody.includes('admin@iptone.co.za'), form.key);
     assert.ok(template.htmlBody.includes('0735491101'), form.key);
     assert.ok(template.htmlBody.includes('0836000152'), form.key);
-    assert.ok(template.htmlBody.includes('reply to this email'), form.key);
-    assert.ok(template.htmlBody.includes('We still require some additional information from you:'), form.key);
-    assert.ok(template.htmlBody.includes('Physical Address:'), form.key);
-    assert.ok(template.htmlBody.includes('ID Number/Passport Number:'), form.key);
-    assert.ok(template.htmlBody.includes('Email Address:'), form.key);
-    assert.ok(template.htmlBody.includes('Phone Number:'), form.key);
-    assert.ok(template.htmlBody.includes('Please reply to this email with the above information.'), form.key);
+    assert.ok(template.htmlBody.includes('If you have questions, reply to this email'), form.key);
+    assert.doesNotMatch(template.htmlBody, /We still require some additional information from you:/, form.key);
+    assert.doesNotMatch(template.htmlBody, /Physical Address:/, form.key);
+    assert.doesNotMatch(template.htmlBody, /ID Number\/Passport Number:/, form.key);
+    assert.doesNotMatch(template.htmlBody, /Please reply to this email with the above information\./, form.key);
     assert.ok(template.htmlBody.includes('align="center"'), form.key);
     assert.ok(template.htmlBody.includes('href="https://wa.me/27735491101"'), form.key);
     assert.ok(template.htmlBody.includes('href="https://wa.me/27836000152"'), form.key);
@@ -48,9 +46,25 @@ test('saved customer templates replace the previous footer without duplicating i
   assert.ok(updated.includes('admin@iptone.co.za'));
   assert.ok(updated.includes('0735491101'));
   assert.ok(updated.includes('0836000152'));
-  assert.ok(updated.includes('Please reply to this email with the above information.'));
+  assert.doesNotMatch(updated, /We still require some additional information from you:/);
+  assert.doesNotMatch(updated, /Physical Address:/);
+  assert.doesNotMatch(updated, /ID Number\/Passport Number:/);
+  assert.doesNotMatch(updated, /Please reply to this email with the above information\./);
   assert.ok(!updated.includes('IPT One Telecoms ·'));
   assert.equal((repeated.match(/data-iptone-customer-footer="true"/g) || []).length, 1);
+});
+
+test('saved customer templates discard the outdated details request even outside the footer marker', () => {
+  const outdatedRequest = `<p>We still require some additional information from you:</p>
+    <p>Physical Address:</p><p>ID Number/Passport Number:</p><p>Email Address:</p>
+    <p>Phone Number:</p><p>Please reply to this email with the above information.</p>`;
+  const updated = ensureCustomerOrderEmailFooter(`<html><body><main>${outdatedRequest}</main>${customerOrderEmailFooter}</body></html>`);
+
+  assert.doesNotMatch(updated, /We still require some additional information from you:/);
+  assert.doesNotMatch(updated, /Physical Address:/);
+  assert.doesNotMatch(updated, /ID Number\/Passport Number:/);
+  assert.match(updated, /admin@iptone\.co\.za/);
+  assert.match(updated, /0735491101/);
 });
 
 test('sales email defaults keep their existing site footer', () => {
@@ -306,8 +320,17 @@ test('order endpoint delivers validated new-number details to sales and customer
     assert.ok(sent.some(({ to }) => to === 'customer@example.test'));
     const customerEmail = sent.find(({ to }) => to === 'customer@example.test');
     assert.ok(customerEmail?.html.includes(result.applicationReference));
+    assert.ok(customerEmail?.html.includes('Complete your service application'));
+    assert.ok(customerEmail?.html.includes('This private link expires after 3 business days.'));
     assert.ok(customerEmail?.html.includes('Open one-time application'));
     assert.ok(customerEmail?.html.includes(`https://iptone.co.za${result.applicationPath}`));
+    assert.doesNotMatch(customerEmail?.html || '', /We still require some additional information from you:/);
+    assert.doesNotMatch(customerEmail?.html || '', /Physical Address:/);
+    assert.ok(
+      (customerEmail?.html.indexOf('Complete your service application') ?? -1)
+      < (customerEmail?.html.indexOf('If you have questions, reply to this email') ?? -1),
+      'the application section should appear before the contact footer',
+    );
     const salesEmail = sent.find(({ to }) => to === 'sales@example.test');
     assert.ok(salesEmail?.html.includes(result.applicationReference));
     assert.ok(!salesEmail?.html.includes('customer-application#token='));

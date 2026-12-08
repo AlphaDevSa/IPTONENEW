@@ -6,6 +6,7 @@ import { createRateLimiter, requireAdmin, type AuthRequest, type AuthUser } from
 import {
   defaultOrderEmailTemplate,
   buildCustomerOrderEmailSummary,
+  ensureCustomerApplicationEmailBlock,
   ensureCustomerOrderEmailFooter,
   ensureCustomerOrderEmailSummary,
   ensureSalesOrderEmailFields,
@@ -152,18 +153,6 @@ const renderOrderTemplate = (value: string, variables: Record<string, string>, h
 const ensureSalesOrderReference = (html: string, reference: string) => {
   const block = `<p data-iptone-order-reference="true" style="margin:18px 0 0;padding:12px 14px;border:1px solid #dbeafe;border-radius:8px;background:#f8fbff;color:#172033;font-size:14px"><strong>Order reference:</strong> ${escapeHtml(reference)}</p>`;
   const marker = /<p[^>]*data-iptone-order-reference=["']true["'][\s\S]*?<\/p>/i;
-  if (marker.test(html)) return html.replace(marker, block);
-  return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${block}</body>`) : `${html}${block}`;
-};
-
-const ensureCustomerApplicationLink = (html: string, reference: string, applicationUrl: string) => {
-  const block = `<div data-iptone-customer-application="true" style="margin:20px auto;max-width:600px;padding:20px 24px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;font-family:Arial,sans-serif;color:#172033">
-    <h2 style="margin:0 0 8px;font-size:18px">Complete your service application</h2>
-    <p style="margin:0 0 8px;line-height:1.6">Use order reference <strong>${escapeHtml(reference)}</strong> to complete your final application.</p>
-    <p style="margin:0"><a href="${escapeHtml(applicationUrl)}" style="display:inline-block;padding:12px 18px;border-radius:8px;background:#07539b;color:#ffffff;font-weight:bold;text-decoration:none">Open one-time application</a></p>
-    <p style="margin:12px 0 0;color:#475569;font-size:13px;line-height:1.5">This private link expires after ${CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS} business days. You can reopen it before submitting; after a successful submission, the application is locked.</p>
-  </div>`;
-  const marker = /<div[^>]*data-iptone-customer-application=["']true["'][\s\S]*?<\/div>/i;
   if (marker.test(html)) return html.replace(marker, block);
   return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${block}</body>`) : `${html}${block}`;
 };
@@ -639,10 +628,10 @@ export function createOrderEmailRouter(
         variables.fields_html,
       ), applicationInvite.reference);
       const customerSubject = renderOrderTemplate(customerTemplate.subject, variables, false).slice(0, 200);
-      const customerHtml = ensureCustomerApplicationLink(ensureCustomerOrderEmailSummary(
+      const customerHtml = ensureCustomerApplicationEmailBlock(ensureCustomerOrderEmailSummary(
         renderOrderTemplate(customerTemplate.htmlBody, variables, true),
         variables.order_summary_html,
-      ), applicationInvite.reference, applicationUrl);
+      ), applicationInvite.reference, applicationUrl, CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS);
 
       transporter = createTransporter(smtp);
       const salesResults = await Promise.allSettled(salesRecipients.map((recipient) => transporter!.sendMail({

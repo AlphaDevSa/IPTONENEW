@@ -669,6 +669,11 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
     await firstOrderForm.click();
     await orderFormMenu.waitFor({ state: 'hidden' });
     assert.ok((await orderFormSelect.inputValue()).length > 0, `selected ${firstOrderFormLabel}`);
+    await page.getByRole('button', { name: 'Customer', exact: true }).click();
+    const customerPreview = page.frameLocator('iframe[title$="customer email preview"]');
+    await customerPreview.getByText('Complete your service application', { exact: true }).waitFor({ state: 'visible' });
+    await customerPreview.getByText('IPT-2026-000006', { exact: true }).waitFor({ state: 'visible' });
+    assert.equal(await customerPreview.getByText('We still require some additional information from you:', { exact: true }).count(), 0);
     await page.getByLabel('Send test email to').fill('test-inbox@example.test');
     await page.getByRole('button', { name: 'Send test email', exact: true }).click();
     await page.getByRole('status').getByText('Test email sent to test-inbox@example.test.', { exact: true })

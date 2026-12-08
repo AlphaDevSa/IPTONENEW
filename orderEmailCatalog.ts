@@ -36,12 +36,6 @@ export interface OrderEmailTemplate {
 const defaultEmailFooter = `<tr><td style="padding:16px 28px;background:#f8fafc;color:#64748b;font-size:12px">IPT One Telecoms · <a href="https://iptone.co.za" style="color:#2052d5">iptone.co.za</a></td></tr>`;
 
 export const customerOrderEmailFooter = `<tr><td align="center" data-iptone-customer-footer="true" style="padding:22px 28px;background:#f8fafc;color:#475569;font-size:13px;line-height:1.7;text-align:center">
-  <p style="margin:0 0 10px;font-weight:bold;color:#172033">We still require some additional information from you:</p>
-  <p style="margin:0">Physical Address:</p>
-  <p style="margin:0">ID Number/Passport Number:</p>
-  <p style="margin:0">Email Address:</p>
-  <p style="margin:0 0 12px">Phone Number:</p>
-  <p style="margin:0 0 20px">Please reply to this email with the above information.</p>
   <p style="margin:0 0 8px">If you have questions, reply to this email or contact our team at
     <a href="mailto:admin@iptone.co.za" style="color:#2052d5;font-weight:bold">admin@iptone.co.za</a>.
   </p>
@@ -56,19 +50,23 @@ const footerText = customerOrderEmailFooter.replace(/^<tr><td[^>]*>|<\/td><\/tr>
 const standaloneCustomerOrderEmailFooter = `<div data-iptone-customer-footer="true" style="margin:24px auto;max-width:600px;padding:20px 28px;background:#f8fafc;color:#475569;font-family:Arial,sans-serif;font-size:13px;line-height:1.7">${footerText}</div>`;
 
 export const ensureCustomerOrderEmailFooter = (html: string) => {
+  const withoutLegacyInformationRequest = html.replace(
+    /<p\b[^>]*>\s*We still require some additional information from you:\s*<\/p>\s*<p\b[^>]*>\s*Physical Address:\s*<\/p>\s*<p\b[^>]*>\s*ID Number\/Passport Number:\s*<\/p>\s*<p\b[^>]*>\s*Email Address:\s*<\/p>\s*<p\b[^>]*>\s*Phone Number:\s*<\/p>\s*<p\b[^>]*>\s*Please reply to this email with the above information\.\s*<\/p>/gi,
+    '',
+  );
   const markedFooter = /<tr><td[^>]*data-iptone-customer-footer=["']true["'][\s\S]*?<\/td><\/tr>/i;
-  if (markedFooter.test(html)) return html.replace(markedFooter, customerOrderEmailFooter);
+  if (markedFooter.test(withoutLegacyInformationRequest)) return withoutLegacyInformationRequest.replace(markedFooter, customerOrderEmailFooter);
   const markedStandaloneFooter = /<div[^>]*data-iptone-customer-footer=["']true["'][\s\S]*?<\/div>/i;
-  if (markedStandaloneFooter.test(html)) return html.replace(markedStandaloneFooter, standaloneCustomerOrderEmailFooter);
+  if (markedStandaloneFooter.test(withoutLegacyInformationRequest)) return withoutLegacyInformationRequest.replace(markedStandaloneFooter, standaloneCustomerOrderEmailFooter);
 
   const oldDefaultFooter = /<tr><td[^>]*>IPT One Telecoms\s*·\s*<a\b[^>]*href=["']https:\/\/iptone\.co\.za["'][^>]*>iptone\.co\.za<\/a><\/td><\/tr>/i;
-  if (oldDefaultFooter.test(html)) return html.replace(oldDefaultFooter, customerOrderEmailFooter);
+  if (oldDefaultFooter.test(withoutLegacyInformationRequest)) return withoutLegacyInformationRequest.replace(oldDefaultFooter, customerOrderEmailFooter);
 
   const nestedTableEnd = /<\/table>(\s*<\/td>\s*<\/tr>\s*<\/table>)/i;
-  if (nestedTableEnd.test(html)) return html.replace(nestedTableEnd, `${customerOrderEmailFooter}</table>$1`);
+  if (nestedTableEnd.test(withoutLegacyInformationRequest)) return withoutLegacyInformationRequest.replace(nestedTableEnd, `${customerOrderEmailFooter}</table>$1`);
 
-  if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, `${standaloneCustomerOrderEmailFooter}</body>`);
-  return `${html}${standaloneCustomerOrderEmailFooter}`;
+  if (/<\/body>/i.test(withoutLegacyInformationRequest)) return withoutLegacyInformationRequest.replace(/<\/body>/i, `${standaloneCustomerOrderEmailFooter}</body>`);
+  return `${withoutLegacyInformationRequest}${standaloneCustomerOrderEmailFooter}`;
 };
 
 const escapeEmailHtml = (value: string) => value
@@ -77,6 +75,37 @@ const escapeEmailHtml = (value: string) => value
   .replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#39;');
+
+export const customerApplicationEmailBlock = (
+  reference: string,
+  applicationUrl: string,
+  expiryBusinessDays = 3,
+) => `<div data-iptone-customer-application="true" style="margin:20px auto;max-width:600px;padding:20px 24px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;font-family:Arial,sans-serif;color:#172033">
+  <h2 style="margin:0 0 8px;font-size:18px">Complete your service application</h2>
+  <p style="margin:0 0 8px;line-height:1.6">Use order reference <strong>${escapeEmailHtml(reference)}</strong> to complete your final application.</p>
+  <p style="margin:0"><a href="${escapeEmailHtml(applicationUrl)}" style="display:inline-block;padding:12px 18px;border-radius:8px;background:#07539b;color:#ffffff;font-weight:bold;text-decoration:none">Open one-time application</a></p>
+  <p style="margin:12px 0 0;color:#475569;font-size:13px;line-height:1.5">This private link expires after ${expiryBusinessDays} business days. You can reopen it before submitting; after a successful submission, the application is locked.</p>
+</div>`;
+
+export const ensureCustomerApplicationEmailBlock = (
+  html: string,
+  reference: string,
+  applicationUrl: string,
+  expiryBusinessDays = 3,
+) => {
+  const block = customerApplicationEmailBlock(reference, applicationUrl, expiryBusinessDays);
+  const marker = /<div[^>]*data-iptone-customer-application=["']true["'][\s\S]*?<\/div>/i;
+  if (marker.test(html)) return html.replace(marker, block);
+
+  const footerRow = /<tr><td[^>]*data-iptone-customer-footer=["']true["']/i;
+  if (footerRow.test(html)) {
+    return html.replace(footerRow, `<tr><td style="padding:0 28px">${block}</td></tr>$&`);
+  }
+
+  const footerDiv = /<div[^>]*data-iptone-customer-footer=["']true["']/i;
+  if (footerDiv.test(html)) return html.replace(footerDiv, `${block}$&`);
+  return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${block}</body>`) : `${html}${block}`;
+};
 
 const getOrderField = (fields: Record<string, string>, ...keys: string[]) => {
   const normalized = new Map(Object.entries(fields).map(([key, value]) => [key.toLowerCase().replace(/[_\s-]/g, ''), value]));

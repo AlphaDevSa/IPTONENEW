@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   defaultOrderEmailTemplate,
   buildCustomerOrderEmailSummary,
+  ensureCustomerApplicationEmailBlock,
   ensureCustomerOrderEmailSummary,
   ensureSalesOrderEmailFields,
   orderEmailCatalog,
@@ -58,7 +59,14 @@ const previewHtml = (template: OrderEmailTemplate) => {
   const renderedHtml = template.recipient === 'customer'
     ? ensureCustomerOrderEmailSummary(render(template.htmlBody, true), variables.order_summary_html)
     : ensureSalesOrderEmailFields(render(template.htmlBody, true), variables.fields_html);
-  return { subject: renderedSubject, html: renderedHtml };
+  const html = template.recipient === 'customer'
+    ? ensureCustomerApplicationEmailBlock(
+      renderedHtml,
+      'IPT-2026-000006',
+      'https://iptone.co.za/customer-application#token=preview-only',
+    )
+    : renderedHtml;
+  return { subject: renderedSubject, html };
 };
 
 const OrderEmailTemplateManager: React.FC = () => {
