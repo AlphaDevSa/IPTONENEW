@@ -854,6 +854,78 @@ test('admin application views include the latest delivery result and attempt his
   }
 });
 
+test('admin can list and open saved applications when delivery history has not been deployed', async () => {
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('customer_application_link_deliveries')) {
+        const error = new Error('relation "customer_application_link_deliveries" does not exist') as Error & { code: string };
+        error.code = '42P01';
+        throw error;
+      }
+      if (sql.includes('COUNT(*)')) {
+        return {
+          rows: [{
+            id: '456',
+            reference: 'IPT-2026-000456',
+            formKey: 'landline-numbers',
+            documentCount: 2,
+            latestDeliveryStatus: null,
+            latestDeliveryAt: null,
+          }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('WHERE ca.id = $1')) {
+        return {
+          rows: [{
+            id: '456',
+            order_reference: 'IPT-2026-000456',
+            form_key: 'landline-numbers',
+            created_at: '2026-12-08T10:30:00.000Z',
+            expires_at: '2026-12-11T10:30:00.000Z',
+            submitted_at: '2026-12-08T11:00:00.000Z',
+            application_data_encrypted: null,
+            documents: {},
+            delivery_attempts: [],
+            form_name: 'Landline order',
+            submitted_email: 'customer@example.test',
+          }],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/admin/customer-applications', (request, _response, next) => {
+    (request as Request & { authUser?: { role: 'admin' } }).authUser = { role: 'admin' };
+    next();
+  });
+  app.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const origin = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const listResponse = await fetch(`${origin}/api/admin/customer-applications`);
+    assert.equal(listResponse.status, 200);
+    const list = await listResponse.json() as { applications: Record<string, unknown>[] };
+    assert.equal(list.applications[0].reference, 'IPT-2026-000456');
+    assert.equal(list.applications[0].latestDeliveryStatus, null);
+
+    const detailResponse = await fetch(`${origin}/api/admin/customer-applications/456`);
+    assert.equal(detailResponse.status, 200);
+    const detail = await detailResponse.json() as { application: { reference: string; deliveryAttempts: unknown[] } };
+    assert.equal(detail.application.reference, 'IPT-2026-000456');
+    assert.deepEqual(detail.application.deliveryAttempts, []);
+  } finally {
+    server.close();
+    await once(server, 'close');
+  }
+});
+
 test('customers can request replacements without learning whether their details match', async () => {
   const statements: { sql: string; values?: unknown[] }[] = [];
   let eligible = true;

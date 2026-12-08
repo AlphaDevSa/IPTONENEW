@@ -75,6 +75,14 @@ export const addApplicationBusinessDays = (start: Date, businessDays: number) =>
 const publicSiteOrigin = 'https://iptone.co.za';
 const temporaryUploadDirectory = path.join(os.tmpdir(), 'iptone-customer-application-uploads');
 
+const isMissingApplicationDeliveryHistory = (error: unknown) => {
+  if (!error || typeof error !== 'object') return false;
+  const databaseError = error as { code?: unknown; message?: unknown };
+  return databaseError.code === '42P01'
+    && typeof databaseError.message === 'string'
+    && databaseError.message.includes('customer_application_link_deliveries');
+};
+
 const documentDefinitions = {
   proofOfAddress: { label: 'Proof of address', requiredFor: ['individual', 'company'] },
   idDocument: { label: 'ID document or passport', requiredFor: ['individual', 'company'] },
@@ -578,27 +586,46 @@ export function createAdminCustomerApplicationsRouter(
 
   router.get('/', async (_request, response) => {
     try {
-      const result = await pool.query(
-        `SELECT ca.id::text AS id, ca.order_reference AS reference, ca.form_key AS "formKey",
-                ca.created_at AS "createdAt", ca.expires_at AS "expiresAt",
-                ca.submitted_at AS "submittedAt", fs.form_name AS "orderName",
-                fs.submitted_email AS "customerEmail",
-                (SELECT COUNT(*)::int
-                 FROM jsonb_object_keys(COALESCE(ca.documents, '{}'::jsonb))) AS "documentCount",
-                latest_delivery.delivery_status AS "latestDeliveryStatus",
-                latest_delivery.attempted_at AS "latestDeliveryAt"
-         FROM customer_applications ca
-         LEFT JOIN form_submissions fs ON fs.id = ca.order_submission_id
-         LEFT JOIN LATERAL (
-           SELECT delivery_status, attempted_at
-           FROM customer_application_link_deliveries
-           WHERE application_id = ca.id
-           ORDER BY attempted_at DESC, id DESC
-           LIMIT 1
-         ) latest_delivery ON TRUE
-         ORDER BY ca.created_at DESC
-         LIMIT 500`,
-      );
+      let result;
+      try {
+        result = await pool.query(
+          `SELECT ca.id::text AS id, ca.order_reference AS reference, ca.form_key AS "formKey",
+                  ca.created_at AS "createdAt", ca.expires_at AS "expiresAt",
+                  ca.submitted_at AS "submittedAt", fs.form_name AS "orderName",
+                  fs.submitted_email AS "customerEmail",
+                  (SELECT COUNT(*)::int
+                   FROM jsonb_object_keys(COALESCE(ca.documents, '{}'::jsonb))) AS "documentCount",
+                  latest_delivery.delivery_status AS "latestDeliveryStatus",
+                  latest_delivery.attempted_at AS "latestDeliveryAt"
+           FROM customer_applications ca
+           LEFT JOIN form_submissions fs ON fs.id = ca.order_submission_id
+           LEFT JOIN LATERAL (
+             SELECT delivery_status, attempted_at
+             FROM customer_application_link_deliveries
+             WHERE application_id = ca.id
+             ORDER BY attempted_at DESC, id DESC
+             LIMIT 1
+           ) latest_delivery ON TRUE
+           ORDER BY ca.created_at DESC
+           LIMIT 500`,
+        );
+      } catch (error) {
+        if (!isMissingApplicationDeliveryHistory(error)) throw error;
+        result = await pool.query(
+          `SELECT ca.id::text AS id, ca.order_reference AS reference, ca.form_key AS "formKey",
+                  ca.created_at AS "createdAt", ca.expires_at AS "expiresAt",
+                  ca.submitted_at AS "submittedAt", fs.form_name AS "orderName",
+                  fs.submitted_email AS "customerEmail",
+                  (SELECT COUNT(*)::int
+                   FROM jsonb_object_keys(COALESCE(ca.documents, '{}'::jsonb))) AS "documentCount",
+                  NULL::text AS "latestDeliveryStatus",
+                  NULL::timestamptz AS "latestDeliveryAt"
+           FROM customer_applications ca
+           LEFT JOIN form_submissions fs ON fs.id = ca.order_submission_id
+           ORDER BY ca.created_at DESC
+           LIMIT 500`,
+        );
+      }
       response.json({ applications: result.rows });
     } catch {
       response.status(500).json({ error: 'Unable to load customer applications.' });
@@ -608,7 +635,7 @@ export function createAdminCustomerApplicationsRouter(
   router.get('/:id', async (request, response) => {
     if (!/^\d+$/.test(request.params.id)) return response.status(400).json({ error: 'Invalid application record.' });
     try {
-      const result = await pool.query<{
+      const loadApplication = async (includeDeliveryHistory: boolean) => pool.query<{
         id: string;
         order_reference: string;
         form_key: string;
@@ -629,27 +656,36 @@ export function createAdminCustomerApplicationsRouter(
         `SELECT ca.id::text, ca.order_reference, ca.form_key, ca.created_at, ca.expires_at,
                 ca.submitted_at, ca.application_data_encrypted, ca.documents,
                 fs.form_name, fs.submitted_email,
-                COALESCE(
-                  (
-                    SELECT json_agg(
-                      json_build_object(
-                        'id', delivery.id::text,
-                        'source', delivery.source,
-                        'delivery_status', delivery.delivery_status,
-                        'attempted_at', delivery.attempted_at
-                      )
-                      ORDER BY delivery.attempted_at DESC, delivery.id DESC
-                    )
-                    FROM customer_application_link_deliveries delivery
-                    WHERE delivery.application_id = ca.id
-                  ),
-                  '[]'::json
-                ) AS delivery_attempts
+                ${includeDeliveryHistory
+                  ? `COALESCE(
+                       (
+                         SELECT json_agg(
+                           json_build_object(
+                             'id', delivery.id::text,
+                             'source', delivery.source,
+                             'delivery_status', delivery.delivery_status,
+                             'attempted_at', delivery.attempted_at
+                           )
+                           ORDER BY delivery.attempted_at DESC, delivery.id DESC
+                         )
+                         FROM customer_application_link_deliveries delivery
+                         WHERE delivery.application_id = ca.id
+                       ),
+                       '[]'::json
+                     )`
+                  : `'[]'::json`} AS delivery_attempts
          FROM customer_applications ca
          LEFT JOIN form_submissions fs ON fs.id = ca.order_submission_id
          WHERE ca.id = $1`,
         [request.params.id],
       );
+      let result: Awaited<ReturnType<typeof loadApplication>>;
+      try {
+        result = await loadApplication(true);
+      } catch (error) {
+        if (!isMissingApplicationDeliveryHistory(error)) throw error;
+        result = await loadApplication(false);
+      }
       const row = result.rows[0];
       if (!row) return response.status(404).json({ error: 'Customer application not found.' });
       let details: CustomerApplicationDetails | null = null;
