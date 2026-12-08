@@ -5,13 +5,14 @@ import express from 'express';
 import type { Request } from 'express';
 import { Pool } from 'pg';
 import test from 'node:test';
-import { sendCustomerApplicationInviteEmail } from '../server/email';
+import { sendCustomerApplicationInviteEmail, sendCustomerApplicationSubmissionEmail } from '../server/email';
 import {
   addApplicationBusinessDays,
   CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS,
   createAdminCustomerApplicationsRouter,
   createCustomerApplicationInvite,
   createCustomerApplicationRouter,
+  type CustomerApplicationSubmissionEmail,
 } from '../server/customerApplications';
 
 test('application links expire after three South African weekdays', () => {
@@ -452,6 +453,7 @@ test('application links can be reopened before one successful submission and enc
   let used = false;
   const queries: { sql: string; values?: unknown[] }[] = [];
   const storedDocuments: { key: string; contentType: string; extension: string; size: number; encryptedContent: Buffer }[] = [];
+  let sentApplicationNotification: CustomerApplicationSubmissionEmail | undefined;
   const transaction = {
     query: async (sql: string, values?: unknown[]) => {
       queries.push({ sql, values });
@@ -514,7 +516,14 @@ test('application links can be reopened before one successful submission and enc
 
   const applicationRouter = express();
   applicationRouter.use(express.json());
-  applicationRouter.use('/api/customer-applications', createCustomerApplicationRouter(pool));
+  applicationRouter.use('/api/customer-applications', createCustomerApplicationRouter(
+    pool,
+    undefined,
+    async (submission) => {
+      sentApplicationNotification = submission;
+      return { adminNotificationsSent: true, customerConfirmationSent: true };
+    },
+  ));
   const server = applicationRouter.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
@@ -540,12 +549,12 @@ test('application links can be reopened before one successful submission and enc
     for (const [key, value] of Object.entries({
       token: accessToken,
       reference: invite.reference,
-      applicantType: 'individual',
+      applicantType: 'company',
       fullName: 'Morgan Example',
       email: 'morgan@example.test',
       phone: '0836000152',
       addressLine1: '10 Example Road',
-      addressLine2: '',
+      addressLine2: 'N/A',
       suburb: 'Hatfield',
       city: 'Pretoria',
       province: 'Gauteng',
@@ -553,12 +562,22 @@ test('application links can be reopened before one successful submission and enc
       country: 'South Africa',
       idDocumentType: 'id',
       idNumber: '9001015009087',
-      companyName: '',
+      companyName: 'Example Company',
       companyRegistrationNumber: '',
     })) form.append(key, value);
     const pdf = new Blob([Buffer.from('%PDF-1.4\nPrivate test file')], { type: 'application/pdf' });
     form.append('proofOfAddress', pdf, 'proof-of-address.pdf');
     form.append('idDocument', pdf, 'identity.pdf');
+
+    const missingRequiredAddressLine = new FormData();
+    for (const [key, value] of form.entries()) {
+      if (key !== 'addressLine2') missingRequiredAddressLine.append(key, value);
+    }
+    const invalidSubmission = await fetch(`${origin}/api/customer-applications/submit`, {
+      method: 'POST',
+      body: missingRequiredAddressLine,
+    });
+    assert.equal(invalidSubmission.status, 400);
 
     const submission = await fetch(`${origin}/api/customer-applications/submit`, {
       method: 'POST',
@@ -569,7 +588,19 @@ test('application links can be reopened before one successful submission and enc
       submitted: true,
       reference: invite.reference,
       submittedAt: '2026-12-08T10:00:00.000Z',
+      adminNotificationsSent: true,
+      customerConfirmationSent: true,
     });
+    assert.equal(sentApplicationNotification?.reference, invite.reference);
+    assert.equal(sentApplicationNotification?.details.fullName, 'Morgan Example');
+    assert.equal(sentApplicationNotification?.details.applicantType, 'company');
+    assert.equal(sentApplicationNotification?.details.companyRegistrationNumber, '');
+    assert.equal(sentApplicationNotification?.details.idNumber, '9001015009087');
+    assert.deepEqual(sentApplicationNotification?.attachments.map(({ filename }) => filename), [
+      'proof-of-address.pdf',
+      'id-document.pdf',
+    ]);
+    assert.ok(sentApplicationNotification?.attachments.every(({ content }) => content.includes(Buffer.from('%PDF-1.4'))));
     assert.equal(storedDocuments.length, 2);
     assert.ok(storedDocuments.every((file) => Buffer.isBuffer(file.encryptedContent) && file.encryptedContent.length > 29));
     assert.ok(storedDocuments.every((file) => !file.encryptedContent.includes(Buffer.from('%PDF-1.4'))));
@@ -1080,6 +1111,83 @@ test('replacement application email keeps the order reference and one-time link 
     assert.match(message?.html || '', /expires after 3 business days/);
     assert.match(message?.html || '', /reopen it before submitting/);
     assert.match(message?.html || '', /application is locked/);
+    assert.equal(closed, true);
+  } finally {
+    if (previousUrl === undefined) delete process.env.SMTP_URL;
+    else process.env.SMTP_URL = previousUrl;
+    if (previousFrom === undefined) delete process.env.SMTP_FROM;
+    else process.env.SMTP_FROM = previousFrom;
+  }
+});
+
+test('completed application emails send internal attachments and a reference-only customer receipt', async () => {
+  const previousUrl = process.env.SMTP_URL;
+  const previousFrom = process.env.SMTP_FROM;
+  process.env.SMTP_URL = 'smtp://mailer@example.test:password@mail.example.test:587';
+  process.env.SMTP_FROM = 'mailer@example.test';
+  const messages: {
+    to: string;
+    subject: string;
+    text: string;
+    html: string;
+    attachments?: { filename: string; content: Buffer; contentType: string }[];
+  }[] = [];
+  let closed = false;
+  const pool = {
+    query: async () => ({ rows: [], rowCount: 0 }),
+  } as unknown as Pool;
+  const proof = Buffer.from('%PDF-1.4\nAddress document');
+  const identity = Buffer.from('%PDF-1.4\nIdentity document');
+
+  try {
+    const sent = await sendCustomerApplicationSubmissionEmail(
+      pool,
+      {
+        reference: 'IPT-2026-000123',
+        details: {
+          applicantType: 'individual',
+          fullName: '<Morgan Example>',
+          email: 'morgan@example.test',
+          phone: '0836000152',
+          addressLine1: '10 Example Road',
+          addressLine2: 'Unit 2',
+          suburb: 'Hatfield',
+          city: 'Pretoria',
+          province: 'Gauteng',
+          postalCode: '0083',
+          country: 'South Africa',
+          idDocumentType: 'id',
+          idNumber: '9001015009087',
+          companyName: '',
+          companyRegistrationNumber: '',
+        },
+        attachments: [
+          { filename: 'proof-of-address.pdf', contentType: 'application/pdf', content: proof },
+          { filename: 'id-document.pdf', contentType: 'application/pdf', content: identity },
+        ],
+      },
+      (() => ({
+        sendMail: async (message: typeof messages[number]) => { messages.push(message); },
+        close: () => { closed = true; },
+      })) as never,
+    );
+
+    assert.deepEqual(sent, { adminNotificationsSent: true, customerConfirmationSent: true });
+    assert.deepEqual(messages.map(({ to }) => to), [
+      'admin@iptone.co.za',
+      'info@iptone.co.za',
+      'morgan@example.test',
+    ]);
+    assert.ok(messages.every(({ subject }) => subject.includes('IPT-2026-000123')));
+    assert.ok(messages.slice(0, 2).every(({ html, text }) => html.includes('9001015009087') && text.includes('10 Example Road, Unit 2, Hatfield, Pretoria, Gauteng, 0083, South Africa')));
+    assert.ok(messages.slice(0, 2).every(({ html }) => html.includes('&lt;Morgan Example&gt;') && !html.includes('<Morgan Example>')));
+    assert.ok(messages.slice(0, 2).every(({ attachments }) => attachments?.length === 2));
+    assert.deepEqual(messages[0].attachments?.map(({ filename }) => filename), ['proof-of-address.pdf', 'id-document.pdf']);
+    assert.deepEqual(messages[0].attachments?.map(({ content }) => content), [proof, identity]);
+    assert.match(messages[2].text, /IPT-2026-000123/);
+    assert.match(messages[2].html, /IPT-2026-000123/);
+    assert.equal(messages[2].attachments, undefined);
+    assert.doesNotMatch(messages[2].text, /9001015009087|Example Road/);
     assert.equal(closed, true);
   } finally {
     if (previousUrl === undefined) delete process.env.SMTP_URL;

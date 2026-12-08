@@ -78,7 +78,7 @@ const temporaryUploadDirectory = path.join(os.tmpdir(), 'iptone-customer-applica
 const documentDefinitions = {
   proofOfAddress: { label: 'Proof of address', requiredFor: ['individual', 'company'] },
   idDocument: { label: 'ID document or passport', requiredFor: ['individual', 'company'] },
-  companyRegistration: { label: 'Company registration document', requiredFor: ['company'] },
+  companyRegistration: { label: 'Company registration document', requiredFor: [] },
 } as const;
 
 type DocumentKey = keyof typeof documentDefinitions;
@@ -87,6 +87,23 @@ type ApplicationDocument = {
   contentType: 'application/pdf' | 'image/jpeg' | 'image/png';
   extension: 'pdf' | 'jpg' | 'png';
   size: number;
+};
+
+export type CustomerApplicationEmailAttachment = {
+  filename: string;
+  contentType: ApplicationDocument['contentType'];
+  content: Buffer;
+};
+
+export type CustomerApplicationSubmissionEmail = {
+  reference: string;
+  details: CustomerApplicationDetails;
+  attachments: CustomerApplicationEmailAttachment[];
+};
+
+export type CustomerApplicationEmailDelivery = {
+  adminNotificationsSent: boolean;
+  customerConfirmationSent: boolean;
 };
 
 export type CustomerApplicationInvite = {
@@ -265,6 +282,7 @@ const validateApplicationDetails = (body: Record<string, unknown>) => {
     || !emailPattern.test(details.email)
     || !isValidTenDigitTelephone(details.phone)
     || !details.addressLine1
+    || !details.addressLine2
     || !details.suburb
     || !details.city
     || !provinceNames.has(details.province)
@@ -274,7 +292,7 @@ const validateApplicationDetails = (body: Record<string, unknown>) => {
 
   if (
     applicantType === 'company'
-    && (!details.companyName || !details.companyRegistrationNumber)
+    && !details.companyName
   ) return null;
 
   if (applicantType === 'individual' && (details.companyName || details.companyRegistrationNumber)) return null;
@@ -368,6 +386,10 @@ export function createCustomerApplicationRouter(
   sendInvite: (email: string, invite: CustomerApplicationInvite) => Promise<void> = async () => {
     throw new Error('Customer application email delivery is not configured.');
   },
+  sendSubmission: (submission: CustomerApplicationSubmissionEmail) => Promise<CustomerApplicationEmailDelivery> = async () => ({
+    adminNotificationsSent: false,
+    customerConfirmationSent: false,
+  }),
 ) {
   const router = Router();
   const verifyLimiter = createRateLimiter('customer-application-verify', 10, 10 * 60 * 1000);
@@ -480,8 +502,10 @@ export function createCustomerApplicationRouter(
 
       const applicationId = locked.rows[0].id;
       const documents: Partial<Record<DocumentKey, ApplicationDocument>> = {};
+      const emailAttachments: CustomerApplicationEmailAttachment[] = [];
       for (const { key, file, contentType, extension } of filesToStore) {
-        const encryptedContent = encryptDocument(await readFile(file.path));
+        const contents = await readFile(file.path);
+        const encryptedContent = encryptDocument(contents);
         await client.query(
           `INSERT INTO customer_application_documents
              (application_id, document_key, content_type, extension, byte_size, encrypted_content)
@@ -489,6 +513,16 @@ export function createCustomerApplicationRouter(
           [applicationId, key, contentType, extension, file.size, encryptedContent],
         );
         documents[key] = { contentType, extension, size: file.size };
+        const filenamePrefix = {
+          proofOfAddress: 'proof-of-address',
+          idDocument: 'id-document',
+          companyRegistration: 'company-registration',
+        }[key];
+        emailAttachments.push({
+          filename: `${filenamePrefix}.${extension}`,
+          contentType,
+          content: contents,
+        });
       }
 
       const updated = await client.query(
@@ -504,7 +538,21 @@ export function createCustomerApplicationRouter(
         return response.status(409).json({ error: 'This application link has already been used or has expired.' });
       }
       await client.query('COMMIT');
-      response.status(201).json({ submitted: true, reference, submittedAt: updated.rows[0].submitted_at });
+      let emailDelivery: CustomerApplicationEmailDelivery = {
+        adminNotificationsSent: false,
+        customerConfirmationSent: false,
+      };
+      try {
+        emailDelivery = await sendSubmission({ reference, details, attachments: emailAttachments });
+      } catch {
+        console.warn('Customer application email notification failed.');
+      }
+      response.status(201).json({
+        submitted: true,
+        reference,
+        submittedAt: updated.rows[0].submitted_at,
+        ...emailDelivery,
+      });
     } catch {
       if (client) await client.query('ROLLBACK').catch(() => undefined);
       console.warn('Customer application submission failed.');

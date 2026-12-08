@@ -39,7 +39,9 @@ import {
   CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS,
   createCustomerApplicationInvite,
   customerApplicationEmailLink,
+  type CustomerApplicationEmailDelivery,
   type CustomerApplicationInvite,
+  type CustomerApplicationSubmissionEmail,
 } from './customerApplications';
 
 const publicSiteOrigin = 'https://iptone.co.za';
@@ -203,6 +205,120 @@ export async function sendCustomerApplicationInviteEmail(
       subject: `Complete your service application · ${invite.reference}`,
       html,
     });
+  } finally {
+    transporter.close();
+  }
+}
+
+export async function sendCustomerApplicationSubmissionEmail(
+  pool: Pool,
+  submission: CustomerApplicationSubmissionEmail,
+  createTransporter: typeof createSmtpTransporter = createSmtpTransporter,
+): Promise<CustomerApplicationEmailDelivery> {
+  const smtp = await resolveSmtpConfig(pool);
+  if (!smtp) {
+    return { adminNotificationsSent: false, customerConfirmationSent: false };
+  }
+
+  const transporter = createTransporter(smtp);
+  const { details } = submission;
+  const address = [
+    details.addressLine1,
+    details.addressLine2,
+    details.suburb,
+    details.city,
+    details.province,
+    details.postalCode,
+    details.country,
+  ].filter(Boolean).join(', ');
+  const fields: [string, string][] = [
+    ['Application type', details.applicantType === 'company' ? 'Company' : 'Individual'],
+    ['Full name', details.fullName],
+    ['Email address', details.email],
+    ['Phone number', details.phone],
+    ['Physical address', address],
+    ['ID document type', details.idDocumentType === 'passport' ? 'Passport' : 'South African ID'],
+    ['ID or passport number', details.idNumber],
+    ['Company name', details.companyName],
+    ['Company registration number', details.companyRegistrationNumber],
+  ];
+  const htmlRows = fields.map(([label, value]) => `
+    <tr>
+      <th align="left" valign="top" style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#475569;font-size:13px">${escapeHtml(label)}</th>
+      <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#172033;font-size:14px;line-height:1.5;white-space:pre-wrap">${escapeHtml(value || '—')}</td>
+    </tr>`).join('');
+  const text = [
+    `Customer application ${submission.reference}`,
+    ...fields.map(([label, value]) => `${label}: ${value || '—'}`),
+    '',
+    'Submitted documents are attached.',
+  ].join('\n');
+  const html = `<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+  <body style="margin:0;background:#f1f5f9;font-family:Arial,sans-serif;color:#172033">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:24px 12px">
+      <tr><td align="center">
+        <table role="presentation" width="680" cellspacing="0" cellpadding="0" style="max-width:680px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden">
+          <tr><td style="padding:22px 24px;border-bottom:1px solid #e2e8f0"><img src="https://iptone.co.za/images/Logo2.png" width="150" alt="IPT One"></td></tr>
+          <tr><td style="padding:24px">
+            <h1 style="margin:0 0 8px;font-size:22px">Completed customer application</h1>
+            <p style="margin:0 0 18px;color:#475569">Reference: <strong>${escapeHtml(submission.reference)}</strong></p>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-collapse:collapse">${htmlRows}</table>
+            <p style="margin:18px 0 0;color:#475569;font-size:13px;line-height:1.5">${submission.attachments.length} submitted document${submission.attachments.length === 1 ? '' : 's'} attached.</p>
+          </td></tr>
+        </table>
+      </td></tr>
+    </table>
+  </body>
+</html>`;
+  const recipients = ['admin@iptone.co.za', 'info@iptone.co.za'];
+  const customerConfirmationHtml = `<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+  <body style="margin:0;background:#f1f5f9;font-family:Arial,sans-serif;color:#172033">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 12px">
+      <tr><td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border:1px solid #e2e8f0;border-radius:12px">
+          <tr><td style="padding:24px"><img src="https://iptone.co.za/images/Logo2.png" width="150" alt="IPT One">
+            <h1 style="margin:24px 0 12px;font-size:22px">Application received</h1>
+            <p style="font-size:15px;line-height:1.6">We have received your completed IPT One service application.</p>
+            <p style="font-size:15px;line-height:1.6">Your application reference number is:</p>
+            <p style="margin:18px 0;padding:14px;border-radius:8px;background:#eff6ff;color:#07539b;font-size:20px;font-weight:bold">${escapeHtml(submission.reference)}</p>
+            <p style="font-size:14px;line-height:1.6;color:#475569">Please keep this reference for any questions about your application.</p>
+          </td></tr>
+        </table>
+      </td></tr>
+    </table>
+  </body>
+</html>`;
+
+  try {
+    const deliveries = await Promise.allSettled([
+      ...recipients.map((recipient) => transporter.sendMail({
+        from: smtp.fromEmail,
+        to: recipient,
+        subject: `Completed customer application · ${submission.reference}`,
+        text,
+        html,
+        attachments: submission.attachments.map((attachment) => ({
+          filename: attachment.filename,
+          content: attachment.content,
+          contentType: attachment.contentType,
+        })),
+      })),
+      transporter.sendMail({
+        from: smtp.fromEmail,
+        to: submission.details.email,
+        subject: `IPT One application received · ${submission.reference}`,
+        text: `We have received your completed IPT One service application. Your application reference number is ${submission.reference}. Please keep this reference for any questions about your application.`,
+        html: customerConfirmationHtml,
+      }),
+    ]);
+    return {
+      adminNotificationsSent: deliveries[0].status === 'fulfilled' && deliveries[1].status === 'fulfilled',
+      customerConfirmationSent: deliveries[2].status === 'fulfilled',
+    };
   } finally {
     transporter.close();
   }

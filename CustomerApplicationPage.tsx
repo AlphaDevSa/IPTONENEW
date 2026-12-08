@@ -35,6 +35,8 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [submittedReference, setSubmittedReference] = useState('');
+  const [adminNotificationsSent, setAdminNotificationsSent] = useState(false);
+  const [customerConfirmationSent, setCustomerConfirmationSent] = useState(false);
 
   const requestReplacement = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -99,12 +101,20 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
         method: 'POST',
         body: formData,
       });
-      const result = await response.json() as { submitted?: boolean; reference?: string; error?: string };
+      const result = await response.json() as {
+        submitted?: boolean;
+        reference?: string;
+        adminNotificationsSent?: boolean;
+        customerConfirmationSent?: boolean;
+        error?: string;
+      };
       if (!response.ok || !result.submitted) {
         setError(result.error || 'We could not save your application. Please check the form and try again.');
         return;
       }
       setSubmittedReference(result.reference || reference.trim().toUpperCase());
+      setAdminNotificationsSent(result.adminNotificationsSent === true);
+      setCustomerConfirmationSent(result.customerConfirmationSent === true);
       setSubmitted(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
@@ -125,7 +135,7 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
           <h1 className="mt-6 text-3xl font-black sm:text-4xl">Complete your service application</h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-200">
             Your application is protected by a private link and matching order reference. You can reopen the link before submitting; it expires after three business days.
-            Your information and documents are visible to IPT One administrators only. A successful submission locks the application.
+            Your details and uploaded documents are emailed to admin@iptone.co.za and info@iptone.co.za; a confirmation with your reference is emailed to you. A successful submission locks the application.
           </p>
         </header>
 
@@ -181,9 +191,19 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
         ) : submitted ? (
           <section className="rounded-2xl border border-emerald-200 bg-white p-6 shadow-sm sm:p-8">
             <p className="text-sm font-bold uppercase tracking-wider text-emerald-700">Application received</p>
-            <h2 className="mt-2 text-2xl font-black">Thank you. Your application is secure.</h2>
+            <h2 className="mt-2 text-2xl font-black">Thank you. We received your application.</h2>
             <p className="mt-3 text-sm leading-6 text-slate-600">Keep this reference for any follow-up about your application.</p>
             <p className="mt-4 rounded-xl bg-emerald-50 p-4 text-lg font-black">{submittedReference}</p>
+            {adminNotificationsSent ? (
+              <p className="mt-4 text-sm leading-6 text-slate-600">Your application details and uploaded documents were emailed to IPT One at admin@iptone.co.za and info@iptone.co.za.</p>
+            ) : (
+              <p className="mt-4 rounded-xl bg-amber-50 p-4 text-sm leading-6 text-amber-900">Your application was saved, but we could not confirm email delivery to both IPT One inboxes. Please contact <a className="font-semibold underline" href="mailto:info@iptone.co.za">info@iptone.co.za</a> and provide your reference.</p>
+            )}
+            <p className="mt-3 text-sm leading-6 text-slate-600">
+              {customerConfirmationSent
+                ? 'A confirmation email with your reference number was sent to your email address.'
+                : 'We could not confirm delivery of your confirmation email. Keep the reference shown above for your records.'}
+            </p>
           </section>
         ) : !verified ? (
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
@@ -279,8 +299,8 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
                     <label className="block text-sm font-semibold">Company name
                       <input className={inputClass} name="companyName" autoComplete="organization" maxLength={160} defaultValue={preview ? 'Example Company (Pty) Ltd' : undefined} disabled={preview} required />
                     </label>
-                    <label className="block text-sm font-semibold">Company registration number
-                      <input className={inputClass} name="companyRegistrationNumber" maxLength={80} defaultValue={preview ? '2026/000000/07' : undefined} disabled={preview} required />
+                    <label className="block text-sm font-semibold">Company registration number (optional)
+                      <input className={inputClass} name="companyRegistrationNumber" maxLength={80} defaultValue={preview ? '2026/000000/07' : undefined} disabled={preview} />
                     </label>
                   </>
                 )}
@@ -293,8 +313,9 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
                 <label className="block text-sm font-semibold sm:col-span-2">Street address
                   <input className={inputClass} name="addressLine1" autoComplete="address-line1" maxLength={160} defaultValue={preview ? '123 Example Street' : undefined} disabled={preview} required />
                 </label>
-                <label className="block text-sm font-semibold sm:col-span-2">Unit, building, or complex (optional)
-                  <input className={inputClass} name="addressLine2" autoComplete="address-line2" maxLength={160} defaultValue={preview ? 'Example Building, Unit 4' : undefined} disabled={preview} />
+                <label className="block text-sm font-semibold sm:col-span-2">Unit, building, or complex
+                  <input className={inputClass} name="addressLine2" autoComplete="address-line2" maxLength={160} defaultValue={preview ? 'Example Building, Unit 4' : undefined} disabled={preview} required />
+                  <span className="mt-1 block text-xs font-normal text-slate-500">Enter N/A if this does not apply to your address.</span>
                 </label>
                 <label className="block text-sm font-semibold">Suburb
                   <input className={inputClass} name="suburb" autoComplete="address-level3" maxLength={120} defaultValue={preview ? 'Example Suburb' : undefined} disabled={preview} required />
@@ -334,7 +355,7 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
 
             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
               <h2 className="text-xl font-extrabold">Required documents</h2>
-              <p className="mt-2 text-sm leading-6 text-slate-600">Upload clear PDF, JPG, or PNG files. Each file must be 10 MB or smaller.</p>
+              <p className="mt-2 text-sm leading-6 text-slate-600">Upload clear PDF, JPG, or PNG files. Each file must be 10 MB or smaller. Company registration documents are optional.</p>
               <div className="mt-5 grid gap-5">
                 <label className="block text-sm font-semibold">Proof of address
                   <input className={uploadClass} type="file" name="proofOfAddress" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={preview} required />
@@ -346,8 +367,8 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
                 </label>
                 {applicantType === 'company' && (
                   <label className="block text-sm font-semibold">Company registration document
-                    <input className={uploadClass} type="file" name="companyRegistration" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={preview} required />
-                    <span className="mt-1 block text-xs font-normal text-slate-500">Required when applying on behalf of a company.</span>
+                    <input className={uploadClass} type="file" name="companyRegistration" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={preview} />
+                    <span className="mt-1 block text-xs font-normal text-slate-500">Optional for company applications.</span>
                   </label>
                 )}
               </div>
@@ -355,7 +376,7 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
 
             {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
             <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-600">
-              Your details and uploaded documents are encrypted in the application database. Only IPT One administrators can review the application or download its files.
+              Your details and documents are encrypted in storage and will be emailed with your application to admin@iptone.co.za and info@iptone.co.za for processing.
             </div>
             <button type={preview ? 'button' : 'submit'} disabled={preview || submitting} className="min-h-12 rounded-xl bg-blue-700 px-6 py-3 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50">
               {preview ? 'Preview only — submission disabled' : submitting ? 'Submitting securely…' : 'Submit final application'}
