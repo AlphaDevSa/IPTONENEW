@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { referralApi } from './referralApi';
+import CustomerApplicationPage from './CustomerApplicationPage';
 
 type ApplicationDocumentKey = 'proofOfAddress' | 'idDocument' | 'companyRegistration';
 type ApplicationDocument = { label: string; size: number };
@@ -55,6 +56,7 @@ const AdminCustomerApplications: React.FC = () => {
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -118,9 +120,14 @@ const AdminCustomerApplications: React.FC = () => {
           <h2 className="mt-2 text-2xl font-black text-slate-950">Customer Applications</h2>
           <p className="mt-1 text-sm text-slate-600">Review final applications, download submitted documents, and delete records when they are no longer needed.</p>
         </div>
-        <button type="button" className={buttonClass} onClick={() => void load()} disabled={loading}>
-          {loading ? 'Refreshing…' : 'Refresh'}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={buttonClass} onClick={() => setPreviewOpen(true)}>
+            Preview application form
+          </button>
+          <button type="button" className={buttonClass} onClick={() => void load()} disabled={loading}>
+            {loading ? 'Refreshing…' : 'Refresh'}
+          </button>
+        </div>
       </header>
 
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
@@ -249,6 +256,34 @@ const AdminCustomerApplications: React.FC = () => {
               </button>
             </div>
           </section>
+        </div>
+      )}
+
+      {previewOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="customer-application-preview-title"
+          className="fixed inset-0 z-[100] overflow-y-auto bg-slate-50"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setPreviewOpen(false);
+          }}
+        >
+          <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 shadow-sm sm:px-6">
+            <div>
+              <h2 id="customer-application-preview-title" className="text-base font-extrabold text-slate-900">Customer application form preview</h2>
+              <p className="text-xs text-slate-600">Sample details only. No application can be submitted from this preview.</p>
+            </div>
+            <button
+              type="button"
+              autoFocus
+              className={buttonClass}
+              onClick={() => setPreviewOpen(false)}
+            >
+              Close preview
+            </button>
+          </div>
+          <CustomerApplicationPage preview />
         </div>
       )}
     </section>

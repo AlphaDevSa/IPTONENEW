@@ -20,11 +20,13 @@ const tokenFromLocation = () => {
   return new URLSearchParams(window.location.hash.slice(1)).get('token') || '';
 };
 
-const CustomerApplicationPage: React.FC = () => {
-  const token = useMemo(tokenFromLocation, []);
-  const [reference, setReference] = useState('');
-  const [verified, setVerified] = useState(false);
-  const [applicantType, setApplicantType] = useState<'individual' | 'company'>('individual');
+const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = false }) => {
+  const PageContainer = preview ? 'div' : 'main';
+  const locationToken = useMemo(tokenFromLocation, []);
+  const token = preview ? 'admin-preview' : locationToken;
+  const [reference, setReference] = useState(preview ? 'IPT-2026-000123' : '');
+  const [verified, setVerified] = useState(preview);
+  const [applicantType, setApplicantType] = useState<'individual' | 'company'>(preview ? 'company' : 'individual');
   const [verifying, setVerifying] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -57,6 +59,7 @@ const CustomerApplicationPage: React.FC = () => {
 
   const submitApplication = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (preview) return;
     const form = event.currentTarget;
     setSubmitting(true);
     setError('');
@@ -84,7 +87,7 @@ const CustomerApplicationPage: React.FC = () => {
   };
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 sm:px-6 sm:py-12">
+    <PageContainer className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 sm:px-6 sm:py-12">
       <div className="mx-auto max-w-4xl">
         <header className="mb-6 rounded-2xl bg-[#0b1f3a] p-6 text-white sm:p-8">
           <a href="/" aria-label="IPT One home" className="inline-flex items-center gap-3">
@@ -160,21 +163,21 @@ const CustomerApplicationPage: React.FC = () => {
                   </select>
                 </label>
                 <label className="block text-sm font-semibold">Full name
-                  <input className={inputClass} name="fullName" autoComplete="name" maxLength={160} required />
+                  <input className={inputClass} name="fullName" autoComplete="name" maxLength={160} defaultValue={preview ? 'Sample Customer' : undefined} disabled={preview} required />
                 </label>
                 <label className="block text-sm font-semibold">Email address
-                  <input className={inputClass} name="email" type="email" autoComplete="email" maxLength={254} required />
+                  <input className={inputClass} name="email" type="email" autoComplete="email" maxLength={254} defaultValue={preview ? 'customer@example.test' : undefined} disabled={preview} required />
                 </label>
                 <label className="block text-sm font-semibold">Phone number
-                  <TelephoneInput className={inputClass} name="phone" aria-label="Phone number" />
+                  <TelephoneInput className={inputClass} name="phone" aria-label="Phone number" defaultValue={preview ? '0000000000' : undefined} disabled={preview} />
                 </label>
                 {applicantType === 'company' && (
                   <>
                     <label className="block text-sm font-semibold">Company name
-                      <input className={inputClass} name="companyName" autoComplete="organization" maxLength={160} required />
+                      <input className={inputClass} name="companyName" autoComplete="organization" maxLength={160} defaultValue={preview ? 'Example Company (Pty) Ltd' : undefined} disabled={preview} required />
                     </label>
                     <label className="block text-sm font-semibold">Company registration number
-                      <input className={inputClass} name="companyRegistrationNumber" maxLength={80} required />
+                      <input className={inputClass} name="companyRegistrationNumber" maxLength={80} defaultValue={preview ? '2026/000000/07' : undefined} disabled={preview} required />
                     </label>
                   </>
                 )}
@@ -185,28 +188,28 @@ const CustomerApplicationPage: React.FC = () => {
               <h2 className="text-xl font-extrabold">Full physical address</h2>
               <div className="mt-5 grid gap-4 sm:grid-cols-2">
                 <label className="block text-sm font-semibold sm:col-span-2">Street address
-                  <input className={inputClass} name="addressLine1" autoComplete="address-line1" maxLength={160} required />
+                  <input className={inputClass} name="addressLine1" autoComplete="address-line1" maxLength={160} defaultValue={preview ? '123 Example Street' : undefined} disabled={preview} required />
                 </label>
                 <label className="block text-sm font-semibold sm:col-span-2">Unit, building, or complex (optional)
-                  <input className={inputClass} name="addressLine2" autoComplete="address-line2" maxLength={160} />
+                  <input className={inputClass} name="addressLine2" autoComplete="address-line2" maxLength={160} defaultValue={preview ? 'Example Building, Unit 4' : undefined} disabled={preview} />
                 </label>
                 <label className="block text-sm font-semibold">Suburb
-                  <input className={inputClass} name="suburb" autoComplete="address-level3" maxLength={120} required />
+                  <input className={inputClass} name="suburb" autoComplete="address-level3" maxLength={120} defaultValue={preview ? 'Example Suburb' : undefined} disabled={preview} required />
                 </label>
                 <label className="block text-sm font-semibold">Town or city
-                  <input className={inputClass} name="city" autoComplete="address-level2" maxLength={120} required />
+                  <input className={inputClass} name="city" autoComplete="address-level2" maxLength={120} defaultValue={preview ? 'Johannesburg' : undefined} disabled={preview} required />
                 </label>
                 <label className="block text-sm font-semibold">Province
-                  <select className={inputClass} name="province" autoComplete="address-level1" required defaultValue="">
+                  <select className={inputClass} name="province" autoComplete="address-level1" required defaultValue={preview ? 'Gauteng' : ''} disabled={preview}>
                     <option value="" disabled>Select a province</option>
                     {provinces.map((province) => <option key={province}>{province}</option>)}
                   </select>
                 </label>
                 <label className="block text-sm font-semibold">Postal code
-                  <input className={inputClass} name="postalCode" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required />
+                  <input className={inputClass} name="postalCode" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} defaultValue={preview ? '0000' : undefined} disabled={preview} required />
                 </label>
                 <label className="block text-sm font-semibold">Country
-                  <input className={`${inputClass} bg-slate-50`} name="country" value="South Africa" readOnly />
+                  <input className={`${inputClass} bg-slate-50`} name="country" value="South Africa" readOnly disabled={preview} />
                 </label>
               </div>
             </section>
@@ -215,13 +218,13 @@ const CustomerApplicationPage: React.FC = () => {
               <h2 className="text-xl font-extrabold">Identity details</h2>
               <div className="mt-5 grid gap-4 sm:grid-cols-2">
                 <label className="block text-sm font-semibold">Document type
-                  <select className={inputClass} name="idDocumentType" defaultValue="id">
+                  <select className={inputClass} name="idDocumentType" defaultValue={preview ? 'passport' : 'id'} disabled={preview}>
                     <option value="id">South African ID</option>
                     <option value="passport">Passport</option>
                   </select>
                 </label>
                 <label className="block text-sm font-semibold">ID or passport number
-                  <input className={inputClass} name="idNumber" autoComplete="off" maxLength={40} required />
+                  <input className={inputClass} name="idNumber" autoComplete="off" maxLength={40} defaultValue={preview ? 'P0000000' : undefined} disabled={preview} required />
                 </label>
               </div>
             </section>
@@ -231,16 +234,16 @@ const CustomerApplicationPage: React.FC = () => {
               <p className="mt-2 text-sm leading-6 text-slate-600">Upload clear PDF, JPG, or PNG files. Each file must be 10 MB or smaller.</p>
               <div className="mt-5 grid gap-5">
                 <label className="block text-sm font-semibold">Proof of address
-                  <input className={uploadClass} type="file" name="proofOfAddress" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required />
+                  <input className={uploadClass} type="file" name="proofOfAddress" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={preview} required />
                   <span className="mt-1 block text-xs font-normal text-slate-500">Required for every application.</span>
                 </label>
                 <label className="block text-sm font-semibold">ID document or passport
-                  <input className={uploadClass} type="file" name="idDocument" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required />
+                  <input className={uploadClass} type="file" name="idDocument" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={preview} required />
                   <span className="mt-1 block text-xs font-normal text-slate-500">Upload the document matching the ID or passport number above.</span>
                 </label>
                 {applicantType === 'company' && (
                   <label className="block text-sm font-semibold">Company registration document
-                    <input className={uploadClass} type="file" name="companyRegistration" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required />
+                    <input className={uploadClass} type="file" name="companyRegistration" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={preview} required />
                     <span className="mt-1 block text-xs font-normal text-slate-500">Required when applying on behalf of a company.</span>
                   </label>
                 )}
@@ -251,8 +254,8 @@ const CustomerApplicationPage: React.FC = () => {
             <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-600">
               Your details and uploaded documents are encrypted in the application database. Only IPT One administrators can review the application or download its files.
             </div>
-            <button type="submit" disabled={submitting} className="min-h-12 rounded-xl bg-blue-700 px-6 py-3 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50">
-              {submitting ? 'Submitting securely…' : 'Submit final application'}
+            <button type={preview ? 'button' : 'submit'} disabled={preview || submitting} className="min-h-12 rounded-xl bg-blue-700 px-6 py-3 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50">
+              {preview ? 'Preview only — submission disabled' : submitting ? 'Submitting securely…' : 'Submit final application'}
             </button>
           </form>
         )}
@@ -260,7 +263,7 @@ const CustomerApplicationPage: React.FC = () => {
           If the link has expired or you need assistance, contact <a className="font-semibold text-blue-700 underline" href="mailto:info@iptone.co.za">info@iptone.co.za</a>.
         </footer>
       </div>
-    </main>
+    </PageContainer>
   );
 };
 
