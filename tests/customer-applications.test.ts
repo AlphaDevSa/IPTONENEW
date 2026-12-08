@@ -215,6 +215,22 @@ test('admin deletion removes the application, encrypted documents, and link deli
     assert.equal(deleted.status, 200);
     assert.deepEqual(await deleted.json(), { deleted: true });
 
+    const deletedDocument = await fetch(
+      `http://127.0.0.1:${adminAddress.port}/api/admin/customer-applications/${applicationId}/documents/idDocument`,
+    );
+    assert.equal(deletedDocument.status, 404);
+    assert.deepEqual(await deletedDocument.json(), { error: 'Application document not found.' });
+
+    const listedApplications = await fetch(
+      `http://127.0.0.1:${adminAddress.port}/api/admin/customer-applications`,
+    );
+    assert.equal(listedApplications.status, 200);
+    const applicationList = await listedApplications.json() as {
+      applications: { id: string }[];
+    };
+    assert.ok(applicationList.applications.some((application) => application.id === otherApplicationId));
+    assert.ok(!applicationList.applications.some((application) => application.id === applicationId));
+
     const removedApplication = await pool.query(
       'SELECT id FROM customer_applications WHERE id = $1',
       [applicationId],
