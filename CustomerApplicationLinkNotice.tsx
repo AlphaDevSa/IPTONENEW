@@ -58,8 +58,8 @@ const CustomerApplicationLinkNotice: React.FC = () => {
           </button>
         </div>
         <p className="mt-4 text-sm leading-6 text-slate-600">
-          Use this private, one-time link and your order reference to provide your details and documents.
-          The link expires in 30 days.
+          Use this private link and your order reference to provide your details and documents.
+          You can reopen the link before submitting. It expires after three business days, and the application is locked after successful submission.
         </p>
         <div className="mt-5 rounded-xl border border-blue-100 bg-blue-50 p-4">
           <p className="text-xs font-bold uppercase tracking-wide text-blue-800">Order reference</p>

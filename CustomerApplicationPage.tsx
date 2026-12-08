@@ -124,8 +124,8 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
           </a>
           <h1 className="mt-6 text-3xl font-black sm:text-4xl">Complete your service application</h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-200">
-            Your application is protected by a one-time link and matching order reference. Request a replacement below if you no longer have the link.
-            Your information and documents are visible to IPT One administrators only.
+            Your application is protected by a private link and matching order reference. You can reopen the link before submitting; it expires after three business days.
+            Your information and documents are visible to IPT One administrators only. A successful submission locks the application.
           </p>
         </header>
 
@@ -251,7 +251,7 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
                   <h2 className="text-xl font-extrabold">Customer details</h2>
                   <p className="mt-1 text-sm text-slate-600">Order reference: <strong>{reference.trim().toUpperCase()}</strong></p>
                 </div>
-                <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">Secure one-time form</span>
+                <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">Secure application form</span>
               </div>
               <div className="mt-5 grid gap-4 sm:grid-cols-2">
                 <label className="block text-sm font-semibold">Application type

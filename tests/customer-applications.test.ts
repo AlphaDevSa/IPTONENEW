@@ -7,10 +7,24 @@ import { Pool } from 'pg';
 import test from 'node:test';
 import { sendCustomerApplicationInviteEmail } from '../server/email';
 import {
+  addApplicationBusinessDays,
+  CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS,
   createAdminCustomerApplicationsRouter,
   createCustomerApplicationInvite,
   createCustomerApplicationRouter,
 } from '../server/customerApplications';
+
+test('application links expire after three South African weekdays', () => {
+  assert.equal(CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS, 3);
+  assert.equal(
+    addApplicationBusinessDays(new Date('2026-12-11T08:30:45.123Z'), 3).toISOString(),
+    '2026-12-16T08:30:45.123Z',
+  );
+  assert.equal(
+    addApplicationBusinessDays(new Date('2026-12-11T23:30:45.123Z'), 3).toISOString(),
+    '2026-12-15T23:30:45.123Z',
+  );
+});
 
 test('admin deletion removes the application, encrypted documents, and link delivery history', {
   skip: !process.env.DATABASE_URL,
@@ -400,7 +414,7 @@ test('admin deletion after submission preserves the original order and removes p
   }
 });
 
-test('order application links are one-use and encrypt details and downloadable documents', async () => {
+test('application links can be reopened before one successful submission and encrypt uploaded documents', async () => {
   const originalSecret = process.env.SESSION_SECRET;
   process.env.SESSION_SECRET = 'test-only-session-secret-for-customer-applications';
   let used = false;
@@ -482,6 +496,13 @@ test('order application links are one-use and encrypt details and downloadable d
       body: JSON.stringify({ token: accessToken, reference: invite.reference.toLowerCase() }),
     });
     assert.deepEqual(await verification.json(), { valid: true });
+
+    const reopenedVerification = await fetch(`${origin}/api/customer-applications/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: accessToken, reference: invite.reference }),
+    });
+    assert.deepEqual(await reopenedVerification.json(), { valid: true });
 
     const form = new FormData();
     for (const [key, value] of Object.entries({
@@ -998,7 +1019,7 @@ test('replacement application email keeps the order reference and one-time link 
       {
         reference: 'IPT-2026-000123',
         path: '/customer-application#token=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG',
-        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+        expiresAt: addApplicationBusinessDays(new Date(), CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS).toISOString(),
       },
       (() => ({
         sendMail: async (mail: { to: string; subject: string; html: string }) => { message = mail; },
@@ -1009,7 +1030,9 @@ test('replacement application email keeps the order reference and one-time link 
     assert.match(message?.subject || '', /IPT-2026-000123/);
     assert.match(message?.html || '', /IPT-2026-000123/);
     assert.match(message?.html || '', /https:\/\/iptone\.co\.za\/customer-application#token=/);
-    assert.match(message?.html || '', /expires in 30 days/);
+    assert.match(message?.html || '', /expires after 3 business days/);
+    assert.match(message?.html || '', /reopen it before submitting/);
+    assert.match(message?.html || '', /application is locked/);
     assert.equal(closed, true);
   } finally {
     if (previousUrl === undefined) delete process.env.SMTP_URL;

@@ -9,8 +9,68 @@ import { createRateLimiter, requireAdmin } from './auth';
 import { emailPattern } from './smtpSettings';
 import { isValidTenDigitTelephone } from '../telephoneValidation';
 
-export const CUSTOMER_APPLICATION_INVITE_DAYS = 30;
+export const CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS = 3;
 export const CUSTOMER_APPLICATION_MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+const applicationBusinessTimeZone = 'Africa/Johannesburg';
+const applicationBusinessDateFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: applicationBusinessTimeZone,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
+const dateTimePartsInApplicationTimeZone = (date: Date) => {
+  const parts = applicationBusinessDateFormatter.formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((entry) => entry.type === type)?.value);
+  return {
+    year: part('year'),
+    month: part('month'),
+    day: part('day'),
+    hour: part('hour'),
+    minute: part('minute'),
+    second: part('second'),
+  };
+};
+
+export const addApplicationBusinessDays = (start: Date, businessDays: number) => {
+  if (!Number.isFinite(start.getTime()) || !Number.isInteger(businessDays) || businessDays < 0) {
+    throw new RangeError('A valid start date and non-negative whole business-day count are required.');
+  }
+
+  const startParts = dateTimePartsInApplicationTimeZone(start);
+  const targetDate = new Date(Date.UTC(startParts.year, startParts.month - 1, startParts.day));
+  let daysRemaining = businessDays;
+  while (daysRemaining > 0) {
+    targetDate.setUTCDate(targetDate.getUTCDate() + 1);
+    const weekday = targetDate.getUTCDay();
+    if (weekday !== 0 && weekday !== 6) daysRemaining -= 1;
+  }
+
+  const localTimeAsUtc = Date.UTC(
+    targetDate.getUTCFullYear(),
+    targetDate.getUTCMonth(),
+    targetDate.getUTCDate(),
+    startParts.hour,
+    startParts.minute,
+    startParts.second,
+  );
+  const offsetParts = dateTimePartsInApplicationTimeZone(new Date(localTimeAsUtc));
+  const localOffsetAsUtc = Date.UTC(
+    offsetParts.year,
+    offsetParts.month - 1,
+    offsetParts.day,
+    offsetParts.hour,
+    offsetParts.minute,
+    offsetParts.second,
+  );
+  const offsetMilliseconds = localOffsetAsUtc - localTimeAsUtc;
+  return new Date(localTimeAsUtc - offsetMilliseconds + start.getUTCMilliseconds());
+};
 
 const publicSiteOrigin = 'https://iptone.co.za';
 const temporaryUploadDirectory = path.join(os.tmpdir(), 'iptone-customer-application-uploads');
@@ -158,7 +218,7 @@ export async function createCustomerApplicationInvite(
 ): Promise<CustomerApplicationInvite> {
   const token = crypto.randomBytes(32).toString('base64url');
   const reference = referenceForSubmission(orderSubmissionId);
-  const expiresAt = new Date(Date.now() + CUSTOMER_APPLICATION_INVITE_DAYS * 24 * 60 * 60 * 1000);
+  const expiresAt = addApplicationBusinessDays(new Date(), CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS);
   await pool.query(
     `INSERT INTO customer_applications
        (order_submission_id, order_reference, form_key, token_hash, expires_at)
@@ -327,7 +387,7 @@ export function createCustomerApplicationRouter(
     }
 
     const token = crypto.randomBytes(32).toString('base64url');
-    const expiresAt = new Date(Date.now() + CUSTOMER_APPLICATION_INVITE_DAYS * 24 * 60 * 60 * 1000);
+    const expiresAt = addApplicationBusinessDays(new Date(), CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS);
     try {
       const result = await pool.query<{
         id: string;
@@ -580,7 +640,7 @@ export function createAdminCustomerApplicationsRouter(
     if (!/^\d+$/.test(applicationId)) return response.status(400).json({ error: 'Invalid application record.' });
 
     const token = crypto.randomBytes(32).toString('base64url');
-    const expiresAt = new Date(Date.now() + CUSTOMER_APPLICATION_INVITE_DAYS * 24 * 60 * 60 * 1000);
+    const expiresAt = addApplicationBusinessDays(new Date(), CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS);
     try {
       const result = await pool.query<{
         order_reference: string;

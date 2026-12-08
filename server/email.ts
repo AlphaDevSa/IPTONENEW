@@ -36,7 +36,7 @@ import {
   MOBICONTACT_MINUTE_BUNDLES,
 } from '../mobiContactPricing';
 import {
-  CUSTOMER_APPLICATION_INVITE_DAYS,
+  CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS,
   createCustomerApplicationInvite,
   customerApplicationEmailLink,
   type CustomerApplicationInvite,
@@ -159,7 +159,7 @@ const ensureCustomerApplicationLink = (html: string, reference: string, applicat
     <h2 style="margin:0 0 8px;font-size:18px">Complete your service application</h2>
     <p style="margin:0 0 8px;line-height:1.6">Use order reference <strong>${escapeHtml(reference)}</strong> to complete your final application.</p>
     <p style="margin:0"><a href="${escapeHtml(applicationUrl)}" style="display:inline-block;padding:12px 18px;border-radius:8px;background:#07539b;color:#ffffff;font-weight:bold;text-decoration:none">Open one-time application</a></p>
-    <p style="margin:12px 0 0;color:#475569;font-size:13px;line-height:1.5">This private link expires in ${CUSTOMER_APPLICATION_INVITE_DAYS} days and can be used once.</p>
+    <p style="margin:12px 0 0;color:#475569;font-size:13px;line-height:1.5">This private link expires after ${CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS} business days. You can reopen it before submitting; after a successful submission, the application is locked.</p>
   </div>`;
   const marker = /<div[^>]*data-iptone-customer-application=["']true["'][\s\S]*?<\/div>/i;
   if (marker.test(html)) return html.replace(marker, block);
@@ -188,7 +188,7 @@ export async function sendCustomerApplicationInviteEmail(
             <h1 style="font-size:24px;margin:8px 0 16px">Your application link</h1>
             <p style="font-size:16px;line-height:1.6">Here is a replacement link to complete your service application for order <strong>${escapeHtml(invite.reference)}</strong>.</p>
             <p style="margin:24px 0"><a href="${escapeHtml(applicationUrl)}" style="display:inline-block;padding:13px 20px;border-radius:10px;background:#07539b;color:#ffffff;text-decoration:none;font-weight:bold">Complete your application</a></p>
-            <p style="font-size:14px;line-height:1.6;color:#475569">This private link can be used once and expires in ${CUSTOMER_APPLICATION_INVITE_DAYS} days. Any earlier application link for this order is no longer valid.</p>
+            <p style="font-size:14px;line-height:1.6;color:#475569">This private link expires after ${CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS} business days. You can reopen it before submitting; after a successful submission, the application is locked. Any earlier application link for this order is no longer valid.</p>
           </td></tr>
         </table>
       </td></tr>
