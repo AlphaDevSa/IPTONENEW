@@ -688,6 +688,112 @@ test('customers can request replacements without learning whether their details 
   }
 });
 
+test('expired and submitted applications cannot receive replacement links', {
+  skip: !process.env.DATABASE_URL,
+}, async () => {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const suffix = crypto.randomUUID();
+  const applications: {
+    id: string;
+    orderSubmissionId: string;
+    reference: string;
+    email: string;
+    state: 'expired' | 'submitted';
+    tokenHash: string;
+  }[] = [];
+  let sentEmailCount = 0;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/customer-applications', createCustomerApplicationRouter(pool, async () => {
+    sentEmailCount += 1;
+  }));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const origin = `http://127.0.0.1:${address.port}`;
+  const acknowledgement = {
+    message: 'If the details match a pending application, we’ll email a replacement link. If it does not arrive, contact IPT One.',
+  };
+
+  try {
+    for (const state of ['expired', 'submitted'] as const) {
+      const orderReference = `IPT-2026-${state === 'expired' ? '800001' : '800002'}`;
+      const email = `${state}-${suffix}@example.test`;
+      const tokenHash = crypto.createHash('sha256').update(`${state} original token ${suffix}`).digest('hex');
+      const order = await pool.query<{ id: string }>(
+        `INSERT INTO form_submissions
+           (capture_token, form_name, source_path, submitted_email, fields, channel, delivery_status)
+         VALUES ($1, 'Customer application replacement test', '/test/customer-application', $2, '{}'::jsonb, 'order_email', 'sent')
+         RETURNING id::text AS id`,
+        [crypto.randomUUID(), email],
+      );
+      const orderSubmissionId = order.rows[0].id;
+      const application = await pool.query<{ id: string }>(
+        `INSERT INTO customer_applications
+           (order_submission_id, order_reference, form_key, token_hash, expires_at, submitted_at)
+         VALUES ($1, $2, 'test-customer-application', $3,
+                 CASE WHEN $4 = 'expired' THEN NOW() - INTERVAL '1 day' ELSE NOW() + INTERVAL '1 day' END,
+                 CASE WHEN $4 = 'submitted' THEN NOW() ELSE NULL END)
+         RETURNING id::text AS id`,
+        [orderSubmissionId, orderReference, tokenHash, state],
+      );
+      applications.push({
+        id: application.rows[0].id,
+        orderSubmissionId,
+        reference: orderReference,
+        email,
+        state,
+        tokenHash,
+      });
+    }
+
+    const baseline = await fetch(`${origin}/api/customer-applications/replacement`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reference: 'not-a-reference', email: 'not-an-email' }),
+    });
+    assert.equal(baseline.status, 202);
+    assert.deepEqual(await baseline.json(), acknowledgement);
+
+    for (const application of applications) {
+      const response = await fetch(`${origin}/api/customer-applications/replacement`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          reference: application.reference,
+          email: application.email,
+        }),
+      });
+      assert.equal(response.status, baseline.status);
+      assert.deepEqual(await response.json(), acknowledgement);
+
+      const stored = await pool.query<{ token_hash: string; expires_at: Date; submitted_at: Date | null }>(
+        'SELECT token_hash, expires_at, submitted_at FROM customer_applications WHERE id = $1',
+        [application.id],
+      );
+      assert.equal(stored.rowCount, 1);
+      assert.equal(stored.rows[0].token_hash, application.tokenHash);
+      if (application.state === 'expired') {
+        assert.ok(stored.rows[0].expires_at.getTime() < Date.now());
+        assert.equal(stored.rows[0].submitted_at, null);
+      } else {
+        assert.ok(stored.rows[0].expires_at.getTime() > Date.now());
+        assert.ok(stored.rows[0].submitted_at);
+      }
+    }
+    assert.equal(sentEmailCount, 0);
+  } finally {
+    server.close();
+    await once(server, 'close');
+    for (const application of applications) {
+      await pool.query('DELETE FROM customer_applications WHERE id = $1', [application.id]).catch(() => undefined);
+      await pool.query('DELETE FROM form_submissions WHERE id = $1', [application.orderSubmissionId]).catch(() => undefined);
+    }
+    await pool.end();
+  }
+});
+
 test('replacement application email keeps the order reference and one-time link together', async () => {
   const previousUrl = process.env.SMTP_URL;
   const previousFrom = process.env.SMTP_FROM;
