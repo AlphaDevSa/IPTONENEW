@@ -475,7 +475,8 @@ export function createAdminCustomerApplicationsRouter(
                 ca.created_at AS "createdAt", ca.expires_at AS "expiresAt",
                 ca.submitted_at AS "submittedAt", fs.form_name AS "orderName",
                 fs.submitted_email AS "customerEmail",
-                COALESCE(jsonb_object_length(ca.documents), 0)::int AS "documentCount",
+                (SELECT COUNT(*)::int
+                 FROM jsonb_object_keys(COALESCE(ca.documents, '{}'::jsonb))) AS "documentCount",
                 latest_delivery.delivery_status AS "latestDeliveryStatus",
                 latest_delivery.attempted_at AS "latestDeliveryAt"
          FROM customer_applications ca

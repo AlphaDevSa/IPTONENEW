@@ -684,6 +684,8 @@ test('admin application views include the latest delivery result and attempt his
   const pool = {
     query: async (sql: string) => {
       if (sql.includes('latest_delivery.delivery_status')) {
+        assert.match(sql, /jsonb_object_keys/);
+        assert.doesNotMatch(sql, /jsonb_object_length/);
         return {
           rows: [{
             id: '123',
