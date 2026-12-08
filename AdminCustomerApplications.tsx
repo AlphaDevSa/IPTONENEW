@@ -14,8 +14,19 @@ type CustomerApplicationRow = {
   expiresAt: string;
   submittedAt: string | null;
   documentCount: number;
+  latestDeliveryStatus: 'sent' | 'failed' | null;
+  latestDeliveryAt: string | null;
 };
-type CustomerApplicationDetail = Omit<CustomerApplicationRow, 'documentCount'> & {
+type DeliveryAttempt = {
+  id: string;
+  source: 'customer' | 'admin';
+  delivery_status: 'sent' | 'failed';
+  attempted_at: string;
+};
+type CustomerApplicationDetail = Omit<
+  CustomerApplicationRow,
+  'documentCount' | 'latestDeliveryStatus' | 'latestDeliveryAt'
+> & {
   details: {
     applicantType: 'individual' | 'company';
     fullName: string;
@@ -34,6 +45,7 @@ type CustomerApplicationDetail = Omit<CustomerApplicationRow, 'documentCount'> &
     companyRegistrationNumber: string;
   } | null;
   documents: Partial<Record<ApplicationDocumentKey, ApplicationDocument>>;
+  deliveryAttempts: DeliveryAttempt[];
 };
 
 const panelClass = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6';
@@ -185,6 +197,7 @@ const AdminCustomerApplications: React.FC = () => {
                   <th className="px-3 py-3">Order</th>
                   <th className="px-3 py-3">Customer</th>
                   <th className="px-3 py-3">Status</th>
+                  <th className="px-3 py-3">Latest replacement email</th>
                   <th className="px-3 py-3">Documents</th>
                   <th className="px-3 py-3">Created</th>
                   <th className="px-3 py-3"><span className="sr-only">Actions</span></th>
@@ -199,6 +212,16 @@ const AdminCustomerApplications: React.FC = () => {
                       <td className="px-3 py-4">{application.orderName || application.formKey}</td>
                       <td className="px-3 py-4">{application.customerEmail || '—'}</td>
                       <td className="px-3 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${status.style}`}>{status.label}</span></td>
+                      <td className="px-3 py-4">
+                        {application.latestDeliveryStatus ? (
+                          <span>
+                            <span className={`font-bold ${application.latestDeliveryStatus === 'sent' ? 'text-emerald-700' : 'text-red-700'}`}>
+                              {application.latestDeliveryStatus === 'sent' ? 'Sent' : 'Failed'}
+                            </span>
+                            <span className="mt-1 block text-xs text-slate-500">{dateLabel(application.latestDeliveryAt)}</span>
+                          </span>
+                        ) : <span className="text-slate-500">No attempts</span>}
+                      </td>
                       <td className="px-3 py-4">{application.documentCount}</td>
                       <td className="px-3 py-4">{dateLabel(application.createdAt)}</td>
                       <td className="px-3 py-4 text-right">
@@ -275,6 +298,29 @@ const AdminCustomerApplications: React.FC = () => {
                 </div>
               </>
             )}
+
+            <div className="mt-6">
+              <h4 className="text-base font-extrabold">Replacement link delivery history</h4>
+              {selected.deliveryAttempts.length === 0 ? (
+                <p className="mt-2 text-sm text-slate-500">No replacement links have been requested.</p>
+              ) : (
+                <ol className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
+                  {selected.deliveryAttempts.map((attempt) => (
+                    <li key={attempt.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                      <span className="text-slate-600">
+                        {attempt.source === 'admin' ? 'Administrator resend' : 'Customer request'}
+                      </span>
+                      <span className="flex items-center gap-3">
+                        <span className={attempt.delivery_status === 'sent' ? 'font-bold text-emerald-700' : 'font-bold text-red-700'}>
+                          {attempt.delivery_status === 'sent' ? 'Sent' : 'Failed'}
+                        </span>
+                        <time className="text-xs text-slate-500">{dateLabel(attempt.attempted_at)}</time>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
 
             <div className="mt-7 flex flex-wrap justify-between gap-3 border-t border-slate-200 pt-5">
               <p className="self-center text-xs text-slate-500">Created {dateLabel(selected.createdAt)}</p>

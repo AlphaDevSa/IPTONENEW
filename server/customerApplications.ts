@@ -124,6 +124,33 @@ const decryptDocument = (payload: Buffer) => {
 const makeApplicationPath = (token: string) =>
   `/customer-application#token=${encodeURIComponent(token)}`;
 
+type ReplacementDeliverySource = 'customer' | 'admin';
+
+const createReplacementDeliveryAttempt = async (
+  pool: Pool,
+  applicationId: number | string,
+  source: ReplacementDeliverySource,
+) => {
+  const result = await pool.query<{ id: string }>(
+    `INSERT INTO customer_application_link_deliveries (application_id, source)
+     VALUES ($1, $2)
+     RETURNING id::text AS id`,
+    [applicationId, source],
+  );
+  const attemptId = result.rows[0]?.id;
+  if (!attemptId) throw new Error('Unable to record customer application link delivery.');
+  return attemptId;
+};
+
+const markReplacementDeliverySent = async (pool: Pool, attemptId: string) => {
+  await pool.query(
+    `UPDATE customer_application_link_deliveries
+     SET delivery_status = 'sent'
+     WHERE id = $1`,
+    [attemptId],
+  );
+};
+
 export async function createCustomerApplicationInvite(
   pool: Pool,
   orderSubmissionId: number | string,
@@ -303,6 +330,7 @@ export function createCustomerApplicationRouter(
     const expiresAt = new Date(Date.now() + CUSTOMER_APPLICATION_INVITE_DAYS * 24 * 60 * 60 * 1000);
     try {
       const result = await pool.query<{
+        id: string;
         order_reference: string;
         submitted_email: string;
       }>(
@@ -313,17 +341,19 @@ export function createCustomerApplicationRouter(
            AND ca.order_reference = $1
            AND LOWER(TRIM(fs.submitted_email)) = $2
            AND ca.expires_at > NOW() AND ca.submitted_at IS NULL
-         RETURNING ca.order_reference, LOWER(TRIM(fs.submitted_email)) AS submitted_email`,
+         RETURNING ca.id::text AS id, ca.order_reference, LOWER(TRIM(fs.submitted_email)) AS submitted_email`,
         [reference, email, hashAccessToken(token), expiresAt],
       );
       const row = result.rows[0];
       if (row?.submitted_email && emailPattern.test(row.submitted_email)) {
+        const attemptId = await createReplacementDeliveryAttempt(pool, result.rows[0].id, 'customer');
         try {
           await sendInvite(row.submitted_email, {
             reference: row.order_reference,
             path: makeApplicationPath(token),
             expiresAt: expiresAt.toISOString(),
           });
+          await markReplacementDeliverySent(pool, attemptId);
         } catch {
           console.warn('Customer application replacement email delivery failed.');
         }
@@ -445,9 +475,18 @@ export function createAdminCustomerApplicationsRouter(
                 ca.created_at AS "createdAt", ca.expires_at AS "expiresAt",
                 ca.submitted_at AS "submittedAt", fs.form_name AS "orderName",
                 fs.submitted_email AS "customerEmail",
-                COALESCE(jsonb_object_length(ca.documents), 0)::int AS "documentCount"
+                COALESCE(jsonb_object_length(ca.documents), 0)::int AS "documentCount",
+                latest_delivery.delivery_status AS "latestDeliveryStatus",
+                latest_delivery.attempted_at AS "latestDeliveryAt"
          FROM customer_applications ca
          LEFT JOIN form_submissions fs ON fs.id = ca.order_submission_id
+         LEFT JOIN LATERAL (
+           SELECT delivery_status, attempted_at
+           FROM customer_application_link_deliveries
+           WHERE application_id = ca.id
+           ORDER BY attempted_at DESC, id DESC
+           LIMIT 1
+         ) latest_delivery ON TRUE
          ORDER BY ca.created_at DESC
          LIMIT 500`,
       );
@@ -469,12 +508,34 @@ export function createAdminCustomerApplicationsRouter(
         submitted_at: string | null;
         application_data_encrypted: string | null;
         documents: Partial<Record<DocumentKey, ApplicationDocument>>;
+        delivery_attempts: {
+          id: string;
+          source: ReplacementDeliverySource;
+          delivery_status: 'sent' | 'failed';
+          attempted_at: string;
+        }[];
         form_name: string | null;
         submitted_email: string | null;
       }>(
         `SELECT ca.id::text, ca.order_reference, ca.form_key, ca.created_at, ca.expires_at,
                 ca.submitted_at, ca.application_data_encrypted, ca.documents,
-                fs.form_name, fs.submitted_email
+                fs.form_name, fs.submitted_email,
+                COALESCE(
+                  (
+                    SELECT json_agg(
+                      json_build_object(
+                        'id', delivery.id::text,
+                        'source', delivery.source,
+                        'delivery_status', delivery.delivery_status,
+                        'attempted_at', delivery.attempted_at
+                      )
+                      ORDER BY delivery.attempted_at DESC, delivery.id DESC
+                    )
+                    FROM customer_application_link_deliveries delivery
+                    WHERE delivery.application_id = ca.id
+                  ),
+                  '[]'::json
+                ) AS delivery_attempts
          FROM customer_applications ca
          LEFT JOIN form_submissions fs ON fs.id = ca.order_submission_id
          WHERE ca.id = $1`,
@@ -503,6 +564,7 @@ export function createAdminCustomerApplicationsRouter(
           createdAt: row.created_at,
           expiresAt: row.expires_at,
           submittedAt: row.submitted_at,
+          deliveryAttempts: row.delivery_attempts,
           details,
           documents,
         },
@@ -537,6 +599,7 @@ export function createAdminCustomerApplicationsRouter(
           error: 'Only pending, unexpired applications can receive a replacement link.',
         });
       }
+      const attemptId = await createReplacementDeliveryAttempt(pool, applicationId, 'admin');
       if (!row.submitted_email || !emailPattern.test(row.submitted_email)) {
         console.warn('Customer application replacement link has no valid customer email.');
         return response.status(502).json({
@@ -557,6 +620,7 @@ export function createAdminCustomerApplicationsRouter(
           error: 'The replacement link was created, but email delivery failed. The previous link is no longer valid. Try resending again.',
         });
       }
+      await markReplacementDeliverySent(pool, attemptId);
       return response.json({ sent: true, reference: row.order_reference, expiresAt: expiresAt.toISOString() });
     } catch {
       console.warn('Unable to create a customer application replacement link.');

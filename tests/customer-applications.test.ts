@@ -328,9 +328,12 @@ test('admin can resend only an eligible link and the replacement keeps its order
   const pool = {
     query: async (sql: string, values?: unknown[]) => {
       statements.push({ sql, values });
+      if (sql.includes('INSERT INTO customer_application_link_deliveries')) {
+        return { rows: [{ id: String(statements.length) }], rowCount: 1 };
+      }
       if (sql.includes('UPDATE customer_applications ca')) {
         return eligible ? {
-          rows: [{ order_reference: 'IPT-2026-000123', submitted_email: 'customer@example.test' }],
+          rows: [{ id: '123', order_reference: 'IPT-2026-000123', submitted_email: 'customer@example.test' }],
           rowCount: 1,
         } : { rows: [], rowCount: 0 };
       }
@@ -375,6 +378,10 @@ test('admin can resend only an eligible link and the replacement keeps its order
     const token = new URL(sentEmail!.path, 'https://iptone.co.za').hash.slice(1).replace(/^token=/, '');
     assert.equal(update.values?.[1], crypto.createHash('sha256').update(token).digest('hex'));
     assert.ok((update.values?.[2] as Date).getTime() > Date.now());
+    const deliveryInsert = statements.find((statement) => statement.sql.includes('INSERT INTO customer_application_link_deliveries'));
+    assert.deepEqual(deliveryInsert?.values, ['123', 'admin']);
+    assert.doesNotMatch(deliveryInsert?.sql || '', /token/i);
+    assert.ok(statements.some((statement) => statement.sql.includes("SET delivery_status = 'sent'")));
 
     eligible = false;
     const denied = await fetch(`${origin}/api/admin/customer-applications/123/resend`, { method: 'POST' });
@@ -390,6 +397,79 @@ test('admin can resend only an eligible link and the replacement keeps its order
     const failedToken = new URL(sentEmail!.path, 'https://iptone.co.za').hash.slice(1).replace(/^token=/, '');
     assert.doesNotMatch(failureBody, new RegExp(failedToken));
     assert.equal(statements.filter((statement) => statement.sql.includes('UPDATE customer_applications ca')).length, 3);
+    assert.equal(statements.filter((statement) => statement.sql.includes('INSERT INTO customer_application_link_deliveries')).length, 2);
+    assert.equal(statements.filter((statement) =>
+      statement.sql.includes('INSERT INTO customer_application_link_deliveries'),
+    )[1].values?.[1], 'admin');
+  } finally {
+    server.close();
+    await once(server, 'close');
+  }
+});
+
+test('admin application views include the latest delivery result and attempt history', async () => {
+  const attemptedAt = '2026-12-08T10:30:00.000Z';
+  const attempts = [{
+    id: '8',
+    source: 'admin',
+    delivery_status: 'failed',
+    attempted_at: attemptedAt,
+  }];
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('latest_delivery.delivery_status')) {
+        return {
+          rows: [{
+            id: '123',
+            reference: 'IPT-2026-000123',
+            latestDeliveryStatus: 'failed',
+            latestDeliveryAt: attemptedAt,
+          }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('delivery_attempts')) {
+        return {
+          rows: [{
+            id: '123',
+            order_reference: 'IPT-2026-000123',
+            form_key: 'landline-numbers',
+            created_at: attemptedAt,
+            expires_at: attemptedAt,
+            submitted_at: null,
+            application_data_encrypted: null,
+            documents: {},
+            delivery_attempts: attempts,
+            form_name: 'Landline order',
+            submitted_email: 'customer@example.test',
+          }],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/admin/customer-applications', (request, _response, next) => {
+    (request as Request & { authUser?: { role: 'admin' } }).authUser = { role: 'admin' };
+    next();
+  });
+  app.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const origin = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const listResponse = await fetch(`${origin}/api/admin/customer-applications`);
+    const list = await listResponse.json() as { applications: Record<string, unknown>[] };
+    assert.equal(list.applications[0].latestDeliveryStatus, 'failed');
+    assert.equal(list.applications[0].latestDeliveryAt, attemptedAt);
+
+    const detailResponse = await fetch(`${origin}/api/admin/customer-applications/123`);
+    const detail = await detailResponse.json() as { application: { deliveryAttempts: unknown[] } };
+    assert.deepEqual(detail.application.deliveryAttempts, attempts);
   } finally {
     server.close();
     await once(server, 'close');
@@ -404,9 +484,12 @@ test('customers can request replacements without learning whether their details 
   const pool = {
     query: async (sql: string, values?: unknown[]) => {
       statements.push({ sql, values });
+      if (sql.includes('INSERT INTO customer_application_link_deliveries')) {
+        return { rows: [{ id: String(statements.length) }], rowCount: 1 };
+      }
       if (!sql.includes('UPDATE customer_applications ca')) return { rows: [], rowCount: 0 };
       return eligible ? {
-        rows: [{ order_reference: 'IPT-2026-000123', submitted_email: 'customer@example.test' }],
+        rows: [{ id: '123', order_reference: 'IPT-2026-000123', submitted_email: 'customer@example.test' }],
         rowCount: 1,
       } : { rows: [], rowCount: 0 };
     },
@@ -452,6 +535,13 @@ test('customers can request replacements without learning whether their details 
     const token = new URL(sentEmail!.path, 'https://iptone.co.za').hash.slice(1).replace(/^token=/, '');
     assert.equal(update.values?.[2], crypto.createHash('sha256').update(token).digest('hex'));
     assert.ok((update.values?.[3] as Date).getTime() > Date.now());
+    assert.deepEqual(
+      statements.find((statement) => statement.sql.includes('INSERT INTO customer_application_link_deliveries'))?.values,
+      ['123', 'customer'],
+    );
+    assert.ok(statements.some((statement) =>
+      statement.sql.includes('SET delivery_status = \'sent\''),
+    ));
 
     failDelivery = true;
     const deliveryFailure = await request();
@@ -468,6 +558,7 @@ test('customers can request replacements without learning whether their details 
       assert.equal((await request()).status, 202);
     }
     assert.equal((await request()).status, 429);
+    assert.equal(statements.filter((statement) => statement.sql.includes('INSERT INTO customer_application_link_deliveries')).length, 2);
   } finally {
     server.close();
     await once(server, 'close');
