@@ -247,6 +247,133 @@ test('admin deletion removes the application and every encrypted document', {
   }
 });
 
+test('admin deletion after submission preserves the original order and removes private application data', {
+  skip: !process.env.DATABASE_URL,
+}, async () => {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const suffix = crypto.randomUUID();
+  const orderFields = { customerName: 'Submitted application deletion regression', plan: 'Test plan' };
+  const orderEmail = `submitted-customer-${suffix}@example.test`;
+  const applicationDetails = JSON.stringify({
+    fullName: 'Submitted Applicant',
+    email: orderEmail,
+    idNumber: '9001015009087',
+  });
+  const encryptionKey = crypto.createHash('sha256')
+    .update('iptone-customer-application-v1:test-only-session-secret-for-customer-applications')
+    .digest();
+  const encrypt = (plaintext: Buffer | string) => {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', encryptionKey, iv);
+    const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+    return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]);
+  };
+  const encryptedApplicationData = encrypt(applicationDetails).toString('base64');
+  const documentKeys = ['proofOfAddress', 'idDocument', 'companyRegistration'] as const;
+  const encryptedDocuments = new Map(
+    documentKeys.map((documentKey) => [
+      documentKey,
+      encrypt(Buffer.from(`%PDF-1.4\nPrivate submitted application file ${documentKey}`)),
+    ]),
+  );
+  let applicationId: string | undefined;
+  let orderSubmissionId: string | undefined;
+  let server: ReturnType<typeof express.application.listen> | undefined;
+
+  try {
+    const order = await pool.query<{ id: string }>(
+      `INSERT INTO form_submissions
+         (capture_token, form_name, source_path, submitted_email, fields, channel, delivery_status)
+       VALUES ($1, 'Submitted customer application deletion test', '/test/customer-application', $2, $3, 'order_email', 'sent')
+       RETURNING id::text AS id`,
+      [suffix, orderEmail, JSON.stringify(orderFields)],
+    );
+    orderSubmissionId = order.rows[0].id;
+
+    const inserted = await pool.query<{ id: string }>(
+      `INSERT INTO customer_applications
+         (order_submission_id, order_reference, form_key, token_hash, expires_at, application_data_encrypted, submitted_at)
+       VALUES ($1, $2, 'test-customer-application', $3, NOW() + INTERVAL '1 day', $4, NOW())
+       RETURNING id::text AS id`,
+      [
+        orderSubmissionId,
+        `SUBMITTED-TEST-${suffix}`,
+        crypto.createHash('sha256').update(`submitted-${suffix}`).digest('hex'),
+        encryptedApplicationData,
+      ],
+    );
+    applicationId = inserted.rows[0].id;
+
+    for (const [documentKey, encryptedDocument] of encryptedDocuments) {
+      await pool.query(
+        `INSERT INTO customer_application_documents
+           (application_id, document_key, content_type, extension, byte_size, encrypted_content)
+         VALUES ($1, $2, 'application/pdf', 'pdf', 64, $3)`,
+        [applicationId, documentKey, encryptedDocument],
+      );
+    }
+
+    const adminApp = express();
+    adminApp.use((request, _response, next) => {
+      (request as Request & { authUser?: { role: 'admin' } }).authUser = { role: 'admin' };
+      next();
+    });
+    adminApp.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(pool));
+    server = adminApp.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+
+    const deleted = await fetch(
+      `http://127.0.0.1:${address.port}/api/admin/customer-applications/${applicationId}`,
+      { method: 'DELETE' },
+    );
+    assert.equal(deleted.status, 200);
+    assert.deepEqual(await deleted.json(), { deleted: true });
+
+    const removedApplication = await pool.query(
+      'SELECT id, application_data_encrypted FROM customer_applications WHERE id = $1',
+      [applicationId],
+    );
+    const removedDocuments = await pool.query(
+      'SELECT document_key, encrypted_content FROM customer_application_documents WHERE application_id = $1',
+      [applicationId],
+    );
+    const retainedOrder = await pool.query<{
+      id: string;
+      submitted_email: string;
+      fields: Record<string, unknown>;
+    }>(
+      'SELECT id::text AS id, submitted_email, fields FROM form_submissions WHERE id = $1',
+      [orderSubmissionId],
+    );
+    const remainingApplicationsForOrder = await pool.query(
+      'SELECT id FROM customer_applications WHERE order_submission_id = $1',
+      [orderSubmissionId],
+    );
+
+    assert.equal(removedApplication.rowCount, 0);
+    assert.equal(removedDocuments.rowCount, 0);
+    assert.equal(retainedOrder.rowCount, 1);
+    assert.equal(retainedOrder.rows[0].id, orderSubmissionId);
+    assert.equal(retainedOrder.rows[0].submitted_email, orderEmail);
+    assert.deepEqual(retainedOrder.rows[0].fields, orderFields);
+    assert.equal(remainingApplicationsForOrder.rowCount, 0);
+  } finally {
+    if (server) {
+      server.close();
+      await once(server, 'close');
+    }
+    if (applicationId) {
+      await pool.query('DELETE FROM customer_applications WHERE id = $1', [applicationId]).catch(() => undefined);
+    }
+    if (orderSubmissionId) {
+      await pool.query('DELETE FROM form_submissions WHERE id = $1', [orderSubmissionId]).catch(() => undefined);
+    }
+    await pool.end();
+  }
+});
+
 test('order application links are one-use and encrypt details and downloadable documents', async () => {
   const originalSecret = process.env.SESSION_SECRET;
   process.env.SESSION_SECRET = 'test-only-session-secret-for-customer-applications';
