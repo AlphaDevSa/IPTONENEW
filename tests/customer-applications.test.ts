@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { once } from 'node:events';
 import express from 'express';
 import type { Request } from 'express';
-import type { Pool } from 'pg';
+import { Pool } from 'pg';
 import test from 'node:test';
 import { sendCustomerApplicationInviteEmail } from '../server/email';
 import {
@@ -11,6 +11,134 @@ import {
   createCustomerApplicationInvite,
   createCustomerApplicationRouter,
 } from '../server/customerApplications';
+
+test('admin deletion removes the application and every encrypted document', {
+  skip: !process.env.DATABASE_URL,
+}, async () => {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const suffix = crypto.randomUUID();
+  const applicationData = crypto.randomBytes(48).toString('base64');
+  let applicationId: string | undefined;
+  const servers: ReturnType<typeof express.application.listen>[] = [];
+  const encryptedDocuments = new Map<string, Buffer>();
+  const closeServer = async (server: ReturnType<typeof express.application.listen>) => {
+    server.close();
+    await once(server, 'close');
+  };
+
+  try {
+    const inserted = await pool.query<{ id: string }>(
+      `INSERT INTO customer_applications
+         (order_reference, form_key, token_hash, expires_at, application_data_encrypted)
+       VALUES ($1, 'test-customer-application', $2, NOW() + INTERVAL '1 day', $3)
+       RETURNING id::text AS id`,
+      [`TEST-${suffix}`, crypto.createHash('sha256').update(suffix).digest('hex'), applicationData],
+    );
+    applicationId = inserted.rows[0].id;
+
+    const documentKeys = ['proofOfAddress', 'idDocument', 'companyRegistration'] as const;
+    for (const documentKey of documentKeys) {
+      const iv = crypto.randomBytes(12);
+      const cipher = crypto.createCipheriv('aes-256-gcm', crypto.randomBytes(32), iv);
+      const ciphertext = Buffer.concat([cipher.update(`encrypted-${documentKey}`), cipher.final()]);
+      const encryptedContent = Buffer.concat([iv, cipher.getAuthTag(), ciphertext]);
+      encryptedDocuments.set(documentKey, encryptedContent);
+      await pool.query(
+        `INSERT INTO customer_application_documents
+           (application_id, document_key, content_type, extension, byte_size, encrypted_content)
+         VALUES ($1, $2, 'application/pdf', 'pdf', 32, $3)`,
+        [applicationId, documentKey, encryptedContent],
+      );
+    }
+
+    const unauthenticatedApp = express();
+    unauthenticatedApp.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(pool));
+    const unauthenticatedServer = unauthenticatedApp.listen(0, '127.0.0.1');
+    servers.push(unauthenticatedServer);
+    await once(unauthenticatedServer, 'listening');
+    const unauthenticatedAddress = unauthenticatedServer.address();
+    assert.ok(unauthenticatedAddress && typeof unauthenticatedAddress === 'object');
+
+    const denied = await fetch(
+      `http://127.0.0.1:${unauthenticatedAddress.port}/api/admin/customer-applications/${applicationId}`,
+      { method: 'DELETE' },
+    );
+    assert.equal(denied.status, 401);
+
+    const affiliateApp = express();
+    affiliateApp.use((request, _response, next) => {
+      (request as Request & { authUser?: { role: 'affiliate' } }).authUser = { role: 'affiliate' };
+      next();
+    });
+    affiliateApp.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(pool));
+    const affiliateServer = affiliateApp.listen(0, '127.0.0.1');
+    servers.push(affiliateServer);
+    await once(affiliateServer, 'listening');
+    const affiliateAddress = affiliateServer.address();
+    assert.ok(affiliateAddress && typeof affiliateAddress === 'object');
+    const forbidden = await fetch(
+      `http://127.0.0.1:${affiliateAddress.port}/api/admin/customer-applications/${applicationId}`,
+      { method: 'DELETE' },
+    );
+    assert.equal(forbidden.status, 403);
+
+    const retainedApplication = await pool.query(
+      'SELECT id, application_data_encrypted FROM customer_applications WHERE id = $1',
+      [applicationId],
+    );
+    const retainedDocuments = await pool.query(
+      `SELECT document_key, encrypted_content FROM customer_application_documents
+       WHERE application_id = $1 ORDER BY document_key`,
+      [applicationId],
+    );
+    assert.equal(retainedApplication.rowCount, 1);
+    assert.equal(retainedApplication.rows[0].application_data_encrypted, applicationData);
+    assert.equal(retainedDocuments.rowCount, documentKeys.length);
+    assert.deepEqual(
+      Object.fromEntries(retainedDocuments.rows.map((document) => [
+        document.document_key,
+        (document.encrypted_content as Buffer).toString('hex'),
+      ])),
+      Object.fromEntries([...encryptedDocuments].map(([key, value]) => [key, value.toString('hex')])),
+    );
+
+    const adminApp = express();
+    adminApp.use((request, _response, next) => {
+      (request as Request & { authUser?: { role: 'admin' } }).authUser = { role: 'admin' };
+      next();
+    });
+    adminApp.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(pool));
+    const adminServer = adminApp.listen(0, '127.0.0.1');
+    servers.push(adminServer);
+    await once(adminServer, 'listening');
+    const adminAddress = adminServer.address();
+    assert.ok(adminAddress && typeof adminAddress === 'object');
+
+    const deleted = await fetch(
+      `http://127.0.0.1:${adminAddress.port}/api/admin/customer-applications/${applicationId}`,
+      { method: 'DELETE' },
+    );
+    assert.equal(deleted.status, 200);
+    assert.deepEqual(await deleted.json(), { deleted: true });
+
+    const removedApplication = await pool.query(
+      'SELECT id FROM customer_applications WHERE id = $1',
+      [applicationId],
+    );
+    const removedDocuments = await pool.query(
+      'SELECT document_key FROM customer_application_documents WHERE application_id = $1',
+      [applicationId],
+    );
+    assert.equal(removedApplication.rowCount, 0);
+    assert.equal(removedDocuments.rowCount, 0);
+  } finally {
+    await Promise.all(servers.map(closeServer));
+    if (applicationId) {
+      await pool.query('DELETE FROM customer_applications WHERE id = $1', [applicationId]).catch(() => undefined);
+    }
+    await pool.end();
+  }
+});
 
 test('order application links are one-use and encrypt details and downloadable documents', async () => {
   const originalSecret = process.env.SESSION_SECRET;
