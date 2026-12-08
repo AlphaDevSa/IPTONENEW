@@ -11,6 +11,7 @@ import AdminFormSubmissions from './AdminFormSubmissions';
 import AffiliateEmailTemplateManager from './AffiliateEmailTemplateManager';
 import KeywordExplorerPanel from './components/KeywordExplorerPanel';
 import AdminMembersManager from './AdminMembersManager';
+import AdminCustomerApplications from './AdminCustomerApplications';
 
 interface AdminData {
   referrals: (ReferralProfile & {
@@ -46,6 +47,7 @@ const adminNavigation = [
   { label: 'Order Emails', path: '/admin/order-emails', description: 'Sales and customer messages' },
   { label: 'Website Emails', path: '/admin/website-emails', description: 'Coverage, contact, and service enquiry messages' },
   { label: 'Form Submissions', path: '/admin/submissions', description: 'Orders and website enquiries' },
+  { label: 'Customer Applications', path: '/admin/customer-applications', description: 'Private customer details and documents' },
   { label: 'SMTP Settings', path: '/admin/smtp-settings', description: 'Email delivery configuration' },
   { label: 'Keyword Explorer', path: '/admin/keyword-explorer', description: 'Organise search phrases and page mappings' },
   { label: 'Admin Members', path: '/admin/members', description: 'Manage administrator access' },
@@ -575,6 +577,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const isOrderEmailsPage = activePage.label === 'Order Emails';
   const isWebsiteEmailsPage = activePage.label === 'Website Emails';
   const isFormSubmissionsPage = activePage.label === 'Form Submissions';
+  const isCustomerApplicationsPage = activePage.label === 'Customer Applications';
   const isSmtpSettingsPage = activePage.label === 'SMTP Settings';
   const isKeywordExplorerPage = activePage.label === 'Keyword Explorer';
   const isAdminMembersPage = activePage.label === 'Admin Members';
@@ -976,6 +979,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
         {isOrderEmailsPage && <OrderEmailTemplateManager />}
         {isWebsiteEmailsPage && <WebsiteEmailTemplateManager />}
         {isFormSubmissionsPage && <AdminFormSubmissions />}
+        {isCustomerApplicationsPage && <AdminCustomerApplications />}
         {isKeywordExplorerPage && <div className="mt-8"><KeywordExplorerPanel /></div>}
         {isAdminMembersPage && user?.isPrimaryAdmin && <AdminMembersManager />}
         {isAdminMembersPage && !user?.isPrimaryAdmin && <p role="alert" className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">Only the primary administrator can manage admin members.</p>}

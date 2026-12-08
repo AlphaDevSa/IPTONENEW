@@ -1,6 +1,36 @@
 import type { OrderEmailFormKey } from './orderEmailCatalog';
 
 type FormFields = Record<string, unknown>;
+export const CUSTOMER_APPLICATION_LINK_EVENT = 'iptone:customer-application-link';
+
+type ApplicationInviteResponse = {
+  applicationReference?: string;
+  applicationPath?: string;
+  code?: string;
+  captureToken?: string;
+};
+
+const responsePayload = async (response: Response): Promise<ApplicationInviteResponse | null> => {
+  try {
+    return await response.clone().json() as ApplicationInviteResponse;
+  } catch {
+    return null;
+  }
+};
+
+const notifyCustomerApplicationInvite = (payload: ApplicationInviteResponse | null) => {
+  if (
+    typeof window === 'undefined'
+    || !payload?.applicationReference
+    || !payload.applicationPath?.startsWith('/customer-application#token=')
+  ) return;
+  window.dispatchEvent(new CustomEvent(CUSTOMER_APPLICATION_LINK_EVENT, {
+    detail: {
+      reference: payload.applicationReference,
+      path: payload.applicationPath,
+    },
+  }));
+};
 
 export async function submitOrderEmail(
   formKey: OrderEmailFormKey,
@@ -16,18 +46,15 @@ export async function submitOrderEmail(
     body: JSON.stringify({ formKey, fields }),
   });
 
-  if (response.status !== 503) return response;
-
-  let result: { code?: string; captureToken?: string } | null = null;
-  try {
-    result = await response.clone().json() as { code?: string; captureToken?: string };
-  } catch {
+  const result = await responsePayload(response);
+  if (response.status !== 503) {
+    if (response.ok) notifyCustomerApplicationInvite(result);
     return response;
   }
 
   // Keep existing Formspree delivery as a fallback until SMTP is configured.
   if (result?.code !== 'smtp_not_configured') return response;
-  return fetch(fallbackEndpoint, {
+  const fallbackResponse = await fetch(fallbackEndpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -35,4 +62,6 @@ export async function submitOrderEmail(
     },
     body: JSON.stringify({ ...fields, ...(result.captureToken ? { _captureToken: result.captureToken } : {}) }),
   });
+  if (fallbackResponse.ok) notifyCustomerApplicationInvite(result);
+  return fallbackResponse;
 }

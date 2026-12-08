@@ -1,0 +1,506 @@
+import crypto from 'node:crypto';
+import { mkdir, readFile, unlink } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import multer from 'multer';
+import type { Pool, PoolClient } from 'pg';
+import { createRateLimiter, requireAdmin } from './auth';
+import { emailPattern } from './smtpSettings';
+import { isValidTenDigitTelephone } from '../telephoneValidation';
+
+export const CUSTOMER_APPLICATION_INVITE_DAYS = 30;
+export const CUSTOMER_APPLICATION_MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+const publicSiteOrigin = 'https://iptone.co.za';
+const temporaryUploadDirectory = path.join(os.tmpdir(), 'iptone-customer-application-uploads');
+
+const documentDefinitions = {
+  proofOfAddress: { label: 'Proof of address', requiredFor: ['individual', 'company'] },
+  idDocument: { label: 'ID document or passport', requiredFor: ['individual', 'company'] },
+  companyRegistration: { label: 'Company registration document', requiredFor: ['company'] },
+} as const;
+
+type DocumentKey = keyof typeof documentDefinitions;
+type ApplicantType = 'individual' | 'company';
+type ApplicationDocument = {
+  contentType: 'application/pdf' | 'image/jpeg' | 'image/png';
+  extension: 'pdf' | 'jpg' | 'png';
+  size: number;
+};
+
+export type CustomerApplicationInvite = {
+  reference: string;
+  path: string;
+  expiresAt: string;
+};
+
+export type CustomerApplicationDetails = {
+  applicantType: ApplicantType;
+  fullName: string;
+  email: string;
+  phone: string;
+  addressLine1: string;
+  addressLine2: string;
+  suburb: string;
+  city: string;
+  province: string;
+  postalCode: string;
+  country: 'South Africa';
+  idDocumentType: 'id' | 'passport';
+  idNumber: string;
+  companyName: string;
+  companyRegistrationNumber: string;
+};
+
+const provinceNames = new Set([
+  'Eastern Cape',
+  'Free State',
+  'Gauteng',
+  'KwaZulu-Natal',
+  'Limpopo',
+  'Mpumalanga',
+  'Northern Cape',
+  'North West',
+  'Western Cape',
+]);
+
+const referenceForSubmission = (submissionId: number | string, date = new Date()) =>
+  `IPT-${date.getUTCFullYear()}-${String(submissionId).padStart(6, '0')}`;
+
+const hashAccessToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
+
+const applicationEncryptionKey = () => {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new Error('Application encryption is not configured.');
+  return crypto.createHash('sha256').update(`iptone-customer-application-v1:${secret}`).digest();
+};
+
+const encryptDetails = (details: CustomerApplicationDetails) => {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', applicationEncryptionKey(), iv);
+  const ciphertext = Buffer.concat([
+    cipher.update(JSON.stringify(details), 'utf8'),
+    cipher.final(),
+  ]);
+  return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString('base64');
+};
+
+const decryptDetails = (payload: string): CustomerApplicationDetails => {
+  const value = Buffer.from(payload, 'base64');
+  if (value.length < 29) throw new Error('Stored application data is invalid.');
+  const iv = value.subarray(0, 12);
+  const authTag = value.subarray(12, 28);
+  const ciphertext = value.subarray(28);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', applicationEncryptionKey(), iv);
+  decipher.setAuthTag(authTag);
+  return JSON.parse(Buffer.concat([
+    decipher.update(ciphertext),
+    decipher.final(),
+  ]).toString('utf8')) as CustomerApplicationDetails;
+};
+
+const encryptDocument = (contents: Buffer) => {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', applicationEncryptionKey(), iv);
+  const ciphertext = Buffer.concat([cipher.update(contents), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]);
+};
+
+const decryptDocument = (payload: Buffer) => {
+  if (payload.length < 29) throw new Error('Stored application document is invalid.');
+  const decipher = crypto.createDecipheriv(
+    'aes-256-gcm',
+    applicationEncryptionKey(),
+    payload.subarray(0, 12),
+  );
+  decipher.setAuthTag(payload.subarray(12, 28));
+  return Buffer.concat([
+    decipher.update(payload.subarray(28)),
+    decipher.final(),
+  ]);
+};
+
+const makeApplicationPath = (token: string) =>
+  `/customer-application#token=${encodeURIComponent(token)}`;
+
+export async function createCustomerApplicationInvite(
+  pool: Pool,
+  orderSubmissionId: number | string,
+  formKey: string,
+): Promise<CustomerApplicationInvite> {
+  const token = crypto.randomBytes(32).toString('base64url');
+  const reference = referenceForSubmission(orderSubmissionId);
+  const expiresAt = new Date(Date.now() + CUSTOMER_APPLICATION_INVITE_DAYS * 24 * 60 * 60 * 1000);
+  await pool.query(
+    `INSERT INTO customer_applications
+       (order_submission_id, order_reference, form_key, token_hash, expires_at)
+     VALUES ($1, $2, $3, $4, $5)`,
+    [orderSubmissionId, reference, formKey, hashAccessToken(token), expiresAt],
+  );
+  return { reference, path: makeApplicationPath(token), expiresAt: expiresAt.toISOString() };
+}
+
+const normalizeReference = (value: unknown) =>
+  typeof value === 'string' ? value.trim().toUpperCase().slice(0, 40) : '';
+
+const normalizeToken = (value: unknown) =>
+  typeof value === 'string' && /^[A-Za-z0-9_-]{40,64}$/.test(value) ? value : '';
+
+const textField = (body: Record<string, unknown>, key: string, maxLength: number) =>
+  typeof body[key] === 'string' ? body[key].trim().slice(0, maxLength) : '';
+
+const validateApplicationDetails = (body: Record<string, unknown>) => {
+  const applicantType = body.applicantType === 'company' ? 'company' : body.applicantType === 'individual' ? 'individual' : '';
+  const idDocumentType = body.idDocumentType === 'passport' ? 'passport' : body.idDocumentType === 'id' ? 'id' : '';
+  const details: CustomerApplicationDetails = {
+    applicantType: applicantType as ApplicantType,
+    fullName: textField(body, 'fullName', 160),
+    email: textField(body, 'email', 254).toLowerCase(),
+    phone: textField(body, 'phone', 40),
+    addressLine1: textField(body, 'addressLine1', 160),
+    addressLine2: textField(body, 'addressLine2', 160),
+    suburb: textField(body, 'suburb', 120),
+    city: textField(body, 'city', 120),
+    province: textField(body, 'province', 40),
+    postalCode: textField(body, 'postalCode', 10),
+    country: 'South Africa',
+    idDocumentType: idDocumentType as CustomerApplicationDetails['idDocumentType'],
+    idNumber: textField(body, 'idNumber', 40),
+    companyName: textField(body, 'companyName', 160),
+    companyRegistrationNumber: textField(body, 'companyRegistrationNumber', 80),
+  };
+
+  if (
+    !applicantType
+    || !idDocumentType
+    || !details.fullName
+    || !emailPattern.test(details.email)
+    || !isValidTenDigitTelephone(details.phone)
+    || !details.addressLine1
+    || !details.suburb
+    || !details.city
+    || !provinceNames.has(details.province)
+    || !/^\d{4}$/.test(details.postalCode)
+    || !details.idNumber
+  ) return null;
+
+  if (
+    applicantType === 'company'
+    && (!details.companyName || !details.companyRegistrationNumber)
+  ) return null;
+
+  if (applicantType === 'individual' && (details.companyName || details.companyRegistrationNumber)) return null;
+  return details;
+};
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (_request, _file, callback) => {
+      void mkdir(temporaryUploadDirectory, { recursive: true })
+        .then(() => callback(null, temporaryUploadDirectory))
+        .catch((error: unknown) => callback(error as Error, temporaryUploadDirectory));
+    },
+    filename: (_request, _file, callback) => callback(null, crypto.randomUUID()),
+  }),
+  limits: {
+    fileSize: CUSTOMER_APPLICATION_MAX_FILE_BYTES,
+    files: 3,
+    fields: 24,
+    parts: 30,
+  },
+  fileFilter: (_request, file, callback) => {
+    const allowedMimeTypes = new Set(['application/pdf', 'image/jpeg', 'image/png']);
+    if (!allowedMimeTypes.has(file.mimetype)) {
+      callback(new Error('Upload PDF, JPG, or PNG files only.'));
+      return;
+    }
+    callback(null, true);
+  },
+});
+
+const uploadedFiles = (request: Request) => {
+  const files = request.files;
+  if (!files || Array.isArray(files)) return {} as Record<DocumentKey, Express.Multer.File[]>;
+  return files as Record<DocumentKey, Express.Multer.File[]>;
+};
+
+const cleanupLocalFiles = async (request: Request) => {
+  const files = uploadedFiles(request);
+  await Promise.all(Object.values(files).flat().map((file) => unlink(file.path).catch(() => undefined)));
+};
+
+const parseUploads = (request: Request, response: Response, next: NextFunction) => {
+  upload.fields([
+    { name: 'proofOfAddress', maxCount: 1 },
+    { name: 'idDocument', maxCount: 1 },
+    { name: 'companyRegistration', maxCount: 1 },
+  ])(request, response, (error) => {
+    if (!error) {
+      next();
+      return;
+    }
+    void cleanupLocalFiles(request).finally(() => {
+      response.status(400).json({ error: error.message || 'One or more uploads could not be accepted.' });
+    });
+  });
+};
+
+const detectDocumentType = async (file: Express.Multer.File) => {
+  const bytes = await readFile(file.path);
+  if (bytes.subarray(0, 5).toString('ascii') === '%PDF-') {
+    return file.mimetype === 'application/pdf'
+      ? { contentType: 'application/pdf' as const, extension: 'pdf' as const }
+      : null;
+  }
+  if (bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
+    return file.mimetype === 'image/png'
+      ? { contentType: 'image/png' as const, extension: 'png' as const }
+      : null;
+  }
+  if (bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) {
+    return file.mimetype === 'image/jpeg'
+      ? { contentType: 'image/jpeg' as const, extension: 'jpg' as const }
+      : null;
+  }
+  return null;
+};
+
+const hasValidInvite = async (pool: Pool, token: string, reference: string) => {
+  const result = await pool.query(
+    `SELECT id FROM customer_applications
+     WHERE token_hash = $1 AND order_reference = $2
+       AND expires_at > NOW() AND submitted_at IS NULL`,
+    [hashAccessToken(token), reference],
+  );
+  return result.rowCount === 1;
+};
+
+export function createCustomerApplicationRouter(pool: Pool) {
+  const router = Router();
+  const verifyLimiter = createRateLimiter('customer-application-verify', 10, 10 * 60 * 1000);
+  const submitLimiter = createRateLimiter('customer-application-submit', 5, 15 * 60 * 1000);
+
+  router.post('/verify', verifyLimiter, async (request, response) => {
+    const token = normalizeToken(request.body?.token);
+    const reference = normalizeReference(request.body?.reference);
+    if (!token || !/^IPT-\d{4}-\d{6,}$/.test(reference)) return response.json({ valid: false });
+    try {
+      response.json({ valid: await hasValidInvite(pool, token, reference) });
+    } catch {
+      response.status(500).json({ error: 'Unable to verify this application link.' });
+    }
+  });
+
+  router.post('/submit', submitLimiter, parseUploads, async (request, response) => {
+    let client: PoolClient | undefined;
+    try {
+      const token = normalizeToken(request.body?.token);
+      const reference = normalizeReference(request.body?.reference);
+      if (!token || !/^IPT-\d{4}-\d{6,}$/.test(reference) || !await hasValidInvite(pool, token, reference)) {
+        return response.status(403).json({ error: 'This application link or reference is invalid, expired, or already used.' });
+      }
+
+      const details = validateApplicationDetails(request.body || {});
+      if (!details) return response.status(400).json({ error: 'Check the required application details and try again.' });
+
+      const files = uploadedFiles(request);
+      const filesToStore: { key: DocumentKey; file: Express.Multer.File; contentType: ApplicationDocument['contentType']; extension: ApplicationDocument['extension'] }[] = [];
+      for (const key of Object.keys(documentDefinitions) as DocumentKey[]) {
+        const file = files[key]?.[0];
+        const required = (documentDefinitions[key].requiredFor as readonly ApplicantType[]).includes(details.applicantType);
+        if (!file && required) {
+          return response.status(400).json({ error: `${documentDefinitions[key].label} is required.` });
+        }
+        if (!file) continue;
+        const detectedType = await detectDocumentType(file);
+        if (!detectedType || file.size > CUSTOMER_APPLICATION_MAX_FILE_BYTES) {
+          return response.status(400).json({ error: `${documentDefinitions[key].label} must be a valid PDF, JPG, or PNG no larger than 10 MB.` });
+        }
+        filesToStore.push({ key, file, ...detectedType });
+      }
+
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const locked = await client.query<{ id: string }>(
+        `SELECT id::text AS id FROM customer_applications
+         WHERE token_hash = $1 AND order_reference = $2
+           AND expires_at > NOW() AND submitted_at IS NULL
+         FOR UPDATE`,
+        [hashAccessToken(token), reference],
+      );
+      if (!locked.rowCount) {
+        await client.query('ROLLBACK');
+        return response.status(409).json({ error: 'This application link has already been used or has expired.' });
+      }
+
+      const applicationId = locked.rows[0].id;
+      const documents: Partial<Record<DocumentKey, ApplicationDocument>> = {};
+      for (const { key, file, contentType, extension } of filesToStore) {
+        const encryptedContent = encryptDocument(await readFile(file.path));
+        await client.query(
+          `INSERT INTO customer_application_documents
+             (application_id, document_key, content_type, extension, byte_size, encrypted_content)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [applicationId, key, contentType, extension, file.size, encryptedContent],
+        );
+        documents[key] = { contentType, extension, size: file.size };
+      }
+
+      const updated = await client.query(
+        `UPDATE customer_applications
+         SET application_data_encrypted = $1, documents = $2::jsonb, submitted_at = NOW()
+         WHERE id = $3 AND token_hash = $4 AND order_reference = $5
+           AND expires_at > NOW() AND submitted_at IS NULL
+         RETURNING submitted_at`,
+        [encryptDetails(details), JSON.stringify(documents), applicationId, hashAccessToken(token), reference],
+      );
+      if (!updated.rowCount) {
+        await client.query('ROLLBACK');
+        return response.status(409).json({ error: 'This application link has already been used or has expired.' });
+      }
+      await client.query('COMMIT');
+      response.status(201).json({ submitted: true, reference, submittedAt: updated.rows[0].submitted_at });
+    } catch {
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
+      console.warn('Customer application submission failed.');
+      response.status(500).json({ error: 'We could not save your application. Please try again.' });
+    } finally {
+      client?.release();
+      await cleanupLocalFiles(request);
+    }
+  });
+
+  return router;
+}
+
+export function createAdminCustomerApplicationsRouter(pool: Pool) {
+  const router = Router();
+  router.use(requireAdmin);
+
+  router.get('/', async (_request, response) => {
+    try {
+      const result = await pool.query(
+        `SELECT ca.id::text AS id, ca.order_reference AS reference, ca.form_key AS "formKey",
+                ca.created_at AS "createdAt", ca.expires_at AS "expiresAt",
+                ca.submitted_at AS "submittedAt", fs.form_name AS "orderName",
+                fs.submitted_email AS "customerEmail",
+                COALESCE(jsonb_object_length(ca.documents), 0)::int AS "documentCount"
+         FROM customer_applications ca
+         LEFT JOIN form_submissions fs ON fs.id = ca.order_submission_id
+         ORDER BY ca.created_at DESC
+         LIMIT 500`,
+      );
+      response.json({ applications: result.rows });
+    } catch {
+      response.status(500).json({ error: 'Unable to load customer applications.' });
+    }
+  });
+
+  router.get('/:id', async (request, response) => {
+    if (!/^\d+$/.test(request.params.id)) return response.status(400).json({ error: 'Invalid application record.' });
+    try {
+      const result = await pool.query<{
+        id: string;
+        order_reference: string;
+        form_key: string;
+        created_at: string;
+        expires_at: string;
+        submitted_at: string | null;
+        application_data_encrypted: string | null;
+        documents: Partial<Record<DocumentKey, ApplicationDocument>>;
+        form_name: string | null;
+        submitted_email: string | null;
+      }>(
+        `SELECT ca.id::text, ca.order_reference, ca.form_key, ca.created_at, ca.expires_at,
+                ca.submitted_at, ca.application_data_encrypted, ca.documents,
+                fs.form_name, fs.submitted_email
+         FROM customer_applications ca
+         LEFT JOIN form_submissions fs ON fs.id = ca.order_submission_id
+         WHERE ca.id = $1`,
+        [request.params.id],
+      );
+      const row = result.rows[0];
+      if (!row) return response.status(404).json({ error: 'Customer application not found.' });
+      let details: CustomerApplicationDetails | null = null;
+      if (row.application_data_encrypted) details = decryptDetails(row.application_data_encrypted);
+      const documents = Object.fromEntries(
+        Object.entries(row.documents || {}).map(([key, document]) => {
+          const documentKey = key as DocumentKey;
+          return [key, {
+            label: documentDefinitions[documentKey]?.label || 'Application document',
+            size: document?.size || 0,
+          }];
+        }),
+      );
+      response.json({
+        application: {
+          id: row.id,
+          reference: row.order_reference,
+          formKey: row.form_key,
+          orderName: row.form_name,
+          customerEmail: row.submitted_email,
+          createdAt: row.created_at,
+          expiresAt: row.expires_at,
+          submittedAt: row.submitted_at,
+          details,
+          documents,
+        },
+      });
+    } catch {
+      response.status(500).json({ error: 'Unable to load customer application details.' });
+    }
+  });
+
+  router.get('/:id/documents/:documentKey', async (request, response) => {
+    if (!/^\d+$/.test(request.params.id) || !Object.prototype.hasOwnProperty.call(documentDefinitions, request.params.documentKey)) {
+      return response.status(400).json({ error: 'Invalid application document.' });
+    }
+    try {
+      const result = await pool.query<{
+        content_type: ApplicationDocument['contentType'];
+        extension: ApplicationDocument['extension'];
+        byte_size: number;
+        encrypted_content: Buffer;
+      }>(
+        `SELECT content_type, extension, byte_size, encrypted_content
+         FROM customer_application_documents
+         WHERE application_id = $1 AND document_key = $2`,
+        [request.params.id, request.params.documentKey],
+      );
+      const document = result.rows[0];
+      if (!document) return response.status(404).json({ error: 'Application document not found.' });
+      const bytes = decryptDocument(document.encrypted_content);
+      const label = documentDefinitions[request.params.documentKey as DocumentKey].label
+        .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      response
+        .setHeader('Cache-Control', 'no-store')
+        .setHeader('X-Content-Type-Options', 'nosniff')
+        .setHeader('Content-Type', document.content_type)
+        .setHeader('Content-Length', String(bytes.length))
+        .setHeader('Content-Disposition', `attachment; filename="${label}.${document.extension}"`)
+        .send(bytes);
+    } catch {
+      response.status(500).json({ error: 'Unable to download the stored application document.' });
+    }
+  });
+
+  router.delete('/:id', async (request, response) => {
+    if (!/^\d+$/.test(request.params.id)) return response.status(400).json({ error: 'Invalid application record.' });
+    try {
+      const result = await pool.query(
+        'DELETE FROM customer_applications WHERE id = $1 RETURNING id',
+        [request.params.id],
+      );
+      if (!result.rowCount) return response.status(404).json({ error: 'Customer application not found.' });
+      response.json({ deleted: true });
+    } catch {
+      response.status(500).json({ error: 'Unable to delete the application and its stored documents.' });
+    }
+  });
+
+  return router;
+}
+
+export const customerApplicationEmailLink = (invite: CustomerApplicationInvite) =>
+  new URL(invite.path, publicSiteOrigin).toString();

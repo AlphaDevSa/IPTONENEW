@@ -35,6 +35,7 @@ const PRIVATE_PATHS = new Set([
   '/admin/smtp-settings',
   '/admin/keyword-explorer',
   '/admin/members',
+  '/admin/customer-applications',
   '/admin/affiliate-dashboard',
   '/admin/affiliate-dashboard/profiles',
   '/admin/affiliate-dashboard/commissions',
@@ -48,6 +49,7 @@ const PRIVATE_PATHS = new Set([
   '/forgot-password',
   '/reset-password',
   '/pbx-signup-confirmation',
+  '/customer-application',
 ]);
 const SERVER_RENDERED_NOINDEX_PATHS = new Set(['/pbx-signup-confirmation']);
 const REDIRECTS: Record<string, string> = {

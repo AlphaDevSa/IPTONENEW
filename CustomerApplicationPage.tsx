@@ -1,0 +1,267 @@
+import React, { useMemo, useState } from 'react';
+import { TelephoneInput } from './components/TelephoneInput';
+
+const inputClass = 'mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-100';
+const uploadClass = 'mt-2 block w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:font-bold file:text-blue-800';
+const provinces = [
+  'Eastern Cape',
+  'Free State',
+  'Gauteng',
+  'KwaZulu-Natal',
+  'Limpopo',
+  'Mpumalanga',
+  'Northern Cape',
+  'North West',
+  'Western Cape',
+];
+
+const tokenFromLocation = () => {
+  if (typeof window === 'undefined') return '';
+  return new URLSearchParams(window.location.hash.slice(1)).get('token') || '';
+};
+
+const CustomerApplicationPage: React.FC = () => {
+  const token = useMemo(tokenFromLocation, []);
+  const [reference, setReference] = useState('');
+  const [verified, setVerified] = useState(false);
+  const [applicantType, setApplicantType] = useState<'individual' | 'company'>('individual');
+  const [verifying, setVerifying] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [submittedReference, setSubmittedReference] = useState('');
+
+  const verifyReference = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setVerifying(true);
+    setError('');
+    try {
+      const response = await fetch('/api/customer-applications/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ token, reference: reference.trim().toUpperCase() }),
+      });
+      const result = await response.json() as { valid?: boolean };
+      if (!response.ok || !result.valid) {
+        setError('The link or reference number is invalid, expired, or already used. Check your order confirmation or contact IPT One.');
+        setVerified(false);
+        return;
+      }
+      setVerified(true);
+    } catch {
+      setError('We could not verify the application link. Please try again.');
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const submitApplication = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    setSubmitting(true);
+    setError('');
+    try {
+      const formData = new FormData(form);
+      formData.set('token', token);
+      formData.set('reference', reference.trim().toUpperCase());
+      const response = await fetch('/api/customer-applications/submit', {
+        method: 'POST',
+        body: formData,
+      });
+      const result = await response.json() as { submitted?: boolean; reference?: string; error?: string };
+      if (!response.ok || !result.submitted) {
+        setError(result.error || 'We could not save your application. Please check the form and try again.');
+        return;
+      }
+      setSubmittedReference(result.reference || reference.trim().toUpperCase());
+      setSubmitted(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      setError('We could not save your application. Please check your connection and try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 sm:px-6 sm:py-12">
+      <div className="mx-auto max-w-4xl">
+        <header className="mb-6 rounded-2xl bg-[#0b1f3a] p-6 text-white sm:p-8">
+          <a href="/" aria-label="IPT One home" className="inline-flex items-center gap-3">
+            <img src="/images/Logo2.png" alt="IPT One Telecoms" className="h-12 w-auto rounded bg-white p-1" />
+            <span className="text-sm font-semibold text-slate-200">Secure customer application</span>
+          </a>
+          <h1 className="mt-6 text-3xl font-black sm:text-4xl">Complete your service application</h1>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-200">
+            This private form is available only through your one-time order link and matching reference number.
+            Your information and documents are visible to IPT One administrators only.
+          </p>
+        </header>
+
+        {!token ? (
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+            <h2 className="text-xl font-extrabold">Private link required</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              Open the one-time application link from your order confirmation. If you no longer have it, contact IPT One.
+            </p>
+          </section>
+        ) : submitted ? (
+          <section className="rounded-2xl border border-emerald-200 bg-white p-6 shadow-sm sm:p-8">
+            <p className="text-sm font-bold uppercase tracking-wider text-emerald-700">Application received</p>
+            <h2 className="mt-2 text-2xl font-black">Thank you. Your application is secure.</h2>
+            <p className="mt-3 text-sm leading-6 text-slate-600">Keep this reference for any follow-up about your application.</p>
+            <p className="mt-4 rounded-xl bg-emerald-50 p-4 text-lg font-black">{submittedReference}</p>
+          </section>
+        ) : !verified ? (
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+            <h2 className="text-xl font-extrabold">Confirm your order reference</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              Enter the reference number shown in your order confirmation to unlock this form.
+            </p>
+            {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+            <form onSubmit={verifyReference} className="mt-5 max-w-md">
+              <label className="block text-sm font-semibold">
+                Order reference
+                <input
+                  className={inputClass}
+                  required
+                  autoComplete="off"
+                  maxLength={40}
+                  value={reference}
+                  onChange={(event) => setReference(event.target.value)}
+                  placeholder="IPT-2026-000123"
+                />
+              </label>
+              <button type="submit" disabled={verifying} className="mt-5 min-h-12 rounded-xl bg-blue-700 px-5 py-3 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50">
+                {verifying ? 'Checking reference…' : 'Continue'}
+              </button>
+            </form>
+          </section>
+        ) : (
+          <form onSubmit={submitApplication} className="space-y-6">
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-extrabold">Customer details</h2>
+                  <p className="mt-1 text-sm text-slate-600">Order reference: <strong>{reference.trim().toUpperCase()}</strong></p>
+                </div>
+                <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">Secure one-time form</span>
+              </div>
+              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                <label className="block text-sm font-semibold">Application type
+                  <select
+                    className={inputClass}
+                    name="applicantType"
+                    value={applicantType}
+                    onChange={(event) => setApplicantType(event.target.value as 'individual' | 'company')}
+                  >
+                    <option value="individual">Individual</option>
+                    <option value="company">Company</option>
+                  </select>
+                </label>
+                <label className="block text-sm font-semibold">Full name
+                  <input className={inputClass} name="fullName" autoComplete="name" maxLength={160} required />
+                </label>
+                <label className="block text-sm font-semibold">Email address
+                  <input className={inputClass} name="email" type="email" autoComplete="email" maxLength={254} required />
+                </label>
+                <label className="block text-sm font-semibold">Phone number
+                  <TelephoneInput className={inputClass} name="phone" aria-label="Phone number" />
+                </label>
+                {applicantType === 'company' && (
+                  <>
+                    <label className="block text-sm font-semibold">Company name
+                      <input className={inputClass} name="companyName" autoComplete="organization" maxLength={160} required />
+                    </label>
+                    <label className="block text-sm font-semibold">Company registration number
+                      <input className={inputClass} name="companyRegistrationNumber" maxLength={80} required />
+                    </label>
+                  </>
+                )}
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+              <h2 className="text-xl font-extrabold">Full physical address</h2>
+              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                <label className="block text-sm font-semibold sm:col-span-2">Street address
+                  <input className={inputClass} name="addressLine1" autoComplete="address-line1" maxLength={160} required />
+                </label>
+                <label className="block text-sm font-semibold sm:col-span-2">Unit, building, or complex (optional)
+                  <input className={inputClass} name="addressLine2" autoComplete="address-line2" maxLength={160} />
+                </label>
+                <label className="block text-sm font-semibold">Suburb
+                  <input className={inputClass} name="suburb" autoComplete="address-level3" maxLength={120} required />
+                </label>
+                <label className="block text-sm font-semibold">Town or city
+                  <input className={inputClass} name="city" autoComplete="address-level2" maxLength={120} required />
+                </label>
+                <label className="block text-sm font-semibold">Province
+                  <select className={inputClass} name="province" autoComplete="address-level1" required defaultValue="">
+                    <option value="" disabled>Select a province</option>
+                    {provinces.map((province) => <option key={province}>{province}</option>)}
+                  </select>
+                </label>
+                <label className="block text-sm font-semibold">Postal code
+                  <input className={inputClass} name="postalCode" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required />
+                </label>
+                <label className="block text-sm font-semibold">Country
+                  <input className={`${inputClass} bg-slate-50`} name="country" value="South Africa" readOnly />
+                </label>
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+              <h2 className="text-xl font-extrabold">Identity details</h2>
+              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                <label className="block text-sm font-semibold">Document type
+                  <select className={inputClass} name="idDocumentType" defaultValue="id">
+                    <option value="id">South African ID</option>
+                    <option value="passport">Passport</option>
+                  </select>
+                </label>
+                <label className="block text-sm font-semibold">ID or passport number
+                  <input className={inputClass} name="idNumber" autoComplete="off" maxLength={40} required />
+                </label>
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+              <h2 className="text-xl font-extrabold">Required documents</h2>
+              <p className="mt-2 text-sm leading-6 text-slate-600">Upload clear PDF, JPG, or PNG files. Each file must be 10 MB or smaller.</p>
+              <div className="mt-5 grid gap-5">
+                <label className="block text-sm font-semibold">Proof of address
+                  <input className={uploadClass} type="file" name="proofOfAddress" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required />
+                  <span className="mt-1 block text-xs font-normal text-slate-500">Required for every application.</span>
+                </label>
+                <label className="block text-sm font-semibold">ID document or passport
+                  <input className={uploadClass} type="file" name="idDocument" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required />
+                  <span className="mt-1 block text-xs font-normal text-slate-500">Upload the document matching the ID or passport number above.</span>
+                </label>
+                {applicantType === 'company' && (
+                  <label className="block text-sm font-semibold">Company registration document
+                    <input className={uploadClass} type="file" name="companyRegistration" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required />
+                    <span className="mt-1 block text-xs font-normal text-slate-500">Required when applying on behalf of a company.</span>
+                  </label>
+                )}
+              </div>
+            </section>
+
+            {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+            <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-600">
+              Your details and uploaded documents are encrypted in the application database. Only IPT One administrators can review the application or download its files.
+            </div>
+            <button type="submit" disabled={submitting} className="min-h-12 rounded-xl bg-blue-700 px-6 py-3 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50">
+              {submitting ? 'Submitting securely…' : 'Submit final application'}
+            </button>
+          </form>
+        )}
+        <footer className="mt-8 text-center text-xs leading-5 text-slate-500">
+          If the link has expired or you need assistance, contact <a className="font-semibold text-blue-700 underline" href="mailto:info@iptone.co.za">info@iptone.co.za</a>.
+        </footer>
+      </div>
+    </main>
+  );
+};
+
+export default CustomerApplicationPage;

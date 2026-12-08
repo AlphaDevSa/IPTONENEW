@@ -11,6 +11,8 @@ const publicApiRoutes = new Set([
   'POST /site-search',
   'POST /form-submissions/forward',
   'POST /order-emails/submit',
+  'POST /customer-applications/verify',
+  'POST /customer-applications/submit',
 ]);
 
 const apiPathFor = (request: Request) =>
@@ -40,9 +42,32 @@ export function blockCrossOriginApiMutations(request: Request, response: Respons
   if (!source) return next();
 
   try {
-    const sourceOrigin = new URL(source).origin;
-    const requestOrigin = `${request.protocol}://${request.get('host')}`;
-    if (sourceOrigin !== requestOrigin) {
+    const sourceUrl = new URL(source);
+    const forwardedHostHeader = request.get('x-forwarded-host')?.split(',')[0].trim();
+    const forwardedHost = forwardedHostHeader
+      ? new URL(`${request.protocol}://${forwardedHostHeader}`)
+      : null;
+    const trustedForwardedHost = forwardedHost
+      && forwardedHost.hostname.toLowerCase() === request.hostname.toLowerCase()
+      ? forwardedHostHeader
+      : null;
+    const requestHost = trustedForwardedHost || request.get('host');
+    if (!requestHost) {
+      return response.status(403).json({ error: 'Invalid request origin.' });
+    }
+
+    const requestUrl = new URL(`${request.protocol}://${requestHost}`);
+    const forwardedPort = request.get('x-forwarded-port')?.split(',')[0].trim();
+    if (!requestUrl.port && forwardedPort && /^\d{1,5}$/.test(forwardedPort)) {
+      requestUrl.port = forwardedPort;
+    }
+    const sameDevelopmentOrigin =
+      process.env.NODE_ENV === 'development'
+      && sourceUrl.protocol === requestUrl.protocol
+      && sourceUrl.hostname.toLowerCase() === requestUrl.hostname.toLowerCase()
+      && sourceUrl.port !== ''
+      && Number(sourceUrl.port) === request.socket.localPort;
+    if (sourceUrl.origin !== requestUrl.origin && !sameDevelopmentOrigin) {
       return response.status(403).json({ error: 'Cross-origin API requests are not allowed.' });
     }
   } catch {

@@ -35,6 +35,11 @@ import {
   MOBICONTACT_AREA_CODES,
   MOBICONTACT_MINUTE_BUNDLES,
 } from '../mobiContactPricing';
+import {
+  CUSTOMER_APPLICATION_INVITE_DAYS,
+  createCustomerApplicationInvite,
+  customerApplicationEmailLink,
+} from './customerApplications';
 
 const publicSiteOrigin = 'https://iptone.co.za';
 
@@ -140,6 +145,25 @@ const renderOrderTemplate = (value: string, variables: Record<string, string>, h
     if (html && (key === 'fields_html' || key === 'order_summary_html')) return replacement;
     return html ? escapeHtml(replacement) : replacement.replace(/[\r\n]+/g, ' ');
   });
+
+const ensureSalesOrderReference = (html: string, reference: string) => {
+  const block = `<p data-iptone-order-reference="true" style="margin:18px 0 0;padding:12px 14px;border:1px solid #dbeafe;border-radius:8px;background:#f8fbff;color:#172033;font-size:14px"><strong>Order reference:</strong> ${escapeHtml(reference)}</p>`;
+  const marker = /<p[^>]*data-iptone-order-reference=["']true["'][\s\S]*?<\/p>/i;
+  if (marker.test(html)) return html.replace(marker, block);
+  return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${block}</body>`) : `${html}${block}`;
+};
+
+const ensureCustomerApplicationLink = (html: string, reference: string, applicationUrl: string) => {
+  const block = `<div data-iptone-customer-application="true" style="margin:20px auto;max-width:600px;padding:20px 24px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;font-family:Arial,sans-serif;color:#172033">
+    <h2 style="margin:0 0 8px;font-size:18px">Complete your service application</h2>
+    <p style="margin:0 0 8px;line-height:1.6">Use order reference <strong>${escapeHtml(reference)}</strong> to complete your final application.</p>
+    <p style="margin:0"><a href="${escapeHtml(applicationUrl)}" style="display:inline-block;padding:12px 18px;border-radius:8px;background:#07539b;color:#ffffff;font-weight:bold;text-decoration:none">Open one-time application</a></p>
+    <p style="margin:12px 0 0;color:#475569;font-size:13px;line-height:1.5">This private link expires in ${CUSTOMER_APPLICATION_INVITE_DAYS} days and can be used once.</p>
+  </div>`;
+  const marker = /<div[^>]*data-iptone-customer-application=["']true["'][\s\S]*?<\/div>/i;
+  if (marker.test(html)) return html.replace(marker, block);
+  return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${block}</body>`) : `${html}${block}`;
+};
 
 const orderFieldLabel = (key: string) => {
   const normalized = key.toLowerCase().replace(/[_\s-]/g, '');
@@ -424,12 +448,16 @@ export function createOrderEmailRouter(
         sourcePathFor(request),
         'email_pending',
       );
+      const applicationInvite = await createCustomerApplicationInvite(pool, submission.id, input.formKey);
+      const applicationUrl = customerApplicationEmailLink(applicationInvite);
       const smtp = await resolveSmtpConfig(pool);
       if (!smtp) {
         return response.status(503).json({
           code: 'smtp_not_configured',
           error: 'Email delivery is not configured yet.',
           captureToken: submission.captureToken,
+          applicationReference: applicationInvite.reference,
+          applicationPath: applicationInvite.path,
         });
       }
       const salesRecipients = smtp.submissionRecipients;
@@ -437,21 +465,25 @@ export function createOrderEmailRouter(
         await updateFormSubmissionStatus(pool, submission.id, 'delivery_failed');
         return response.status(500).json({ error: 'The submission recipient email addresses are not configured correctly.' });
       }
-      const variables = buildOrderEmailVariables(formLabel, input.fields, input.subject || `New ${formLabel}`);
+      const variables = {
+        ...buildOrderEmailVariables(formLabel, input.fields, input.subject || `New ${formLabel}`),
+        application_reference: applicationInvite.reference,
+        application_link: applicationUrl,
+      };
       const [salesTemplate, customerTemplate] = await Promise.all([
         loadOrderEmailTemplate(pool, input.formKey, 'sales'),
         loadOrderEmailTemplate(pool, input.formKey, 'customer'),
       ]);
       const salesSubject = renderOrderTemplate(salesTemplate.subject, variables, false).slice(0, 200);
-      const salesHtml = ensureSalesOrderEmailFields(
+      const salesHtml = ensureSalesOrderReference(ensureSalesOrderEmailFields(
         renderOrderTemplate(salesTemplate.htmlBody, variables, true),
         variables.fields_html,
-      );
+      ), applicationInvite.reference);
       const customerSubject = renderOrderTemplate(customerTemplate.subject, variables, false).slice(0, 200);
-      const customerHtml = ensureCustomerOrderEmailSummary(
+      const customerHtml = ensureCustomerApplicationLink(ensureCustomerOrderEmailSummary(
         renderOrderTemplate(customerTemplate.htmlBody, variables, true),
         variables.order_summary_html,
-      );
+      ), applicationInvite.reference, applicationUrl);
 
       transporter = createTransporter(smtp);
       const salesResults = await Promise.allSettled(salesRecipients.map((recipient) => transporter!.sendMail({
@@ -478,7 +510,13 @@ export function createOrderEmailRouter(
       }
       await updateFormSubmissionStatus(pool, submission.id, 'sent');
       await recordAttributedReferralLead(pool, input.fields, sourcePathFor(request)).catch(() => undefined);
-      response.json({ sent: true, salesSent, customerSent });
+      response.json({
+        sent: true,
+        salesSent,
+        customerSent,
+        applicationReference: applicationInvite.reference,
+        applicationPath: applicationInvite.path,
+      });
     } catch {
       if (submission) await updateFormSubmissionStatus(pool, submission.id, 'delivery_failed').catch(() => undefined);
       console.warn(`Order email delivery failed for ${input.formKey}.`);

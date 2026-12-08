@@ -289,7 +289,12 @@ test('order endpoint delivers validated new-number details to sales and customer
     });
 
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { sent: true, salesSent: true, customerSent: true });
+    const result = await response.json() as { sent: boolean; salesSent: boolean; customerSent: boolean; applicationReference: string; applicationPath: string };
+    assert.equal(result.sent, true);
+    assert.equal(result.salesSent, true);
+    assert.equal(result.customerSent, true);
+    assert.match(result.applicationReference, /^IPT-\d{4}-000001$/);
+    assert.match(result.applicationPath, /^\/customer-application#token=[A-Za-z0-9_-]{43}$/);
     assert.equal(sent.length, 2);
     for (const message of sent) {
       assert.ok(message.html.includes('New number'));
@@ -299,6 +304,13 @@ test('order endpoint delivers validated new-number details to sales and customer
     }
     assert.ok(sent.some(({ to }) => to === 'sales@example.test'));
     assert.ok(sent.some(({ to }) => to === 'customer@example.test'));
+    const customerEmail = sent.find(({ to }) => to === 'customer@example.test');
+    assert.ok(customerEmail?.html.includes(result.applicationReference));
+    assert.ok(customerEmail?.html.includes('Open one-time application'));
+    assert.ok(customerEmail?.html.includes(`https://iptone.co.za${result.applicationPath}`));
+    const salesEmail = sent.find(({ to }) => to === 'sales@example.test');
+    assert.ok(salesEmail?.html.includes(result.applicationReference));
+    assert.ok(!salesEmail?.html.includes('customer-application#token='));
   } finally {
     server.close();
     await once(server, 'close');
@@ -364,7 +376,12 @@ test('order endpoint delivers validated multi-number port details to both email 
     });
 
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { sent: true, salesSent: true, customerSent: true });
+    const result = await response.json() as { sent: boolean; salesSent: boolean; customerSent: boolean; applicationReference: string; applicationPath: string };
+    assert.equal(result.sent, true);
+    assert.equal(result.salesSent, true);
+    assert.equal(result.customerSent, true);
+    assert.match(result.applicationReference, /^IPT-\d{4}-\d+$/);
+    assert.match(result.applicationPath, /^\/customer-application#token=[A-Za-z0-9_-]{43}$/);
     assert.equal(sent.length, 2);
     for (const message of sent) {
       assert.ok(message.html.includes('Port existing number(s)'));

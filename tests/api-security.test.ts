@@ -12,14 +12,26 @@ const invoke = (
     host?: string;
     origin?: string;
     referer?: string;
+    forwardedHost?: string;
+    forwardedPort?: string;
+    hostname?: string;
+    localPort?: number;
     user?: { id: string; email: string; role: 'admin' | 'affiliate' };
   } = {},
 ) => {
-  const headers = { origin: options.origin, referer: options.referer, host: options.host || 'iptone.example' };
+  const headers = {
+    origin: options.origin,
+    referer: options.referer,
+    host: options.host || 'iptone.example',
+    'x-forwarded-host': options.forwardedHost,
+    'x-forwarded-port': options.forwardedPort,
+  };
   const request = {
     method: options.method || 'GET',
     originalUrl: options.originalUrl || '/api/health',
     protocol: options.protocol || 'https',
+    hostname: options.hostname || (options.host || 'iptone.example').split(':')[0],
+    socket: { localPort: options.localPort ?? 5000 },
     authUser: options.user,
     get: (name: string) => headers[name.toLowerCase() as keyof typeof headers],
   } as unknown as Request;
@@ -52,6 +64,8 @@ test('public API allowlist preserves required website and sign-in endpoints', ()
     ['POST', '/api/referrals/track'],
     ['POST', '/api/form-submissions/forward'],
     ['POST', '/api/order-emails/submit'],
+    ['POST', '/api/customer-applications/verify'],
+    ['POST', '/api/customer-applications/submit'],
   ]) {
     const result = invoke(protectApiAccess, { method, originalUrl: path });
     assert.equal(result.next, true, `${method} ${path} should remain public`);
@@ -101,4 +115,88 @@ test('write APIs allow same-origin requests and reject foreign origins', () => {
   });
   assert.equal(crossOrigin.status, 403);
   assert.equal(crossOrigin.next, false);
+});
+
+test('write APIs recognize the public origin behind the trusted Replit proxy', () => {
+  const result = invoke(blockCrossOriginApiMutations, {
+    method: 'POST',
+    protocol: 'https',
+    host: '127.0.0.1:5000',
+    hostname: 'preview.example.replit.dev',
+    forwardedHost: 'preview.example.replit.dev:5000',
+    origin: 'https://preview.example.replit.dev:5000',
+  });
+  assert.equal(result.next, true);
+});
+
+test('write APIs allow the same host on the configured development preview port', () => {
+  const originalNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'development';
+  try {
+    const samePreviewHost = invoke(blockCrossOriginApiMutations, {
+      method: 'POST',
+      protocol: 'https',
+      host: 'preview.example.replit.dev',
+      hostname: 'preview.example.replit.dev',
+      localPort: 5000,
+      origin: 'https://preview.example.replit.dev:5000',
+    });
+    assert.equal(samePreviewHost.next, true);
+
+    const wrongPreviewPort = invoke(blockCrossOriginApiMutations, {
+      method: 'POST',
+      protocol: 'https',
+      host: 'preview.example.replit.dev',
+      hostname: 'preview.example.replit.dev',
+      localPort: 5000,
+      origin: 'https://preview.example.replit.dev:5001',
+    });
+    assert.equal(wrongPreviewPort.status, 403);
+
+    const foreignHost = invoke(blockCrossOriginApiMutations, {
+      method: 'POST',
+      protocol: 'https',
+      host: 'preview.example.replit.dev',
+      hostname: 'preview.example.replit.dev',
+      localPort: 5000,
+      origin: 'https://attacker.example:5000',
+    });
+    assert.equal(foreignHost.status, 403);
+  } finally {
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
+  }
+});
+
+test('production origin checks do not accept the development port fallback', () => {
+  const originalNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    const result = invoke(blockCrossOriginApiMutations, {
+      method: 'POST',
+      protocol: 'https',
+      host: 'iptone.co.za',
+      hostname: 'iptone.co.za',
+      localPort: 5000,
+      origin: 'https://iptone.co.za:5000',
+    });
+    assert.equal(result.status, 403);
+    assert.equal(result.next, false);
+  } finally {
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
+  }
+});
+
+test('untrusted forwarded hosts cannot bypass origin checks', () => {
+  const result = invoke(blockCrossOriginApiMutations, {
+    method: 'POST',
+    protocol: 'https',
+    host: 'iptone.example',
+    hostname: 'iptone.example',
+    forwardedHost: 'attacker.example',
+    origin: 'https://attacker.example',
+  });
+  assert.equal(result.status, 403);
+  assert.equal(result.next, false);
 });

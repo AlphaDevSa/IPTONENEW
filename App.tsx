@@ -16,6 +16,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Navigate } from 'react-router-dom';
 import CrawlablePageContext from './CrawlablePageContext';
 import SiteWideDropdownLayer from './components/SiteWideDropdownLayer';
+import CustomerApplicationLinkNotice from './CustomerApplicationLinkNotice';
 // Keep this small navigation page in the entry bundle rather than loading a
 // separate route module when a long-lived Preview session opens About.
 import AboutPage from './AboutPage';
@@ -81,6 +82,7 @@ const WholesaleVoiceRatesPage = lazy(() => import('./WholesaleVoiceRatesPage'));
 const IPTHostedExtensionsPage = lazy(() => import('./IPTHostedExtensionsPage'));
 const LandlineLandingPage = lazy(() => import('./LandlineLandingPage'));
 const AffiliateDashboardPage = lazy(() => import('./AffiliateDashboardPage'));
+const CustomerApplicationPage = lazy(() => import('./CustomerApplicationPage'));
 
 export const pageMetadata: { [key: string]: { title: string; description: string; keywords: string; } } = {
   '/': {
@@ -393,6 +395,11 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     description: 'Manage administrator access to the IPT One portal.',
     keywords: 'IPT One admin members, administrator access',
   },
+  '/admin/customer-applications': {
+    title: 'Customer Applications | IPT One Admin',
+    description: 'Review private customer service applications and download their encrypted application documents.',
+    keywords: 'IPT One customer applications admin',
+  },
   '/referral/dashboard': {
     title: 'Affiliate Dashboard Sign In | IPT One Telecoms',
     description: 'Sign in to manage your IPT One affiliate profile, referral links and commission activity.',
@@ -432,6 +439,11 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     title: 'Support Policy | Response Times and SLAs | IPT One Telecoms',
     description: 'IPT One’s support policy sets a 24-hour standard response target, may provide 12 hours under an SLA, and keeps third-party provider responses at 24 hours.',
     keywords: 'IPT One support policy, 24-hour telecoms support response, 12-hour SLA response target, third-party provider support time, South Africa business telecoms support',
+  },
+  '/customer-application': {
+    title: 'Secure Customer Application | IPT One Telecoms',
+    description: 'Complete your private IPT One service application using your one-time order link and order reference.',
+    keywords: '',
   },
   '404': {
     title: '404 - Page Not Found | IPT One Telecoms',
@@ -506,6 +518,7 @@ export const routeComponents: { [key: string]: React.LazyExoticComponent<React.C
   '/admin/smtp-settings': ReferralAdminDashboardPage,
   '/admin/keyword-explorer': ReferralAdminDashboardPage,
   '/admin/members': ReferralAdminDashboardPage,
+  '/admin/customer-applications': ReferralAdminDashboardPage,
   '/admin/affiliate-dashboard': () => <Navigate to="/admin" replace />,
   '/admin/affiliate-dashboard/profiles': () => <Navigate to="/admin/profiles" replace />,
   '/admin/affiliate-dashboard/commissions': () => <Navigate to="/admin/commissions" replace />,
@@ -518,6 +531,7 @@ export const routeComponents: { [key: string]: React.LazyExoticComponent<React.C
   '/sign-up': ReferralSignUpPage,
   '/forgot-password': ReferralForgotPasswordPage,
   '/reset-password': ReferralResetPasswordPage,
+  '/customer-application': CustomerApplicationPage,
   '/login': () => <Navigate to="/sign-in" replace />,
   '/register': () => <Navigate to="/sign-up" replace />,
 };
@@ -787,6 +801,7 @@ export default function App() {
       map.set('/admin/submissions', 'Form Submissions');
       map.set('/admin/smtp-settings', 'SMTP Settings');
       map.set('/admin/members', 'Admin Members');
+      map.set('/admin/customer-applications', 'Customer Applications');
       map.set('/privacy-policy', 'Privacy Policy');
       map.set('/terms-and-conditions', 'Terms and Conditions');
       map.set('/faq', 'FAQ');
@@ -872,7 +887,7 @@ export default function App() {
     const metadata = getActivePageMetadata(metadataKey);
     const breadcrumbTrail = generateBreadcrumbTrail(currentPath);
     
-    const privatePaths = ['/referral/dashboard', '/sign-in', '/sign-up', '/forgot-password', '/reset-password', '/pbx-signup-confirmation'];
+    const privatePaths = ['/referral/dashboard', '/sign-in', '/sign-up', '/forgot-password', '/reset-password', '/pbx-signup-confirmation', '/customer-application'];
     const isPrivatePath = privatePaths.includes(currentPath) || currentPath.startsWith('/admin');
     const isIndexable = Boolean(routeComponents[currentPath] && pageMetadata[currentPath] && !isPrivatePath);
     updateSeoTags(metadata, currentPath, isIndexable);
@@ -886,6 +901,7 @@ export default function App() {
 
   const isAuthRoute = ['/sign-in', '/sign-up', '/forgot-password', '/reset-password'].includes(currentPath);
   const isAdminRoute = currentPath.startsWith('/admin');
+  const isCustomerApplicationRoute = currentPath === '/customer-application';
   const isPortalRoute = isAuthRoute || currentPath === '/referral/dashboard' || isAdminRoute;
   const crawlablePage = useContext(CrawlablePageContext);
   const PageComponent = isAuthRoute
@@ -931,7 +947,14 @@ export default function App() {
   return (
     <NavigationProvider value={navigate}>
       <SiteWideDropdownLayer />
-      {isPortalRoute ? (
+      <CustomerApplicationLinkNotice />
+      {isCustomerApplicationRoute ? (
+        <div className="min-h-screen bg-slate-50">
+          <Suspense fallback={<div className="min-h-screen bg-slate-50" role="status" aria-label="Loading private application" />}>
+            <PageComponent key={currentPath} />
+          </Suspense>
+        </div>
+      ) : isPortalRoute ? (
         <div className={isAdminRoute ? 'min-h-screen bg-slate-50' : 'min-h-screen bg-slate-50 px-4 py-8'}>
           <PageComponent />
         </div>

@@ -26,8 +26,10 @@ export const trackEvent = (
 // Log the page view with a specific URL
 export const pageview = (url: string) => {
   if (typeof window !== 'undefined' && typeof window.gtag !== 'undefined') {
+    const safePath = url.split(/[?#]/, 1)[0] || '/';
     window.gtag('config', GA_MEASUREMENT_ID, {
-      page_path: url,
+      page_path: safePath,
+      page_location: `${window.location.origin}${safePath}`,
     });
   }
 };

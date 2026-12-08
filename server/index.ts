@@ -21,6 +21,10 @@ import { createSeoMetadataRouter } from './seoMetadata';
 import { createSiteSearchRouter } from './siteSearch';
 import { createAdminReferralCommissionRouter } from './referralCommissions';
 import { createAdminMembersRouter } from './adminMembers';
+import {
+  createAdminCustomerApplicationsRouter,
+  createCustomerApplicationRouter,
+} from './customerApplications';
 
 const app = express();
 const httpServer = createServer(app);
@@ -42,6 +46,12 @@ app.use(express.urlencoded({ extended: true, limit: '32kb' }));
 app.use(compression());
 app.use('/api', loadAuthUser(pool));
 app.use('/api', protectApiAccess);
+app.use('/customer-application', (_request, response, next) => {
+  response.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  response.setHeader('Referrer-Policy', 'no-referrer');
+  response.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  next();
+});
 
 const profileFor = async (user: AuthUser, client: Pool | PoolClient = pool) => {
   const existing = await client.query(
@@ -93,6 +103,8 @@ app.use('/api/admin/submission-email-templates', createAdminSubmissionEmailRoute
 app.use('/api/admin/smtp-settings', createAdminSmtpSettingsRouter(pool));
 app.use('/api/form-submissions', createFormSubmissionRouter(pool));
 app.use('/api/admin/form-submissions', createAdminFormSubmissionRouter(pool));
+app.use('/api/customer-applications', createCustomerApplicationRouter(pool));
+app.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(pool));
 const purgeExpiredEnquiries = () => {
   void purgeExpiredEnquirySubmissions(pool).catch(() => {
     console.warn('Unable to purge expired enquiry records.');

@@ -19,12 +19,14 @@ const nonIndexablePaths = new Set([
   '/admin/smtp-settings',
   '/admin/keyword-explorer',
   '/admin/members',
+  '/admin/customer-applications',
   '/referral/dashboard',
   '/sign-in',
   '/sign-up',
   '/forgot-password',
   '/reset-password',
   '/pbx-signup-confirmation',
+  '/customer-application',
 ]);
 
 const fetchResponse = async (pathname: string) => {
@@ -412,9 +414,10 @@ test('private pages stay noindex and legacy paths redirect', async () => {
     'bloemfontein', 'cape-town', 'durban', 'east-london', 'george',
     'gqeberha', 'johannesburg', 'nelspruit', 'polokwane', 'pretoria',
   ];
-  const [admin, keywordExplorer, login, trailingSlash, missing] = await Promise.all([
+  const [admin, keywordExplorer, customerApplication, login, trailingSlash, missing] = await Promise.all([
     fetchResponse('/admin'),
     fetchResponse('/admin/keyword-explorer'),
+    fetchResponse('/customer-application'),
     fetch(`${baseUrl}/login`, { redirect: 'manual' }),
     fetch(`${baseUrl}/services/`, { redirect: 'manual' }),
     fetchResponse('/this-page-does-not-exist'),
@@ -425,6 +428,11 @@ test('private pages stay noindex and legacy paths redirect', async () => {
   assert.equal(keywordExplorer.status, 200);
   assert.match(keywordExplorer.headers.get('x-robots-tag') || '', /noindex, nofollow/i);
   assert.match(await keywordExplorer.text(), /name="robots" content="noindex, nofollow"/);
+  assert.equal(customerApplication.status, 200);
+  assert.match(customerApplication.headers.get('x-robots-tag') || '', /noindex, nofollow/i);
+  assert.match(customerApplication.headers.get('cache-control') || '', /no-store/i);
+  assert.equal(customerApplication.headers.get('referrer-policy'), 'no-referrer');
+  assert.match(await customerApplication.text(), /name="robots" content="noindex, nofollow"/);
   assert.equal(login.status, 308);
   assert.equal(login.headers.get('location'), '/sign-in');
   assert.equal(trailingSlash.status, 308);

@@ -104,7 +104,7 @@ const pages = [
     heading: 'Cloud Call Center Solutions.',
     copy: 'Empower your agents with a unified Omnichannel Cloud Contact Center.',
     internalLink: '/services',
-    formCount: 1,
+    formCount: 2,
   },
   {
     path: '/connectivity/fiber-internet',
@@ -356,7 +356,10 @@ const assertPageMarkup = (markup: string, page: (typeof pages)[number]) => {
   }
 
   const forms = markup.match(/<form\b/gi) || [];
-  assert.equal(forms.length, page.formCount, `${page.path} should render its expected enquiry form markup`);
+  assert.equal(forms.length, page.formCount, `${page.path} should render its expected form markup`);
+  if (page.path === '/services/call-center-solutions') {
+    assert.match(markup, /MobiContact seats \/ users/i, 'Call Center Solutions should render the MobiContact order form');
+  }
   if (page.formCount) {
     if (noJavaScriptPackagePaths.has(page.path)) {
       assert.match(markup, /data-package-request/, `${page.path} should render its direct-post package form`);

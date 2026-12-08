@@ -1,0 +1,258 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { referralApi } from './referralApi';
+
+type ApplicationDocumentKey = 'proofOfAddress' | 'idDocument' | 'companyRegistration';
+type ApplicationDocument = { label: string; size: number };
+type CustomerApplicationRow = {
+  id: string;
+  reference: string;
+  formKey: string;
+  orderName: string | null;
+  customerEmail: string | null;
+  createdAt: string;
+  expiresAt: string;
+  submittedAt: string | null;
+  documentCount: number;
+};
+type CustomerApplicationDetail = Omit<CustomerApplicationRow, 'documentCount'> & {
+  details: {
+    applicantType: 'individual' | 'company';
+    fullName: string;
+    email: string;
+    phone: string;
+    addressLine1: string;
+    addressLine2: string;
+    suburb: string;
+    city: string;
+    province: string;
+    postalCode: string;
+    country: string;
+    idDocumentType: 'id' | 'passport';
+    idNumber: string;
+    companyName: string;
+    companyRegistrationNumber: string;
+  } | null;
+  documents: Partial<Record<ApplicationDocumentKey, ApplicationDocument>>;
+};
+
+const panelClass = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6';
+const buttonClass = 'rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50';
+
+const dateLabel = (value: string | null) => value
+  ? new Date(value).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' })
+  : '—';
+
+const statusFor = (application: CustomerApplicationRow) => {
+  if (application.submittedAt) return { label: 'Submitted', style: 'bg-emerald-50 text-emerald-800' };
+  if (new Date(application.expiresAt).getTime() <= Date.now()) return { label: 'Expired', style: 'bg-slate-100 text-slate-700' };
+  return { label: 'Awaiting customer', style: 'bg-amber-50 text-amber-800' };
+};
+
+const AdminCustomerApplications: React.FC = () => {
+  const [applications, setApplications] = useState<CustomerApplicationRow[]>([]);
+  const [selected, setSelected] = useState<CustomerApplicationDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [deleting, setDeleting] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const result = await referralApi<{ applications: CustomerApplicationRow[] }>('/api/admin/customer-applications');
+      setApplications(result.applications);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Unable to load customer applications.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const openDetail = async (application: CustomerApplicationRow) => {
+    setDetailLoading(true);
+    setError('');
+    try {
+      const result = await referralApi<{ application: CustomerApplicationDetail }>(
+        `/api/admin/customer-applications/${application.id}`,
+      );
+      setSelected(result.application);
+    } catch (detailError) {
+      setError(detailError instanceof Error ? detailError.message : 'Unable to load application details.');
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const deleteApplication = async () => {
+    if (!selected) return;
+    const confirmed = window.confirm(
+      `Permanently delete application ${selected.reference} and all of its uploaded documents? This cannot be undone.`,
+    );
+    if (!confirmed) return;
+    setDeleting(true);
+    setError('');
+    try {
+      await referralApi(`/api/admin/customer-applications/${selected.id}`, { method: 'DELETE' });
+      setSelected(null);
+      await load();
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : 'Unable to delete the application.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const submittedCount = applications.filter((application) => application.submittedAt).length;
+  const waitingCount = applications.filter((application) => !application.submittedAt && new Date(application.expiresAt).getTime() > Date.now()).length;
+
+  return (
+    <section className="mt-8 space-y-6">
+      <header className={`${panelClass} flex flex-wrap items-center justify-between gap-4 border-l-4 border-l-lime-500`}>
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-800">IPT One · Customer records</p>
+          <h2 className="mt-2 text-2xl font-black text-slate-950">Customer Applications</h2>
+          <p className="mt-1 text-sm text-slate-600">Review final applications, download submitted documents, and delete records when they are no longer needed.</p>
+        </div>
+        <button type="button" className={buttonClass} onClick={() => void load()} disabled={loading}>
+          {loading ? 'Refreshing…' : 'Refresh'}
+        </button>
+      </header>
+
+      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className={panelClass}><p className="text-xs font-bold uppercase tracking-wide text-slate-500">All links</p><p className="mt-2 text-3xl font-black">{applications.length}</p></div>
+        <div className={panelClass}><p className="text-xs font-bold uppercase tracking-wide text-slate-500">Submitted</p><p className="mt-2 text-3xl font-black text-emerald-700">{submittedCount}</p></div>
+        <div className={panelClass}><p className="text-xs font-bold uppercase tracking-wide text-slate-500">Awaiting customer</p><p className="mt-2 text-3xl font-black text-amber-700">{waitingCount}</p></div>
+      </div>
+
+      <div className={panelClass}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-lg font-extrabold">Application links and submissions</h3>
+            <p className="mt-1 text-sm text-slate-600">Uploaded documents are stored privately and are available only to administrators.</p>
+          </div>
+        </div>
+        {loading ? (
+          <p className="py-10 text-center text-sm text-slate-500">Loading customer applications…</p>
+        ) : applications.length === 0 ? (
+          <p className="py-10 text-center text-sm text-slate-500">No customer application links have been created yet.</p>
+        ) : (
+          <div className="mt-5 overflow-x-auto">
+            <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                  <th className="px-3 py-3">Order reference</th>
+                  <th className="px-3 py-3">Order</th>
+                  <th className="px-3 py-3">Customer</th>
+                  <th className="px-3 py-3">Status</th>
+                  <th className="px-3 py-3">Documents</th>
+                  <th className="px-3 py-3">Created</th>
+                  <th className="px-3 py-3"><span className="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {applications.map((application) => {
+                  const status = statusFor(application);
+                  return (
+                    <tr key={application.id} className="border-b border-slate-100 last:border-0">
+                      <td className="px-3 py-4 font-bold text-slate-900">{application.reference}</td>
+                      <td className="px-3 py-4">{application.orderName || application.formKey}</td>
+                      <td className="px-3 py-4">{application.customerEmail || '—'}</td>
+                      <td className="px-3 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${status.style}`}>{status.label}</span></td>
+                      <td className="px-3 py-4">{application.documentCount}</td>
+                      <td className="px-3 py-4">{dateLabel(application.createdAt)}</td>
+                      <td className="px-3 py-4 text-right">
+                        <button type="button" className={buttonClass} onClick={() => void openDetail(application)} disabled={detailLoading}>
+                          {detailLoading ? 'Loading…' : 'View'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {selected && (
+        <div role="dialog" aria-modal="true" aria-labelledby="application-detail-title" className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4">
+          <section className="my-auto max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-8">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-blue-700">Order {selected.reference}</p>
+                <h3 id="application-detail-title" className="mt-1 text-2xl font-black">Customer application</h3>
+              </div>
+              <button type="button" aria-label="Close application details" className={buttonClass} onClick={() => setSelected(null)}>Close</button>
+            </div>
+
+            {!selected.details ? (
+              <div className="mt-6 rounded-xl bg-slate-50 p-4 text-sm leading-6 text-slate-600">
+                The customer has not submitted the application. The private link expires {dateLabel(selected.expiresAt)}.
+              </div>
+            ) : (
+              <>
+                <div className="mt-6 grid gap-4 sm:grid-cols-2">
+                  {[
+                    ['Applicant type', selected.details.applicantType === 'company' ? 'Company' : 'Individual'],
+                    ['Full name', selected.details.fullName],
+                    ['Email', selected.details.email],
+                    ['Phone', selected.details.phone],
+                    ['ID / passport type', selected.details.idDocumentType === 'passport' ? 'Passport' : 'South African ID'],
+                    ['ID / passport number', selected.details.idNumber],
+                    ['Company name', selected.details.companyName || '—'],
+                    ['Company registration number', selected.details.companyRegistrationNumber || '—'],
+                    ['Street address', selected.details.addressLine1],
+                    ['Unit / building', selected.details.addressLine2 || '—'],
+                    ['Suburb', selected.details.suburb],
+                    ['Town / city', selected.details.city],
+                    ['Province', selected.details.province],
+                    ['Postal code', selected.details.postalCode],
+                    ['Country', selected.details.country],
+                    ['Submitted', dateLabel(selected.submittedAt)],
+                  ].map(([label, value]) => (
+                    <div key={label} className="rounded-xl border border-slate-200 p-3">
+                      <p className="text-xs font-bold uppercase tracking-wide text-slate-500">{label}</p>
+                      <p className="mt-1 break-words text-sm font-semibold text-slate-900">{value}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-6">
+                  <h4 className="text-base font-extrabold">Uploaded documents</h4>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    {(Object.entries(selected.documents) as [ApplicationDocumentKey, ApplicationDocument][]).map(([key, document]) => (
+                      <a
+                        key={key}
+                        href={`/api/admin/customer-applications/${selected.id}/documents/${key}`}
+                        className="flex min-h-14 items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-blue-800 hover:bg-blue-50"
+                      >
+                        <span>{document.label}<span className="mt-1 block text-xs font-normal text-slate-500">{(document.size / 1024 / 1024).toFixed(2)} MB</span></span>
+                        <span aria-hidden="true">Download ↓</span>
+                      </a>
+                    ))}
+                    {Object.keys(selected.documents).length === 0 && <p className="text-sm text-slate-500">No documents were uploaded.</p>}
+                  </div>
+                </div>
+              </>
+            )}
+
+            <div className="mt-7 flex flex-wrap justify-between gap-3 border-t border-slate-200 pt-5">
+              <p className="self-center text-xs text-slate-500">Created {dateLabel(selected.createdAt)}</p>
+              <button type="button" onClick={() => void deleteApplication()} disabled={deleting} className="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                {deleting ? 'Deleting record and files…' : 'Delete application and files'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+    </section>
+  );
+};
+
+export default AdminCustomerApplications;
