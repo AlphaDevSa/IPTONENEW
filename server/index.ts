@@ -29,6 +29,22 @@ import {
 const app = express();
 const httpServer = createServer(app);
 app.set('trust proxy', 1);
+app.use((req, res, next) => {
+  const forwardedHost = req.get('x-forwarded-host')?.split(',')[0];
+  const requestHost = (forwardedHost || req.get('host') || '')
+    .trim()
+    .toLowerCase()
+    .replace(/:\d+$/, '');
+
+  if (
+    requestHost === 'www.iptone.co.za'
+    && (req.method === 'GET' || req.method === 'HEAD')
+  ) {
+    return res.redirect(308, `https://iptone.co.za${req.originalUrl}`);
+  }
+
+  next();
+});
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const port = Number(process.env.PORT || 5000);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
