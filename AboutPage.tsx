@@ -200,7 +200,48 @@ const AboutPage: React.FC = () => {
           </div>
       </section>
 
-      
+      {/* Certifications */}
+      <section className="py-20 bg-gray-50">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <div className="text-center mb-12">
+                  <p className="text-sm font-semibold uppercase tracking-[0.18em] text-brand-green mb-3">Qualified expertise</p>
+                  <h2 className="text-3xl font-bold text-gray-900">Certifications</h2>
+                  <p className="mt-4 max-w-2xl mx-auto text-gray-600 leading-relaxed">
+                      Our team’s platform knowledge is backed by recognised training and partnerships across business voice and cloud communications.
+                  </p>
+              </div>
+              <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 list-none p-0 m-0">
+                  <li className="min-h-[220px] flex flex-col items-center justify-center text-center rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+                      <div className="mb-5 h-1 w-12 rounded-full bg-gradient-to-r from-brand-blue to-cyan-500" aria-hidden="true"></div>
+                      <h3 className="text-lg font-bold leading-snug text-gray-900">VitalPBX Certified Voice Specialist</h3>
+                  </li>
+                  <li className="min-h-[220px] flex flex-col items-center justify-center text-center rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+                      <img
+                          src="/images/yeastar-certified-technician.png"
+                          alt="Yeastar Certified Technician certification badge"
+                          loading="eager"
+                          decoding="async"
+                          className="mb-4 h-32 w-full max-w-[220px] object-contain"
+                      />
+                      <h3 className="text-base font-bold leading-snug text-gray-900">Yeastar Certified Technician</h3>
+                  </li>
+                  <li className="min-h-[220px] flex flex-col items-center justify-center text-center rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+                      <img
+                          src="/images/yeastar-certified-cloud-associate.png"
+                          alt="Yeastar Certified Cloud Associate certification badge"
+                          loading="eager"
+                          decoding="async"
+                          className="mb-4 h-32 w-full max-w-[220px] object-contain"
+                      />
+                      <h3 className="text-base font-bold leading-snug text-gray-900">Yeastar Certified Cloud Associate</h3>
+                  </li>
+                  <li className="min-h-[220px] flex flex-col items-center justify-center text-center rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+                      <div className="mb-5 h-1 w-12 rounded-full bg-gradient-to-r from-brand-green to-emerald-500" aria-hidden="true"></div>
+                      <h3 className="text-lg font-bold leading-snug text-gray-900">Vodia Certified Partner</h3>
+                  </li>
+              </ul>
+          </div>
+      </section>
 
       <CtaSection />
     </>
