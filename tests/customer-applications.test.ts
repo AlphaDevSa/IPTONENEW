@@ -783,6 +783,76 @@ test('admin can resend only an eligible link and the replacement keeps its order
   }
 });
 
+test('admin can create and copy a fresh activation link for a pending application', async () => {
+  let eligible = true;
+  const initialToken = Buffer.alloc(32, 8).toString('base64url');
+  let activeTokenHash = crypto.createHash('sha256').update(initialToken).digest('hex');
+  const statements: { sql: string; values?: unknown[] }[] = [];
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push({ sql, values });
+      if (sql.includes('SELECT id FROM customer_applications')) {
+        const isValid = values?.[0] === activeTokenHash && values?.[1] === 'IPT-2026-000456';
+        return { rows: isValid ? [{ id: '456' }] : [], rowCount: isValid ? 1 : 0 };
+      }
+      if (sql.includes('UPDATE customer_applications ca')) {
+        if (!eligible) return { rows: [], rowCount: 0 };
+        activeTokenHash = String(values?.[1]);
+        return { rows: [{ order_reference: 'IPT-2026-000456' }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/customer-applications', createCustomerApplicationRouter(pool));
+  app.use('/api/admin/customer-applications', (request, _response, next) => {
+    (request as Request & { authUser?: { role: 'admin' } }).authUser = { role: 'admin' };
+    next();
+  });
+  app.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const origin = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${origin}/api/admin/customer-applications/456/link`, { method: 'POST' });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const body = await response.json() as { reference: string; url: string; expiresAt: string };
+    assert.equal(body.reference, 'IPT-2026-000456');
+    assert.match(body.url, /^https:\/\/iptone\.co\.za\/customer-application#token=[A-Za-z0-9_-]{43}$/);
+
+    const token = new URL(body.url).hash.slice(1).replace(/^token=/, '');
+    const update = statements.find((statement) => statement.sql.includes('UPDATE customer_applications ca'));
+    assert.ok(update);
+    assert.equal(update.values?.[1], crypto.createHash('sha256').update(token).digest('hex'));
+    assert.doesNotMatch(JSON.stringify(statements), new RegExp(token));
+    assert.ok((update.values?.[2] as Date).getTime() > Date.now());
+    assert.equal(await fetch(`${origin}/api/customer-applications/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: initialToken, reference: body.reference }),
+    }).then((result) => result.json()).then((result: { valid: boolean }) => result.valid), false);
+    assert.equal(await fetch(`${origin}/api/customer-applications/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, reference: body.reference }),
+    }).then((result) => result.json()).then((result: { valid: boolean }) => result.valid), true);
+
+    eligible = false;
+    const denied = await fetch(`${origin}/api/admin/customer-applications/456/link`, { method: 'POST' });
+    assert.equal(denied.status, 409);
+    assert.doesNotMatch(await denied.text(), new RegExp(token));
+    assert.equal(statements.some((statement) => statement.sql.includes('INSERT INTO customer_application_link_deliveries')), false);
+  } finally {
+    server.close();
+    await once(server, 'close');
+  }
+});
+
 test('admin application views include the latest delivery result and attempt history', async () => {
   const attemptedAt = '2026-12-08T10:30:00.000Z';
   const attempts = [{

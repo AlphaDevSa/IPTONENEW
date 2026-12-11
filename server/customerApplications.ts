@@ -582,6 +582,7 @@ export function createAdminCustomerApplicationsRouter(
 ) {
   const router = Router();
   const resendLimiter = createRateLimiter('admin-customer-application-resend', 5, 15 * 60 * 1000);
+  const copyLinkLimiter = createRateLimiter('admin-customer-application-copy-link', 5, 15 * 60 * 1000);
   router.use(requireAdmin);
 
   router.get('/', async (_request, response) => {
@@ -716,6 +717,39 @@ export function createAdminCustomerApplicationsRouter(
       });
     } catch {
       response.status(500).json({ error: 'Unable to load customer application details.' });
+    }
+  });
+
+  router.post('/:id/link', copyLinkLimiter, async (request, response) => {
+    const applicationId = Array.isArray(request.params.id) ? request.params.id[0] : request.params.id;
+    if (!/^\d+$/.test(applicationId)) return response.status(400).json({ error: 'Invalid application record.' });
+
+    const token = crypto.randomBytes(32).toString('base64url');
+    const expiresAt = addApplicationBusinessDays(new Date(), CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS);
+    try {
+      const result = await pool.query<{
+        order_reference: string;
+      }>(
+        `UPDATE customer_applications ca
+         SET token_hash = $2, expires_at = $3
+         WHERE ca.id = $1 AND ca.expires_at > NOW() AND ca.submitted_at IS NULL
+         RETURNING ca.order_reference`,
+        [applicationId, hashAccessToken(token), expiresAt],
+      );
+      const row = result.rows[0];
+      if (!row) {
+        return response.status(409).json({
+          error: 'Only pending, unexpired applications can receive an activation link.',
+        });
+      }
+
+      const url = `${publicSiteOrigin}${makeApplicationPath(token)}`;
+      return response
+        .setHeader('Cache-Control', 'no-store')
+        .json({ reference: row.order_reference, url, expiresAt: expiresAt.toISOString() });
+    } catch {
+      console.warn('Unable to create a customer application link for administrator copying.');
+      return response.status(500).json({ error: 'Unable to create the customer activation link.' });
     }
   });
 

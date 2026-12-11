@@ -70,6 +70,7 @@ const AdminCustomerApplications: React.FC = () => {
   const [deleting, setDeleting] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [resending, setResending] = useState(false);
+  const [copyingId, setCopyingId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
 
   const load = useCallback(async () => {
@@ -144,6 +145,44 @@ const AdminCustomerApplications: React.FC = () => {
       setError(resendError instanceof Error ? resendError.message : 'Unable to resend the application link.');
     } finally {
       setResending(false);
+    }
+  };
+
+  const copyApplicationLink = async (application: CustomerApplicationRow | CustomerApplicationDetail) => {
+    if (statusFor(application).label !== 'Awaiting customer') return;
+    const confirmed = window.confirm(
+      `Create and copy a fresh activation link for ${application.reference}? The current link will stop working immediately, and the new link will expire after three business days.`,
+    );
+    if (!confirmed) return;
+
+    setCopyingId(application.id);
+    setError('');
+    setNotice('');
+    try {
+      const result = await referralApi<{ reference: string; url: string; expiresAt: string }>(
+        `/api/admin/customer-applications/${application.id}/link`,
+        { method: 'POST' },
+      );
+      setApplications((current) => current.map((item) =>
+        item.id === application.id ? { ...item, expiresAt: result.expiresAt } : item,
+      ));
+      setSelected((current) =>
+        current?.id === application.id ? { ...current, expiresAt: result.expiresAt } : current,
+      );
+
+      try {
+        await navigator.clipboard.writeText(result.url);
+        setNotice(`Activation link copied for ${result.reference}. It expires ${dateLabel(result.expiresAt)}. The previous link is no longer valid.`);
+      } catch {
+        const copiedFromPrompt = window.prompt('Copy this private customer activation link:', result.url);
+        setNotice(copiedFromPrompt === null
+          ? `A new activation link was created for ${result.reference}, but not copied. The previous link is no longer valid.`
+          : `The activation link for ${result.reference} is ready to send. It expires ${dateLabel(result.expiresAt)}. The previous link is no longer valid.`);
+      }
+    } catch (copyError) {
+      setError(copyError instanceof Error ? copyError.message : 'Unable to create the customer activation link.');
+    } finally {
+      setCopyingId(null);
     }
   };
 
@@ -225,9 +264,21 @@ const AdminCustomerApplications: React.FC = () => {
                       <td className="px-3 py-4">{application.documentCount}</td>
                       <td className="px-3 py-4">{dateLabel(application.createdAt)}</td>
                       <td className="px-3 py-4 text-right">
-                        <button type="button" className={buttonClass} onClick={() => void openDetail(application)} disabled={detailLoading}>
-                          {detailLoading ? 'Loading…' : 'View'}
-                        </button>
+                        <div className="flex flex-wrap justify-end gap-2">
+                          {status.label === 'Awaiting customer' && (
+                            <button
+                              type="button"
+                              className="rounded-xl bg-blue-700 px-3 py-2 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50"
+                              onClick={() => void copyApplicationLink(application)}
+                              disabled={copyingId === application.id || detailLoading}
+                            >
+                              {copyingId === application.id ? 'Creating…' : 'Copy link'}
+                            </button>
+                          )}
+                          <button type="button" className={buttonClass} onClick={() => void openDetail(application)} disabled={detailLoading || copyingId === application.id}>
+                            {detailLoading ? 'Loading…' : 'View'}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -326,11 +377,21 @@ const AdminCustomerApplications: React.FC = () => {
               <p className="self-center text-xs text-slate-500">Created {dateLabel(selected.createdAt)}</p>
               <div className="flex flex-wrap justify-end gap-2">
                 {selected.customerEmail && statusFor(selected).label === 'Awaiting customer' && (
-                  <button type="button" onClick={() => void resendApplication()} disabled={resending || deleting} className={buttonClass}>
+                  <button type="button" onClick={() => void resendApplication()} disabled={resending || deleting || copyingId === selected.id} className={buttonClass}>
                     {resending ? 'Sending replacement…' : 'Resend application link'}
                   </button>
                 )}
-                <button type="button" onClick={() => void deleteApplication()} disabled={deleting || resending} className="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                {statusFor(selected).label === 'Awaiting customer' && (
+                  <button
+                    type="button"
+                    onClick={() => void copyApplicationLink(selected)}
+                    disabled={copyingId === selected.id || deleting || resending}
+                    className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50"
+                  >
+                    {copyingId === selected.id ? 'Creating link…' : 'Copy activation link'}
+                  </button>
+                )}
+                <button type="button" onClick={() => void deleteApplication()} disabled={deleting || resending || copyingId === selected.id} className="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">
                   {deleting ? 'Deleting record and files…' : 'Delete application and files'}
                 </button>
               </div>
