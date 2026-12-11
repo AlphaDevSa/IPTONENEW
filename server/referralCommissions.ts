@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import type { Pool } from 'pg';
-import { isAffiliateCommissionServicePath } from '../affiliateLandingPages';
+import { affiliateCommissionServiceLabel, isAffiliateCommissionServicePath } from '../affiliateLandingPages';
 import { requireAdmin, type AuthRequest } from './auth';
 
 const validText = (value: unknown, max: number) =>
@@ -38,6 +38,7 @@ export function createAdminReferralCommissionRouter(pool: Pool) {
       const commissions = await pool.query(
         `SELECT c.id, c.profile_id, c.amount_cents, c.currency, c.description, c.status, c.created_at, c.paid_at,
             c.sale_amount_cents, c.commission_rate_percent, c.service_path,
+            c.customer_name, c.order_reference,
             p.display_name, p.email, p.referral_code
          FROM referral_commissions c JOIN referral_profiles p ON p.id = c.profile_id
          ORDER BY c.created_at DESC`,
@@ -45,6 +46,186 @@ export function createAdminReferralCommissionRouter(pool: Pool) {
       res.json({ referrals: result.rows, commissions: commissions.rows });
     } catch {
       res.status(500).json({ error: 'Unable to load the admin dashboard.' });
+    }
+  });
+
+  router.get('/affiliate-orders', requireAdmin, async (_req, res) => {
+    try {
+      const result = await pool.query(
+        `SELECT a.id::text AS id, a.order_submission_id::text AS "submissionId",
+            a.profile_id AS "profileId", a.referral_code AS "referralCode",
+            a.affiliate_name AS "affiliateName", a.affiliate_email AS "affiliateEmail",
+            a.affiliate_company AS "affiliateCompany", a.affiliate_phone AS "affiliatePhone",
+            a.customer_name AS "customerName", fs.submitted_email AS "customerEmail",
+            a.order_reference AS "orderReference", a.service_path AS "servicePath",
+            a.source_path AS "sourcePath", fs.form_name AS "formName",
+            fs.fields AS "orderFields", a.created_at AS "createdAt",
+            COALESCE(service_rate.commission_percent, profile.commission_percent) AS "commissionRatePercent"
+         FROM referral_order_attributions a
+         JOIN referral_profiles profile ON profile.id = a.profile_id
+         JOIN form_submissions fs ON fs.id = a.order_submission_id
+         LEFT JOIN referral_service_commission_rates service_rate
+           ON service_rate.profile_id = a.profile_id AND service_rate.service_path = a.service_path
+         WHERE a.status = 'pending'
+         ORDER BY a.created_at DESC
+         LIMIT 500`,
+      );
+      return res.json({ orders: result.rows });
+    } catch {
+      return res.status(500).json({ error: 'Unable to load affiliate-attributed orders. Publish the latest database schema and try again.' });
+    }
+  });
+
+  router.post('/affiliate-orders/:id/confirm', requireAdmin, async (req, res) => {
+    const attributionId = Number(req.params.id);
+    const saleAmountCents = zarToCents(req.body?.saleAmount);
+    if (!Number.isSafeInteger(attributionId) || attributionId < 1) {
+      return res.status(400).json({ error: 'Invalid affiliate order.' });
+    }
+    if (saleAmountCents === null) {
+      return res.status(400).json({ error: 'Enter the confirmed commissionable sale amount.' });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const attribution = await client.query<{
+        id: number;
+        order_submission_id: number;
+        profile_id: number;
+        affiliate_name: string;
+        customer_name: string;
+        order_reference: string;
+        service_path: string;
+        status: string;
+        commission_id: number | null;
+      }>(
+        `SELECT id, order_submission_id, profile_id, affiliate_name, customer_name,
+            order_reference, service_path, status, commission_id
+         FROM referral_order_attributions
+         WHERE id = $1
+         FOR UPDATE`,
+        [attributionId],
+      );
+      const order = attribution.rows[0];
+      if (!order) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Affiliate order not found.' });
+      }
+      if (order.status === 'confirmed' && order.commission_id) {
+        const saved = await client.query<{ amount_cents: number }>(
+          'SELECT amount_cents FROM referral_commissions WHERE id = $1',
+          [order.commission_id],
+        );
+        await client.query('COMMIT');
+        return res.json({
+          saved: true,
+          duplicate: true,
+          commissionId: order.commission_id,
+          amountCents: Number(saved.rows[0]?.amount_cents || 0),
+        });
+      }
+      if (order.status !== 'pending') {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'This affiliate order has already been reviewed.' });
+      }
+
+      const profile = await client.query<{ commission_percent: number | string }>(
+        'SELECT commission_percent FROM referral_profiles WHERE id = $1 FOR UPDATE',
+        [order.profile_id],
+      );
+      if (!profile.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Affiliate profile not found.' });
+      }
+      const serviceRate = await client.query<{ commission_percent: number | string }>(
+        `SELECT commission_percent
+         FROM referral_service_commission_rates
+         WHERE profile_id = $1 AND service_path = $2`,
+        [order.profile_id, order.service_path],
+      );
+      const commissionRate = Number(serviceRate.rows[0]?.commission_percent ?? profile.rows[0].commission_percent);
+      if (!Number.isFinite(commissionRate) || commissionRate <= 0 || commissionRate > 100) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Set a commission rate greater than 0% for this service or its affiliate profile first.' });
+      }
+      const commissionCents = Math.round((saleAmountCents * Math.round(commissionRate * 100)) / 10_000);
+      if (commissionCents < 1) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'The calculated commission is less than R0.01.' });
+      }
+
+      const admin = (req as AuthRequest).authUser!;
+      const serviceLabel = affiliateCommissionServiceLabel(order.service_path);
+      const inserted = await client.query<{ id: number }>(
+        `INSERT INTO referral_commissions
+           (profile_id, amount_cents, description, created_by, sale_amount_cents,
+            commission_rate_percent, service_path, status, order_submission_id,
+            customer_name, order_reference)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10)
+         RETURNING id`,
+        [
+          order.profile_id,
+          commissionCents,
+          `Confirmed ${serviceLabel} order · ${order.order_reference}`.slice(0, 240),
+          admin.id,
+          saleAmountCents,
+          commissionRate,
+          order.service_path,
+          order.order_submission_id,
+          order.customer_name,
+          order.order_reference,
+        ],
+      );
+      const commissionId = inserted.rows[0]?.id;
+      if (!commissionId) throw new Error('Commission record was not created.');
+
+      await client.query(
+        `UPDATE referral_order_attributions
+         SET status = 'confirmed', sale_amount_cents = $1, commission_id = $2,
+             reviewed_by = $3, reviewed_at = NOW()
+         WHERE id = $4 AND status = 'pending'`,
+        [saleAmountCents, commissionId, admin.id, attributionId],
+      );
+      await client.query('COMMIT');
+      return res.status(201).json({
+        saved: true,
+        duplicate: false,
+        commissionId,
+        amountCents: commissionCents,
+        saleAmountCents,
+        commissionRatePercent: commissionRate,
+        servicePath: order.service_path,
+      });
+    } catch {
+      await client.query('ROLLBACK').catch(() => undefined);
+      return res.status(500).json({ error: 'Unable to confirm the affiliate order.' });
+    } finally {
+      client.release();
+    }
+  });
+
+  router.post('/affiliate-orders/:id/reject', requireAdmin, async (req, res) => {
+    const attributionId = Number(req.params.id);
+    const rawNote = req.body?.note;
+    if (!Number.isSafeInteger(attributionId) || attributionId < 1
+      || (rawNote !== undefined && typeof rawNote !== 'string')
+      || (typeof rawNote === 'string' && rawNote.trim().length > 300)) {
+      return res.status(400).json({ error: 'Invalid affiliate order review.' });
+    }
+    const admin = (req as AuthRequest).authUser!;
+    try {
+      const result = await pool.query(
+        `UPDATE referral_order_attributions
+         SET status = 'rejected', decision_note = $1, reviewed_by = $2, reviewed_at = NOW()
+         WHERE id = $3 AND status = 'pending'
+         RETURNING id`,
+        [typeof rawNote === 'string' ? rawNote.trim() || null : null, admin.id, attributionId],
+      );
+      if (!result.rowCount) return res.status(409).json({ error: 'This affiliate order has already been reviewed or is unavailable.' });
+      return res.json({ saved: true });
+    } catch {
+      return res.status(500).json({ error: 'Unable to reject the affiliate order.' });
     }
   });
 

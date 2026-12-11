@@ -12,6 +12,7 @@ import AffiliateEmailTemplateManager from './AffiliateEmailTemplateManager';
 import KeywordExplorerPanel from './components/KeywordExplorerPanel';
 import AdminMembersManager from './AdminMembersManager';
 import AdminCustomerApplications from './AdminCustomerApplications';
+import AdminAffiliateOrders from './AdminAffiliateOrders';
 
 interface AdminData {
   referrals: (ReferralProfile & {
@@ -806,6 +807,10 @@ const ReferralAdminDashboardPage: React.FC = () => {
           </section>
         </div>}
 
+        {isCommissionsPage && <div className="mt-8">
+          <AdminAffiliateOrders onCommissionCreated={() => { void refresh(); }} />
+        </div>}
+
         {isCommissionsPage && <section className="mt-8 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-100 px-6 py-5"><h2 className="text-xl font-extrabold text-slate-950">Commission ledger</h2><p className="mt-1 text-sm text-slate-600">Update each entry as it is approved or paid.</p></div>
           <div className="overflow-x-auto">
@@ -824,6 +829,8 @@ const ReferralAdminDashboardPage: React.FC = () => {
                       <p className="mt-1 break-all text-xs font-semibold text-slate-600">Reference: {commissionReference(item.id)}</p>
                       {item.service_path && <p className="mt-1 text-xs font-semibold text-slate-600">Service: {affiliateCommissionServiceLabel(item.service_path)}</p>}
                       {item.sale_amount_cents != null && item.commission_rate_percent != null && <p className="mt-1 text-xs text-slate-500">Sale {zar(item.sale_amount_cents)} × {Number(item.commission_rate_percent).toFixed(2)}%</p>}
+                      {item.customer_name && <p className="mt-1 text-xs font-semibold text-slate-700">Customer: {item.customer_name}</p>}
+                      {item.order_reference && <p className="mt-1 text-xs font-semibold text-slate-700">Order: {item.order_reference}</p>}
                     </td><td className="px-4 py-4 font-bold">{zar(item.amount_cents)}</td><td className="px-4 py-4">{dateLabel(item.created_at)}</td>
                     <td className="px-4 py-4"><span className="font-bold capitalize">{item.status}</span></td>
                     <td className="min-w-56 px-4 py-4">

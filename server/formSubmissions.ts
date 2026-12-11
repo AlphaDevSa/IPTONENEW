@@ -345,14 +345,24 @@ export function createFormSubmissionRouter(
 
     let submission: { id: number; captureToken: string } | null = null;
     const suppliedToken = typeof request.body?._captureToken === 'string' ? request.body._captureToken : '';
+    let sourcePath = sourcePathFor(request);
     if (suppliedToken) {
       try {
-        const existing = await pool.query<{ id: number }>(
-          'SELECT id FROM form_submissions WHERE capture_token = $1',
+        const existing = await pool.query<{
+          id: number;
+          fields: Record<string, unknown>;
+          channel: FormSubmissionChannel;
+          source_path: string;
+        }>(
+          'SELECT id, fields, channel, source_path FROM form_submissions WHERE capture_token = $1',
           [suppliedToken],
         );
         if (!existing.rowCount) return response.status(400).json({ error: 'Unable to match this form submission.' });
         submission = { id: existing.rows[0].id, captureToken: suppliedToken };
+        if (existing.rows[0].channel === 'order_email') {
+          fields = sanitizeSubmissionFields(existing.rows[0].fields);
+          sourcePath = existing.rows[0].source_path;
+        }
       } catch {
         return response.status(500).json({ error: 'Unable to prepare this submission for delivery.' });
       }
@@ -364,7 +374,6 @@ export function createFormSubmissionRouter(
       }
     }
 
-    const sourcePath = sourcePathFor(request);
     const notification = await sendNotification(pool, fields, sourcePath);
     if (notification.configured) {
       let confirmationSent = true;

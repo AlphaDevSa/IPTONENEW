@@ -12,7 +12,7 @@
     "test:seo": "node --import tsx --test tests/seo-foundations.test.ts tests/seo-metadata.test.ts",
     "test:search": "node --import tsx --test tests/site-search.test.ts",
     "test:submissions": "node --import tsx --test tests/form-submission-log.test.ts tests/form-submission-retention.test.ts tests/service-inquiry-confirmation.test.ts tests/website-email-templates.test.ts tests/website-email-admin.test.ts",
-    "test:referral-commissions": "node --import tsx --test tests/referral-commissions.api.test.ts",
+    "test:referral-commissions": "node --import tsx --test tests/referral-commissions.api.test.ts tests/affiliate-order-tracking.test.ts tests/affiliate-order-email.test.ts tests/affiliate-order-commission.test.ts tests/affiliate-order-formspree-fallback.test.ts",
     "locations:refresh": "node scripts/refresh-south-african-locations.mjs",
     "test:forms": "node --import tsx --test tests/enquiry-form.browser.test.ts",
     "test:service-pages": "node --import tsx --test tests/service-pages.browser.test.ts"

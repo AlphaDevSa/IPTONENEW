@@ -17,6 +17,13 @@ import {
 } from '../orderEmailCatalog';
 import { recordAttributedReferralLead, recordFormSubmission, sourcePathFor, updateFormSubmissionStatus } from './formSubmissions';
 import {
+  customerNameFromOrderFields,
+  recordAffiliateOrderAttribution,
+  resolveVerifiedAffiliateOrder,
+  stripClientAffiliateFields,
+  verifiedAffiliateOrderFields,
+} from './affiliateOrderTracking';
+import {
   createSmtpTransporter,
   emailPattern,
   encryptSmtpSettings,
@@ -589,15 +596,37 @@ export function createOrderEmailRouter(
     let submission: Awaited<ReturnType<typeof recordFormSubmission>> | null = null;
     try {
       const formLabel = orderEmailCatalog.find((entry) => entry.key === input.formKey)!.label;
+      const sourcePath = sourcePathFor(request);
+      const customerFields = stripClientAffiliateFields(input.fields);
+      const verifiedAffiliate = await resolveVerifiedAffiliateOrder(pool, input.formKey, input.fields);
+      const salesFields = {
+        ...customerFields,
+        ...(verifiedAffiliate ? verifiedAffiliateOrderFields(verifiedAffiliate) : {}),
+      };
       submission = await recordFormSubmission(
         pool,
-        { ...input.fields, _subject: input.subject || `New ${formLabel}` },
+        { ...salesFields, _subject: input.subject || `New ${formLabel}` },
         'order_email',
-        sourcePathFor(request),
+        sourcePath,
         'email_pending',
       );
       const applicationInvite = await createCustomerApplicationInvite(pool, submission.id, input.formKey);
       const applicationUrl = customerApplicationEmailLink(applicationInvite);
+      if (verifiedAffiliate) {
+        await recordAffiliateOrderAttribution(pool, {
+          submissionId: submission.id,
+          profileId: verifiedAffiliate.profileId,
+          referralCode: verifiedAffiliate.referralCode,
+          affiliateName: verifiedAffiliate.name,
+          affiliateEmail: verifiedAffiliate.email,
+          affiliateCompany: verifiedAffiliate.company,
+          affiliatePhone: verifiedAffiliate.phone,
+          customerName: customerNameFromOrderFields(customerFields),
+          orderReference: applicationInvite.reference,
+          servicePath: verifiedAffiliate.servicePath,
+          sourcePath,
+        });
+      }
       const smtp = await resolveSmtpConfig(pool);
       if (!smtp) {
         return response.status(503).json({
@@ -614,7 +643,12 @@ export function createOrderEmailRouter(
         return response.status(500).json({ error: 'The submission recipient email addresses are not configured correctly.' });
       }
       const variables = {
-        ...buildOrderEmailVariables(formLabel, input.fields, input.subject || `New ${formLabel}`),
+        ...buildOrderEmailVariables(formLabel, salesFields, input.subject || `New ${formLabel}`),
+        application_reference: applicationInvite.reference,
+        application_link: applicationUrl,
+      };
+      const customerVariables = {
+        ...buildOrderEmailVariables(formLabel, customerFields, input.subject || `New ${formLabel}`),
         application_reference: applicationInvite.reference,
         application_link: applicationUrl,
       };
@@ -627,10 +661,10 @@ export function createOrderEmailRouter(
         renderOrderTemplate(salesTemplate.htmlBody, variables, true),
         variables.fields_html,
       ), applicationInvite.reference);
-      const customerSubject = renderOrderTemplate(customerTemplate.subject, variables, false).slice(0, 200);
+      const customerSubject = renderOrderTemplate(customerTemplate.subject, customerVariables, false).slice(0, 200);
       const customerHtml = ensureCustomerApplicationEmailBlock(ensureCustomerOrderEmailSummary(
-        renderOrderTemplate(customerTemplate.htmlBody, variables, true),
-        variables.order_summary_html,
+        renderOrderTemplate(customerTemplate.htmlBody, customerVariables, true),
+        customerVariables.order_summary_html,
       ), applicationInvite.reference, applicationUrl, CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS);
 
       transporter = createTransporter(smtp);
@@ -657,7 +691,7 @@ export function createOrderEmailRouter(
         });
       }
       await updateFormSubmissionStatus(pool, submission.id, 'sent');
-      await recordAttributedReferralLead(pool, input.fields, sourcePathFor(request)).catch(() => undefined);
+      await recordAttributedReferralLead(pool, salesFields, sourcePath).catch(() => undefined);
       response.json({
         sent: true,
         salesSent,

@@ -23,6 +23,8 @@ export interface ReferralCommission {
   sale_amount_cents?: number | string | null;
   commission_rate_percent?: number | string | null;
   service_path?: string | null;
+  customer_name?: string | null;
+  order_reference?: string | null;
   display_name?: string;
   email?: string;
   referral_code?: string;
