@@ -34,6 +34,7 @@ interface FormErrors {
 }
 
 const minuteBundles = [
+    { name: "100 minutes", price: 49 },
     { name: "250 minutes", price: 99 },
     { name: "500 minutes", price: 199 },
     { name: "750 minutes", price: 289 },
@@ -319,7 +320,6 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
                             <span className="text-lg font-semibold">Total Due Now</span>
                             <span className="font-bold text-2xl text-brand-green">R{totalDueNow}.00</span>
                         </div>
-                        <p className="text-xs text-blue-200 text-right">Includes VAT</p>
                     </div>
                     <div className="mt-6 text-center">
                         <p className="font-semibold">Monthly Recurring: R{monthlyRecurring}.00</p>

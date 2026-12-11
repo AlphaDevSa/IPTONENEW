@@ -47,6 +47,7 @@ const VitalPBXPage: React.FC = () => {
   ];
   
   const minuteBundles = [
+    { name: "100 minutes", price: "R49" },
     { name: "250 minutes", price: "R99" },
     { name: "500 minutes", price: "R199" },
     { name: "750 minutes", price: "R289" },

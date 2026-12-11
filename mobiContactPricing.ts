@@ -17,6 +17,7 @@ export const MOBICONTACT_AREA_CODES = [
 ] as const;
 
 export const MOBICONTACT_MINUTE_BUNDLES = [
+  { minutes: 100, price: 49 },
   { minutes: 250, price: 99 },
   { minutes: 500, price: 199 },
   { minutes: 750, price: 289 },

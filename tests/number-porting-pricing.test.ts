@@ -81,3 +81,26 @@ test('server recomputes a three-number port order with yearly rental', () => {
   assert.equal(result.fields.total_due_now, 'R1,146.00');
   assert.equal(result.fields.monthly_recurring, 'R99.00');
 });
+
+test('server accepts the new 100-minute R49 bundle for number porting', () => {
+  const result = orderEmailInput({
+    formKey: 'number-porting',
+    fields: {
+      name: 'Test Order',
+      company: 'Example Company',
+      email: 'test@example.test',
+      contactNumber: '0105550100',
+      number_setup_type: 'port',
+      area_code: '',
+      ported_numbers: '0105550123',
+      number_count: '1',
+      line_rental_frequency: 'monthly',
+      minute_bundle: '100 minutes - R49 per month',
+    },
+  });
+
+  assert.ok(result);
+  assert.equal(result.fields.porting_fee, 'R200.00');
+  assert.equal(result.fields.total_due_now, 'R298.00');
+  assert.equal(result.fields.monthly_recurring, 'R98.00');
+});
