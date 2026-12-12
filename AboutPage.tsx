@@ -242,7 +242,13 @@ const AboutPage: React.FC = () => {
                       <h3 className="text-base font-bold leading-snug text-gray-900">Yeastar Certified Cloud Associate</h3>
                   </li>
                   <li className="min-h-[220px] flex flex-col items-center justify-center text-center rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-                      <div className="mb-5 h-1 w-12 rounded-full bg-gradient-to-r from-brand-green to-emerald-500" aria-hidden="true"></div>
+                       <img
+                           src="/images/vodia-certified-partner.png"
+                           alt="Vodia partner logo"
+                           loading="eager"
+                           decoding="async"
+                           className="mb-4 h-32 w-full max-w-[220px] object-contain"
+                       />
                       <h3 className="text-lg font-bold leading-snug text-gray-900">Vodia Certified Partner</h3>
                   </li>
               </ul>
