@@ -212,7 +212,13 @@ const AboutPage: React.FC = () => {
               </div>
               <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 list-none p-0 m-0">
                   <li className="min-h-[220px] flex flex-col items-center justify-center text-center rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-                      <div className="mb-5 h-1 w-12 rounded-full bg-gradient-to-r from-brand-blue to-cyan-500" aria-hidden="true"></div>
+                       <img
+                           src="/images/vitalpbx-certified-voice-specialist.webp"
+                           alt="VitalPBX certification badge"
+                           loading="eager"
+                           decoding="async"
+                           className="mb-4 h-32 w-full max-w-[220px] object-contain"
+                       />
                       <h3 className="text-lg font-bold leading-snug text-gray-900">VitalPBX Certified Voice Specialist</h3>
                   </li>
                   <li className="min-h-[220px] flex flex-col items-center justify-center text-center rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
