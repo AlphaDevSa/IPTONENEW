@@ -90,7 +90,7 @@ export const serviceFaqData: Record<string, {
             },
             {
                 q: 'Which Hosted PBX platforms can I choose?',
-                a: 'IPT One lists VitalPBX, Vodia, UCX, Yeastar, Bicom PBX and hosted extensions. The right platform depends on your users, features and setup; contact the team to compare options.',
+                a: 'IPT One offers Vodia, UCX, Yeastar, Bicom PBX and hosted extensions. The right platform depends on your users, features and setup; contact the team to compare options.',
             },
         ],
     },

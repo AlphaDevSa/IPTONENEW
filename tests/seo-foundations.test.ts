@@ -253,6 +253,38 @@ test('dynamic sitemap contains unique canonical URLs and no stale dates', async 
   assert.ok((await favicon.arrayBuffer()).byteLength > 0, 'the saved favicon should contain image data');
 });
 
+test('retired VitalPBX URLs redirect and the brand is absent from public discovery pages', async () => {
+  const retiredRoutes = [
+    ['/services/hosted-pbx/vitalpbx', '/services/hosted-pbx'],
+    ['/partners/wholesale/vitalpbx-multi-tenant', '/partners/wholesale'],
+  ] as const;
+
+  for (const [retiredPath, destination] of retiredRoutes) {
+    const response = await fetch(`${baseUrl}${retiredPath}?ref=IPT-TEST`, { redirect: 'manual' });
+    assert.equal(response.status, 308, `${retiredPath} should permanently redirect`);
+    assert.equal(response.headers.get('location'), `${destination}?ref=IPT-TEST`);
+  }
+
+  const { paths, xml } = await getSitemapPaths();
+  assert.ok(paths.every((pathname) => !/vitalpbx/i.test(pathname)));
+  assert.doesNotMatch(xml, /vitalpbx/i);
+
+  const publicPages = await Promise.all([
+    fetchResponse('/services/hosted-pbx'),
+    fetchResponse('/services'),
+    fetchResponse('/partners/wholesale'),
+    fetchResponse('/services/sip-trunks'),
+    fetchResponse('/about'),
+    fetchResponse('/faq'),
+    fetchResponse('/llms.txt'),
+    fetchResponse('/metadata.json'),
+  ]);
+  for (const response of publicPages) {
+    assert.equal(response.status, 200);
+    assert.doesNotMatch(await response.text(), /vitalpbx/i);
+  }
+});
+
 test('metadata.json stays synchronized with every live indexable route', async () => {
   const [{ paths }, response] = await Promise.all([
     getSitemapPaths(),

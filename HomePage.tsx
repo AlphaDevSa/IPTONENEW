@@ -65,7 +65,6 @@ const HomePage: React.FC = () => {
     { name: 'Epygi',      candidates: ['/images/Epygi_Logo.png', '/images/epygi.svg', '/images/epygi.png', '/images/epygi-logo.png'] },
     { name: 'Enreach',    candidates: ['/images/Enreach_Logo.png', '/images/enreach.svg', '/images/enreach.png', '/images/enreach-logo.png'] },
     { name: 'TP-Link',    candidates: ['/images/TP-Link.png', '/images/tp-link.png', '/images/tplink.svg', '/images/tplink-logo.png'] },
-    { name: 'VitalPBX',   candidates: ['/images/vitalpbx.png', '/images/VitalPBX.png', '/images/VitalPBX_Logo-Colour.png', '/images/vitalpbx-logo.png'] },
     { name: 'Yealink',    candidates: ['/images/yealink.png', '/images/Yealink_Logo.png', '/images/yealink.svg', '/images/yealink-logo.png'] },
     { name: 'Callvault',  candidates: ['/images/callvault.png', '/images/CallVault-Colour-768x171-1-300x67.png', '/images/callvault.svg', '/images/callvault-logo.png'] },
     { name: 'Zoiper',     candidates: ['/images/zoiper.png', '/images/zoiper.svg', '/images/zoiper-logo.png'] },

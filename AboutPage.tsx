@@ -210,17 +210,7 @@ const AboutPage: React.FC = () => {
                       Our team’s platform knowledge is backed by recognised training and partnerships across business voice and cloud communications.
                   </p>
               </div>
-              <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 list-none p-0 m-0">
-                  <li className="min-h-[220px] flex flex-col items-center justify-center text-center rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-                       <img
-                           src="/images/vitalpbx-certified-voice-specialist.webp"
-                           alt="VitalPBX certification badge"
-                           loading="eager"
-                           decoding="async"
-                           className="mb-4 h-32 w-full max-w-[220px] object-contain"
-                       />
-                      <h3 className="text-lg font-bold leading-snug text-gray-900">VitalPBX Certified Voice Specialist</h3>
-                  </li>
+               <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 list-none p-0 m-0">
                   <li className="min-h-[220px] flex flex-col items-center justify-center text-center rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
                       <img
                           src="/images/yeastar-certified-technician.png"

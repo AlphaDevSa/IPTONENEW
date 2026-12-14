@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import Hero from './components/Hero';
-import { CheckCircle, ChevronRight, Phone, Server, Cloud, WhatsAppSolid, Database, Globe, Shield, TrendingUp, Zap, Users, Activity, Lock, ArrowRight } from './components/icons';
+import { CheckCircle, ChevronRight, Phone, Server, Cloud, WhatsAppSolid, Database, Globe, Shield, TrendingUp, Zap, Users, Lock, ArrowRight } from './components/icons';
 import { Button } from './components/Button';
 import { TelephoneInput } from './components/TelephoneInput';
 import { getTelephoneValidationError } from './telephoneValidation';
@@ -149,7 +149,7 @@ const WholesalePage: React.FC = () => {
         {
             icon: <Cloud className="w-8 h-8 text-white" />,
             title: "Multi-Tenant PBX",
-            desc: "Host unlimited tenants on robust platforms like Vodia, VitalPBX, and Bicom under your own brand.",
+            desc: "Host unlimited tenants on robust platforms like Vodia and Bicom under your own brand.",
             link: "#platforms", // Anchor to platforms section
             color: "bg-brand-green"
         }
@@ -164,15 +164,6 @@ const WholesalePage: React.FC = () => {
             path: "/partners/wholesale/vodia-multi-tenant",
             borderColor: "border-blue-500",
             bgHover: "group-hover:bg-blue-50"
-        },
-        { 
-            name: "VitalPBX", 
-            icon: <Activity className="w-10 h-10 text-red-500" />,
-            desc: "Unified Communications powerhouse. Complete with billing, video conferencing, and chat.",
-            features: ["Sonata Billing", "Video Conferencing", "Omnichannel Center"],
-            path: "/partners/wholesale/vitalpbx-multi-tenant",
-            borderColor: "border-red-500",
-            bgHover: "group-hover:bg-red-50"
         },
         { 
             name: "Bicom Systems", 

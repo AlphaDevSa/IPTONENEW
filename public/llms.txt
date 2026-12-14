@@ -57,7 +57,6 @@ This file gives AI assistants, LLMs and answer engines (ChatGPT, Google AI Overv
 
 - [Hosted PBX / Virtual PBX](https://iptone.co.za/services/hosted-pbx): Cloud-hosted business phone systems with extensions, IVR, call routing and softphone or desk phone support.
 - [UCX XCaaS](https://iptone.co.za/services/hosted-pbx/ucx): Per User / Per Seat hosted PBX plan at R79 per month, with standard minute bundles available per account.
-- [VitalPBX](https://iptone.co.za/services/hosted-pbx/vitalpbx): Open-standards hosted PBX platform.
 - [Vodia PBX](https://iptone.co.za/services/hosted-pbx/vodia): Multi-tenant capable hosted PBX platform.
 - [Bicom PBX](https://iptone.co.za/services/hosted-pbx/bicom-pbx): Hosted PBX platform with softphone and device integration.
 - [Yeastar PBX](https://iptone.co.za/services/hosted-pbx/yeastar): Yeastar cloud PBX solutions.

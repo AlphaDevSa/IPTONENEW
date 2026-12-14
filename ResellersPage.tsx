@@ -42,7 +42,7 @@ const ResellersPage: React.FC = () => {
     ];
 
     const products = [
-        "Hosted PBX (Vodia, VitalPBX, Bicom)",
+        "Hosted PBX (Vodia, Bicom, UCX and Yeastar)",
         "SIP Trunking & DID Numbers",
         "Fiber Connectivity (FTTH & FTTB)",
         "LTE & 5G Data Solutions",

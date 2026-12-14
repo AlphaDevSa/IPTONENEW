@@ -221,7 +221,6 @@ const nativeWholesaleValidationHtml = (errors: string[], subject: string) => {
 };
 
 const PBX_SIGNUP_RETRY_PATHS: Record<string, string> = {
-  '/services/hosted-pbx/vitalpbx': '#vitalpbx-signup-modal',
   '/services/hosted-pbx/vodia': '#vodia-signup-modal',
   '/services/hosted-pbx/ucx': '#ucx-signup-modal',
   '/services/hosted-pbx/yeastar': '#yeastar-signup-modal',

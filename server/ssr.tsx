@@ -30,14 +30,12 @@ import MTNDataSimPage from '../MTNDataSimPage';
 import TelkomDataSimPage from '../TelkomDataSimPage';
 import TelkomOnePage from '../TelkomOnePage';
 import VodacomLTEPage from '../VodacomLTEPage';
-import VitalPBXPage from '../VitalPBXPage';
 import VodiaPage from '../VodiaPage';
 import UCXPage from '../UCXPage';
 import YeastarPBXPage from '../YeastarPBXPage';
 import BicomPBXPage from '../BicomPBXPage';
 import IPTHostedExtensionsPage from '../IPTHostedExtensionsPage';
 import VodiaMultiTenantPage from '../VodiaMultiTenantPage';
-import VitalPBXMultiTenantPage from '../VitalPBXMultiTenantPage';
 import BicomMultiTenantPage from '../BicomMultiTenantPage';
 import PBXSignupConfirmationPage from '../PBXSignupConfirmationPage';
 import WholesalePage from '../WholesalePage';
@@ -103,14 +101,12 @@ const crawlablePages: Record<string, React.ComponentType<any>> = {
   '/connectivity/lte-5g/telkom-one': TelkomOnePage,
   '/connectivity/lte-5g/vodacom': VodacomLTEPage,
   '/connectivity/tarana-wireless': WirelessConnectivityProductPage,
-  '/services/hosted-pbx/vitalpbx': VitalPBXPage,
   '/services/hosted-pbx/vodia': VodiaPage,
   '/services/hosted-pbx/ucx': UCXPage,
   '/services/hosted-pbx/yeastar': YeastarPBXPage,
   '/services/hosted-pbx/bicom-pbx': BicomPBXPage,
   '/services/hosted-pbx/ipt-hosted-extensions': IPTHostedExtensionsPage,
   '/partners/wholesale/vodia-multi-tenant': VodiaMultiTenantPage,
-  '/partners/wholesale/vitalpbx-multi-tenant': VitalPBXMultiTenantPage,
   '/partners/wholesale/bicom-multi-tenant': BicomMultiTenantPage,
   '/partners/wholesale': WholesalePage,
   '/partners/wholesale/billing-platform': VoIPBillingPlatformPage,

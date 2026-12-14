@@ -73,7 +73,6 @@ const requiredTelephoneFieldsByForm: Record<OrderEmailFormKey, readonly string[]
   'bicom-pbx': ['phone'],
   'mobile-cli': ['contactNumber'],
   'vodia-pbx': ['phone'],
-  vitalpbx: ['phone'],
   'ucx-pbx': ['phone'],
   'uxc-pbx': ['phone'],
   'yeastar-pbx': ['phone'],

@@ -9,7 +9,6 @@ const orderServicePaths: Record<OrderEmailFormKey, string> = {
   'bicom-pbx': '/services/hosted-pbx/bicom-pbx',
   'mobile-cli': '/services/mobile-cli',
   'vodia-pbx': '/services/hosted-pbx/vodia',
-  vitalpbx: '/services/hosted-pbx/vitalpbx',
   'ucx-pbx': '/services/hosted-pbx/ucx',
   'uxc-pbx': '/services/hosted-pbx/ucx',
   'yeastar-pbx': '/services/hosted-pbx/yeastar',

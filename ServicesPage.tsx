@@ -115,7 +115,7 @@ const ServicesPage: React.FC = () => {
       } else if (service.path.includes('voice-rates')) {
           icon = <Phone className="w-5 h-5 text-brand-blue" />;
           description = "Competitive tier-1 termination rates.";
-      } else if (service.path.includes('vodia') || service.path.includes('vitalpbx') || service.path.includes('bicom')) {
+      } else if (service.path.includes('vodia') || service.path.includes('bicom')) {
           icon = <Cloud className="w-5 h-5 text-brand-blue" />;
           description = "Multi-tenant PBX platforms for MSPs.";
       }

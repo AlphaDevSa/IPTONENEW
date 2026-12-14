@@ -85,7 +85,6 @@
     { "path": "/connectivity/fiber-internet", "loc": "https://iptone.co.za/connectivity/fiber-internet", "lastmod": "2026-11-07", "changefreq": "weekly", "priority": 0.94 },
     { "path": "/connectivity/lte-5g", "loc": "https://iptone.co.za/connectivity/lte-5g", "lastmod": "2026-11-07", "changefreq": "weekly", "priority": 0.94 },
     { "path": "/services/hosted-pbx", "loc": "https://iptone.co.za/services/hosted-pbx", "lastmod": "2026-11-07", "changefreq": "weekly", "priority": 0.95 },
-    { "path": "/services/hosted-pbx/vitalpbx", "loc": "https://iptone.co.za/services/hosted-pbx/vitalpbx", "lastmod": "2026-11-07", "changefreq": "weekly", "priority": 0.9 },
     { "path": "/services/hosted-pbx/vodia", "loc": "https://iptone.co.za/services/hosted-pbx/vodia", "lastmod": "2026-11-07", "changefreq": "weekly", "priority": 0.9 },
     { "path": "/services/hosted-pbx/ucx", "loc": "https://iptone.co.za/services/hosted-pbx/ucx", "lastmod": "2026-11-07", "changefreq": "weekly", "priority": 0.9 },
     { "path": "/services/hosted-pbx/yeastar", "loc": "https://iptone.co.za/services/hosted-pbx/yeastar", "lastmod": "2026-11-07", "changefreq": "weekly", "priority": 0.9 },

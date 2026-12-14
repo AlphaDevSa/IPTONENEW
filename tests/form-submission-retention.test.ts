@@ -64,9 +64,8 @@ const postUrlEncoded = (url: string, body: Record<string, string>, referer: stri
     request.end(encodedBody);
   });
 
-test('failed native PBX sign-ups get a branded retry page for all six products', async () => {
+test('failed native PBX sign-ups get a branded retry page for all five products', async () => {
   const products = [
-    { path: '/services/hosted-pbx/vitalpbx', modal: 'vitalpbx-signup-modal' },
     { path: '/services/hosted-pbx/vodia', modal: 'vodia-signup-modal' },
     { path: '/services/hosted-pbx/ucx', modal: 'ucx-signup-modal' },
     { path: '/services/hosted-pbx/yeastar', modal: 'yeastar-signup-modal' },

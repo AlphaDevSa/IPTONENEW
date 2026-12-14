@@ -53,6 +53,8 @@ const PRIVATE_PATHS = new Set([
 ]);
 const SERVER_RENDERED_NOINDEX_PATHS = new Set(['/pbx-signup-confirmation']);
 const REDIRECTS: Record<string, string> = {
+  '/services/hosted-pbx/vitalpbx': '/services/hosted-pbx',
+  '/partners/wholesale/vitalpbx-multi-tenant': '/partners/wholesale',
   '/login': '/sign-in',
   '/register': '/sign-up',
   '/admin/affiliate-dashboard': '/admin',
@@ -764,7 +766,7 @@ export const createSeoMiddleware = ({
   pathname = decodeURIComponent(pathname);
 
   const redirectTo = REDIRECTS[pathname];
-  if (redirectTo) return res.redirect(308, redirectTo);
+  if (redirectTo) return res.redirect(308, `${redirectTo}${req.url.slice(pathname.length)}`);
 
   const city = pathname.match(/^\/services\/landline-numbers\/([a-z-]+)$/)?.[1];
   if (city && CITY_LANDING_PAGES.includes(city)) {

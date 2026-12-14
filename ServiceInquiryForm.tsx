@@ -103,9 +103,6 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
         if (!formData.mobileCli) newErrors.mobileCli = "Please let us know if you require Mobile CLI Numbers.";
         if (!formData.numberRotation) newErrors.numberRotation = "Please let us know if you require Number rotation.";
     }
-    if (serviceName === 'VitalPBX Platform') {
-        if (!formData.extensions) newErrors.extensions = "Please select the number of extensions.";
-    }
     if (serviceName === 'BPO and Outsourced Contact Centres') {
         if (!formData.agents) newErrors.agents = "Please select the number of agents / seats.";
         if (!formData.minutes) newErrors.minutes = "Please select the estimated monthly minutes.";
@@ -422,20 +419,6 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                 </>
             )}
 
-            {serviceName === 'VitalPBX Platform' && (
-                <div>
-                    <Label htmlFor="extensions">Extensions Required</Label>
-                    <select id="extensions" name="extensions" value={formData.extensions} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.extensions ? 'border-red-500' : 'border-gray-300'}`} aria-invalid={!!errors.extensions}>
-                        <option value="">Select an option...</option>
-                        <option value="1-10">1 to 10</option>
-                        <option value="11-20">11 to 20</option>
-                        <option value="21-50">21 to 50</option>
-                        <option value="51-100">51 to 100</option>
-                        <option value="100+">100+</option>
-                    </select>
-                    {errors.extensions && <p className="text-red-600 text-sm mt-1">{errors.extensions}</p>}
-                </div>
-            )}
 
             {serviceName === 'Number Rotation Inquiry' && (
                 <div>

@@ -190,13 +190,6 @@ const pages = [
     formCount: 1,
   },
   {
-    path: '/services/hosted-pbx/vitalpbx',
-    heading: 'Unified Communications, Simplified.',
-    copy: 'VitalPBX combines voice, video, chat, and mobility into one powerful platform.',
-    internalLink: '/services/hosted-pbx',
-    formCount: 1,
-  },
-  {
     path: '/services/hosted-pbx/vodia',
     heading: 'Cloud Voice, Built for Business.',
     copy: 'Experience the stability of Vodia PBX',
@@ -235,13 +228,6 @@ const pages = [
     path: '/partners/wholesale/vodia-multi-tenant',
     heading: "The MSP's Choice for Cloud Voice",
     copy: 'Built from the ground up for multi-tenancy. Vodia allows Service Providers to host, manage, and bill unlimited tenants',
-    internalLink: '/partners/wholesale',
-    formCount: 1,
-  },
-  {
-    path: '/partners/wholesale/vitalpbx-multi-tenant',
-    heading: 'Build Your VoIP Empire with VitalPBX Carrier',
-    copy: 'The all-in-one Multi-Tenant solution. Combine a powerful Softswitch, advanced Billing engine, and modern WebRTC clients',
     internalLink: '/partners/wholesale',
     formCount: 1,
   },

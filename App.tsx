@@ -49,7 +49,6 @@ const ContactPage = lazy(() => import('./ContactPage'));
 const PrivacyPolicyPage = lazy(() => import('./PrivacyPolicyPage'));
 const TermsAndConditionsPage = lazy(() => import('./TermsAndConditionsPage'));
 const SupportPolicyPage = lazy(() => import('./SupportPolicyPage'));
-const VitalPBXPage = lazy(() => import('./VitalPBXPage'));
 const VodiaPage = lazy(() => import('./VodiaPage'));
 const UCXPage = lazy(() => import('./UCXPage'));
 const YeastarPBXPage = lazy(() => import('./YeastarPBXPage'));
@@ -76,7 +75,6 @@ const TelkomDataSimPage = lazy(() => import('./TelkomDataSimPage'));
 const TelkomOnePage = lazy(() => import('./TelkomOnePage'));
 const VodacomLTEPage = lazy(() => import('./VodacomLTEPage'));
 const VodiaMultiTenantPage = lazy(() => import('./VodiaMultiTenantPage'));
-const VitalPBXMultiTenantPage = lazy(() => import('./VitalPBXMultiTenantPage'));
 const BicomMultiTenantPage = lazy(() => import('./BicomMultiTenantPage'));
 const WholesaleVoiceRatesPage = lazy(() => import('./WholesaleVoiceRatesPage'));
 const IPTHostedExtensionsPage = lazy(() => import('./IPTHostedExtensionsPage'));
@@ -205,11 +203,6 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     description: 'Scalable Cloud PBX solutions. Feature-rich VoIP phone systems designed for remote and hybrid teams in South Africa.',
     keywords: "Hosted PBX, Cloud Phone System, Virtual PBX, Business VoIP, Remote Work Phone, Unified Communications, Cloud Voice, Office Phone System, VoIP South Africa",
   },
-  '/services/hosted-pbx/vitalpbx': {
-    title: 'VitalPBX Unified Communications | Voice, Video & Chat | IPT One',
-    description: 'Unified Communications made simple. VitalPBX integrates voice, video conferencing, chat, and file sharing into one powerful platform for modern teams.',
-    keywords: "VitalPBX, Unified Communications, Video Conferencing, Business Chat, Collaboration Platform, UCaaS, VitalPBX South Africa, Omni-channel",
-  },
   '/services/hosted-pbx/vodia': {
     title: 'Vodia PBX for MSPs | Multi-Tenant Cloud VoIP Solution | IPT One',
     description: 'Vodia PBX: The preferred multi-tenant VoIP solution for MSPs and Resellers. Robust, white-label ready, and seamless Microsoft Teams integration.',
@@ -319,11 +312,6 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     title: 'Vodia Multi-Tenant PBX | Wholesale Cloud Voice Platform | IPT One',
     description: 'Vodia Multi-Tenant PBX for Service Providers. Scalable, cloud-native platform to offer robust hosted PBX services under your brand.',
     keywords: "Vodia Multi-Tenant, Wholesale PBX, Cloud Voice Platform, MSP PBX, Service Provider VoIP, Vodia PBX, White Label Hosted PBX",
-  },
-  '/partners/wholesale/vitalpbx-multi-tenant': {
-    title: 'VitalPBX Multi-Tenant Platform for Carriers | IPT One',
-    description: 'VitalPBX Multi-Tenant Carrier Edition. Powerful softswitch with integrated billing and routing for wholesale VoIP providers and carriers.',
-    keywords: "VitalPBX Multi-Tenant, Carrier PBX, Wholesale UC, Multi-Tenant Switch, VoIP Carrier, VitalPBX, Sonata Switch, Unified Communications",
   },
   '/partners/wholesale/bicom-multi-tenant': {
     title: 'Bicom PBXware Multi-Tenant | White Label UC Platform | IPT One',
@@ -489,7 +477,6 @@ export const routeComponents: { [key: string]: React.LazyExoticComponent<React.C
   '/partners/wholesale/billing-platform': VoIPBillingPlatformPage,
   '/partners/wholesale/voice-rates': WholesaleVoiceRatesPage,
   '/partners/wholesale/vodia-multi-tenant': VodiaMultiTenantPage,
-  '/partners/wholesale/vitalpbx-multi-tenant': VitalPBXMultiTenantPage,
   '/partners/wholesale/bicom-multi-tenant': BicomMultiTenantPage,
   '/services/call-center-solutions': CallCenterPage,
   '/about': AboutPage,
@@ -497,7 +484,6 @@ export const routeComponents: { [key: string]: React.LazyExoticComponent<React.C
   '/privacy-policy': PrivacyPolicyPage,
   '/terms-and-conditions': TermsAndConditionsPage,
   '/support-policy': SupportPolicyPage,
-  '/services/hosted-pbx/vitalpbx': VitalPBXPage,
   '/services/hosted-pbx/vodia': VodiaPage,
   '/services/hosted-pbx/ucx': UCXPage,
   '/services/hosted-pbx/yeastar': YeastarPBXPage,

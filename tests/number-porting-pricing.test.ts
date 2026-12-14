@@ -18,7 +18,7 @@ test('number porting uses the lower whole-order rate at three numbers', () => {
 
 test('server corrects submitted porting charges and due-now totals', () => {
   const result = orderEmailInput({
-    formKey: 'vitalpbx',
+    formKey: 'bicom-pbx',
     fields: {
       name: 'Test Order',
       email: 'test@example.test',
@@ -39,7 +39,7 @@ test('server corrects submitted porting charges and due-now totals', () => {
 
 test('server preserves a correctly discounted fee already included by the client', () => {
   const result = orderEmailInput({
-    formKey: 'vitalpbx',
+    formKey: 'bicom-pbx',
     fields: {
       name: 'Test Order',
       email: 'test@example.test',

@@ -30,7 +30,7 @@ test('uses Formspree only when SMTP is explicitly not configured', async () => {
 
   try {
     const result = await submitOrderEmail(
-      'vitalpbx',
+      'vodia-pbx',
       { email: 'sample@example.com', _subject: 'Sample order' },
       '/api/form-submissions/forward',
     );
@@ -64,7 +64,7 @@ test('does not fall back after an email delivery error', async () => {
   }) as typeof fetch;
 
   try {
-    const result = await submitOrderEmail('vitalpbx', { email: 'sample@example.com' }, '/api/form-submissions/forward');
+    const result = await submitOrderEmail('vodia-pbx', { email: 'sample@example.com' }, '/api/form-submissions/forward');
     assert.equal(result.status, 502);
     assert.deepEqual(calls, ['/api/order-emails/submit']);
   } finally {

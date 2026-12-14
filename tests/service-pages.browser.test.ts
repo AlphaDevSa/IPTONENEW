@@ -27,12 +27,6 @@ const servicePages = [
 
 const hostedPbxPages = [
   {
-    path: '/services/hosted-pbx/vitalpbx',
-    heading: 'Unified Communications, Simplified.',
-    orderButton: 'Sign Up Now',
-    modalId: 'vitalpbx-signup-modal',
-  },
-  {
     path: '/services/hosted-pbx/vodia',
     heading: 'Cloud Voice, Built for Business.',
     orderButton: 'Sign Up Now',
@@ -171,10 +165,6 @@ const wholesalePbxPages = [
   {
     path: '/partners/wholesale/vodia-multi-tenant',
     heading: "The MSP's Choice for Cloud Voice",
-  },
-  {
-    path: '/partners/wholesale/vitalpbx-multi-tenant',
-    heading: 'Build Your VoIP Empire with VitalPBX Carrier',
   },
   {
     path: '/partners/wholesale/bicom-multi-tenant',
@@ -1549,7 +1539,7 @@ test('number porting setup switches and submits on a phone viewport', { timeout:
 });
 
 test('hosted PBX orders use shared number setup and calculate rental per ported number', { timeout: 60_000 }, async () => {
-  const page = await openPage('/services/hosted-pbx/vitalpbx');
+  const page = await openPage('/services/hosted-pbx/vodia');
   let submitted: Record<string, unknown> | null = null;
   await page.route('**/api/order-emails/submit', async (route) => {
     submitted = route.request().postDataJSON() as Record<string, unknown>;
@@ -1558,7 +1548,7 @@ test('hosted PBX orders use shared number setup and calculate rental per ported 
 
   try {
     await page.getByRole('button', { name: 'Sign Up Now', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Sign Up for VitalPBX' });
+    const dialog = page.getByRole('dialog', { name: 'Sign Up for Vodia PBX' });
     await dialog.waitFor({ state: 'visible' });
     const form = dialog.locator('form');
     await form.locator('#name').fill('PBX Number Setup Browser Check');
@@ -1574,7 +1564,7 @@ test('hosted PBX orders use shared number setup and calculate rental per ported 
     await dialog.getByLabel('Number to port 2').fill('0115550124');
 
     assert.match(await dialog.getByText('Number Rental (2 numbers)').locator('..').innerText(), /R98/);
-    assert.match(await dialog.getByText('Total Due Now').locator('..').innerText(), /R676/);
+    assert.match(await dialog.getByText('Total Due Now').locator('..').innerText(), /R686/);
 
     await Promise.all([
       page.waitForResponse((response) => (
@@ -1585,7 +1575,7 @@ test('hosted PBX orders use shared number setup and calculate rental per ported 
     ]);
 
     const payload = submitted as { formKey?: string; fields?: Record<string, string> } | null;
-    assert.equal(payload?.formKey, 'vitalpbx');
+    assert.equal(payload?.formKey, 'vodia-pbx');
     assert.equal(payload?.fields?.number_setup_type, 'port');
     assert.equal(payload?.fields?.ported_numbers, '0105550123\n0115550124');
     assert.equal(payload?.fields?.number_count, '2');
@@ -1596,7 +1586,7 @@ test('hosted PBX orders use shared number setup and calculate rental per ported 
 });
 
 test('hosted PBX removal updates the rental summary and submitted ported numbers', { timeout: 60_000 }, async () => {
-  const page = await openPage('/services/hosted-pbx/vitalpbx');
+  const page = await openPage('/services/hosted-pbx/vodia');
   let submitted: { formKey?: string; fields?: Record<string, string> } | null = null;
   await page.route('**/api/order-emails/submit', async (route) => {
     submitted = route.request().postDataJSON() as { formKey?: string; fields?: Record<string, string> };
@@ -1605,7 +1595,7 @@ test('hosted PBX removal updates the rental summary and submitted ported numbers
 
   try {
     await page.getByRole('button', { name: 'Sign Up Now', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Sign Up for VitalPBX' });
+    const dialog = page.getByRole('dialog', { name: 'Sign Up for Vodia PBX' });
     await dialog.waitFor({ state: 'visible' });
     const form = dialog.locator('form');
     await form.locator('#name').fill('PBX Ported Number Removal Browser Check');
@@ -1640,7 +1630,7 @@ test('hosted PBX removal updates the rental summary and submitted ported numbers
       form.getByRole('button', { name: 'Complete Sign Up', exact: true }).click(),
     ]);
 
-    assert.equal(submitted?.formKey, 'vitalpbx');
+    assert.equal(submitted?.formKey, 'vodia-pbx');
     assert.equal(submitted?.fields?.number_setup_type, 'port');
     assert.equal(submitted?.fields?.ported_numbers, '0105550123\n0125550125');
     assert.equal(submitted?.fields?.number_count, '2');
@@ -1773,12 +1763,6 @@ for (const product of hostedPbxRentalCases) {
 }
 
 const hostedPbxNumberSetupChangeCases: HostedPbxRentalCase[] = [
-  {
-    path: '/services/hosted-pbx/vitalpbx',
-    orderButton: 'Sign Up Now',
-    dialogName: 'Sign Up for VitalPBX',
-    formKey: 'vitalpbx',
-  },
   ...hostedPbxRentalCases,
 ];
 
@@ -1966,7 +1950,7 @@ test('Mobile CLI order dropdowns select a range and bundle before submitting', {
     await form.locator('#email').fill('mobile-cli@example.test');
     await form.locator('#contactNumber').fill('0105550100');
     await form.locator('#cliQty').fill('1');
-    await dialog.getByText('Monthly Recurring: R188.00', { exact: true }).waitFor({ state: 'visible' });
+    await dialog.getByText('Monthly Recurring: R138.00', { exact: true }).waitFor({ state: 'visible' });
     await form.locator('#terms').check();
 
     await form.getByRole('button', { name: 'Complete Sign Up', exact: true }).click();
@@ -2876,11 +2860,15 @@ for (const wholesale of wholesalePages) {
   });
 }
 
-test('unselected service routes still hydrate through their lazy client route', { timeout: 45_000 }, async () => {
+test('services overview is server-rendered and hydrates through its route', { timeout: 45_000 }, async () => {
   const response = await fetch(`${baseUrl}/services`);
   assert.equal(response.status, 200);
-  const root = /<div\b(?=[^>]*\bid=["']root["'])[^>]*>([\s\S]*?)<\/div>/i.exec(await response.text());
-  assert.equal(root?.[1]?.trim(), '', 'the unselected route should not be server-rendered');
+  const html = await response.text();
+  assert.match(
+    html,
+    /<div\b(?=[^>]*\bid=["']root["'])[^>]*>[\s\S]*?<h1\b/i,
+    'the services route should server-render its heading inside the React root',
+  );
 
   const page = await openPage('/services');
   try {

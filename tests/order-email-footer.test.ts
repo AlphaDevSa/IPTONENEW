@@ -37,7 +37,7 @@ test('every default customer order email has the contact footer without the outd
 
 test('saved customer templates replace the previous footer without duplicating it', () => {
   const oldFooter = '<tr><td style="padding:16px 28px;background:#f8fafc;color:#64748b;font-size:12px">IPT One Telecoms · <a href="https://iptone.co.za" style="color:#2052d5">iptone.co.za</a></td></tr>';
-  const priorSavedTemplate = defaultOrderEmailTemplate('vitalpbx', 'customer').htmlBody
+  const priorSavedTemplate = defaultOrderEmailTemplate('vodia-pbx', 'customer').htmlBody
     .replace(customerOrderEmailFooter, oldFooter);
 
   const updated = ensureCustomerOrderEmailFooter(priorSavedTemplate);
@@ -68,7 +68,7 @@ test('saved customer templates discard the outdated details request even outside
 });
 
 test('sales email defaults keep their existing site footer', () => {
-  const template = defaultOrderEmailTemplate('vitalpbx', 'sales');
+  const template = defaultOrderEmailTemplate('vodia-pbx', 'sales');
   assert.ok(template.htmlBody.includes('IPT One Telecoms ·'));
   assert.ok(!template.htmlBody.includes('0735491101'));
 });

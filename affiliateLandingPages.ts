@@ -18,7 +18,6 @@ export const affiliateLandingPages = [
   { path: '/connectivity/data-sim', label: 'Data SIMs' },
   { path: '/connectivity/data-sim/mtn', label: 'MTN data SIM' },
   { path: '/services/hosted-pbx', label: 'Hosted PBX' },
-  { path: '/services/hosted-pbx/vitalpbx', label: 'VitalPBX' },
   { path: '/services/hosted-pbx/vodia', label: 'Vodia' },
   { path: '/services/hosted-pbx/ucx', label: 'UCX Hosted PBX' },
   { path: '/services/hosted-pbx/yeastar', label: 'Yeastar Hosted PBX' },

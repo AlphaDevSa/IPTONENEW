@@ -56,7 +56,6 @@ const SIPTrunksPage: React.FC = () => {
   ];
 
   const brandLogos: { name: string; src: string }[] = [
-      { name: "VitalPBX",        src: "/images/VitalPBX.png" },
       { name: "Vodia",           src: "/images/Vodia.png" },
       { name: "Bicom Systems",   src: "/images/bicom.png" },
       { name: "3CX",             src: "/images/3cx.png" },
