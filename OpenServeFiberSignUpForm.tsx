@@ -150,7 +150,7 @@ const OpenServeFiberSignUpForm: React.FC<OpenServeFiberSignUpFormProps> = ({ pla
     return (
         <div className="grid md:grid-cols-12 gap-8 items-start">
             <div className="md:col-span-7">
-                <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                <form method="post" action="/api/order-emails/no-script" onSubmit={handleSubmit} className="space-y-4" noValidate>
                     {status === 'error' && <p className="text-red-600 text-center bg-red-50 p-2 rounded-md text-sm">Something went wrong. Please try again.</p>}
 
                     <div className="grid sm:grid-cols-2 gap-4">

@@ -137,7 +137,7 @@ const OrderForm: React.FC<{ plan: { name: string; price: string }; onClose: () =
     return (
         <div className="grid md:grid-cols-2 gap-8 lg:gap-12 items-start">
             <div>
-                <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+                <form method="post" action="/api/order-emails/no-script" onSubmit={handleSubmit} className="space-y-6" noValidate>
                     {status === 'error' && <p className="text-red-600 text-center bg-red-50 p-3 rounded-md">Something went wrong. Please try again.</p>}
                     
                     <div className="md:hidden bg-blue-50 p-4 rounded-lg mb-6">

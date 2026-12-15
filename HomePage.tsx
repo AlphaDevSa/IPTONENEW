@@ -375,7 +375,7 @@ const HomePage: React.FC = () => {
                                 <p>Your landline application is being processed. Our team will contact you shortly to finalize your number selection.</p>
                             </div>
                         ) : (
-                            <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+                            <form method="post" action="/api/order-emails/no-script" onSubmit={handleSubmit} className="space-y-6" noValidate>
                                 {status === 'error' && (
                                     <p role="alert" className="rounded-lg bg-red-50 p-3 text-center text-sm text-red-700">
                                         We couldn&apos;t send your request. Please try again or contact us directly.

@@ -6,13 +6,13 @@ import { test } from 'node:test';
 import { createOrderEmailRouter, orderEmailInput } from '../server/email';
 import { createFormSubmissionRouter } from '../server/formSubmissions';
 
-test('landline order accepts a blank optional WhatsApp number', () => {
+test('landline order requires a valid WhatsApp number', () => {
   const input = orderEmailInput({
     formKey: 'landline-numbers',
     fields: {
       email: 'customer@example.test',
       contactNumber: '0105550100',
-      whatsappNumber: '',
+      whatsappNumber: '083 600 0152',
       number_setup_type: 'new',
       area_code: '010',
       ported_numbers: '',
@@ -20,7 +20,19 @@ test('landline order accepts a blank optional WhatsApp number', () => {
   });
 
   assert.ok(input);
-  assert.equal(input.fields.whatsappNumber, '');
+  assert.equal(input.fields.whatsapp_number, '0836000152');
+
+  const missing = orderEmailInput({
+    formKey: 'landline-numbers',
+    fields: {
+      email: 'customer@example.test',
+      contactNumber: '0105550100',
+      number_setup_type: 'new',
+      area_code: '010',
+      ported_numbers: '',
+    },
+  });
+  assert.equal(missing, null);
 });
 
 test('order-email API rejects invalid contact and ported telephone numbers before delivery', async () => {
@@ -40,7 +52,7 @@ test('order-email API rejects invalid contact and ported telephone numbers befor
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         formKey: 'number-porting',
-        fields: { email: 'customer@example.test', contactNumber: '010555010', ported_numbers: '010 555 0123' },
+        fields: { email: 'customer@example.test', contactNumber: '010555010', whatsapp_number: '0105550100', ported_numbers: '010 555 0123' },
       }),
     });
     assert.equal(invalidContact.status, 400);
@@ -50,7 +62,7 @@ test('order-email API rejects invalid contact and ported telephone numbers befor
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         formKey: 'number-porting',
-        fields: { email: 'customer@example.test', contactNumber: '0105550100', ported_numbers: '010555012' },
+        fields: { email: 'customer@example.test', contactNumber: '0105550100', whatsapp_number: '0105550100', ported_numbers: '010555012' },
       }),
     });
     assert.equal(invalidPortedNumber.status, 400);
@@ -60,7 +72,7 @@ test('order-email API rejects invalid contact and ported telephone numbers befor
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         formKey: 'ipt-pbx',
-        fields: { email: 'customer@example.test', contactNumber: '0105550100' },
+        fields: { email: 'customer@example.test', contactNumber: '0105550100', whatsapp_number: '0105550100' },
       }),
     });
     assert.equal(missingSecondTelephone.status, 400);
@@ -117,6 +129,7 @@ test('order-email API rejects invalid contact and ported telephone numbers befor
         fields: {
           email: 'customer@example.test',
           telephone: '0105550100',
+          whatsapp_number: '0105550100',
           number_setup_type: 'new',
           area_code: '011',
           seats: '1',
@@ -126,6 +139,32 @@ test('order-email API rejects invalid contact and ported telephone numbers befor
       }),
     });
     assert.equal(unavailableAreaCode.status, 400);
+
+    const validOrderWithoutVerification = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        formKey: 'landline-numbers',
+        fields: {
+          name: 'Test customer',
+          email: 'customer@example.test',
+          contactNumber: '0105550100',
+          whatsapp_number: '0105550100',
+          number_setup_type: 'new',
+          area_code: '010',
+        },
+      }),
+    });
+    assert.equal(validOrderWithoutVerification.status, 403);
+    assert.equal((await validOrderWithoutVerification.json()).code, 'whatsapp_verification_required');
+
+    const noScriptOrder = await fetch(`http://127.0.0.1:${address.port}/api/order-emails/no-script`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'email=customer%40example.test',
+    });
+    assert.equal(noScriptOrder.status, 405);
+    assert.match(await noScriptOrder.text(), /WhatsApp verification is required/i);
   } finally {
     server.close();
     await once(server, 'close');

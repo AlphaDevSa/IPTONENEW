@@ -62,7 +62,7 @@ test('verified affiliate order details go to admin but never to the customer ema
 
   const app = express();
   app.use(express.json());
-  app.use('/api/order-emails', createOrderEmailRouter(pool, createTestTransport));
+  app.use('/api/order-emails', createOrderEmailRouter(pool, createTestTransport, async () => true));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
@@ -81,6 +81,7 @@ test('verified affiliate order details go to admin but never to the customer ema
           name: 'Alex Customer',
           email: 'customer@example.test',
           contactNumber: '0105550100',
+        whatsapp_number: '0836000152',
           number_setup_type: 'new',
           number_setup: 'New number',
           area_code: '021',
@@ -88,6 +89,7 @@ test('verified affiliate order details go to admin but never to the customer ema
           affiliate_name: 'Forged Name',
           affiliate_email: 'forged@example.test',
         },
+        whatsappVerificationToken: 'a'.repeat(43),
       }),
     });
 

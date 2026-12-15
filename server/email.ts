@@ -23,6 +23,7 @@ import {
   stripClientAffiliateFields,
   verifiedAffiliateOrderFields,
 } from './affiliateOrderTracking';
+import { consumeVerifiedWhatsAppNumber } from './whatsappOtp';
 import {
   createSmtpTransporter,
   emailPattern,
@@ -324,6 +325,7 @@ const orderFieldLabel = (key: string) => {
   if (normalized === 'clirange') return 'CLI Range';
   if (normalized === 'areacode') return 'Area Code';
   if (normalized === 'minutebundle') return 'Minute Bundle';
+  if (normalized === 'whatsappnumber') return 'WhatsApp Number';
   return key
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/[_-]+/g, ' ')
@@ -408,6 +410,13 @@ export const orderEmailInput = (body: Record<string, unknown>) => {
   const telephoneFields = Object.entries(fields).filter(([key]) =>
     telephoneFieldNames.has(key.toLowerCase().replace(/[_\s-]/g, '')),
   );
+  const whatsappKey = Object.keys(fields).find((key) =>
+    key.toLowerCase().replace(/[_\s-]/g, '') === 'whatsappnumber',
+  );
+  if (!whatsappKey || !isValidTenDigitTelephone(fields[whatsappKey])) return null;
+  const whatsappDigits = fields[whatsappKey].replace(/[\s().-]/g, '');
+  if (!whatsappDigits.startsWith('0')) return null;
+  fields.whatsapp_number = whatsappDigits;
   const requiredTelephoneFields = requiredTelephoneFieldsByForm[formKey as OrderEmailFormKey];
   if (
     requiredTelephoneFields.some((key) => !isValidTenDigitTelephone(fields[key] || ''))
@@ -583,17 +592,39 @@ const parseOrderTemplateInput = (body: Record<string, unknown>) => {
 export function createOrderEmailRouter(
   pool: Pool,
   createTransporter: typeof createSmtpTransporter = createSmtpTransporter,
+  verifyWhatsAppNumber: typeof consumeVerifiedWhatsAppNumber = consumeVerifiedWhatsAppNumber,
 ) {
   const router = Router();
   const limitOrderSubmission = createRateLimiter('public-order-email', 20, 10 * 60 * 1000);
 
+  router.post('/no-script', (_request, response) => response
+    .status(405)
+    .type('html')
+    .send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JavaScript required | IPT One</title><body style="font-family:Arial,sans-serif;margin:0;background:#f3f6fb;color:#172033"><main style="max-width:600px;margin:10vh auto;padding:32px;background:#fff;border:1px solid #dbe3ef;border-radius:16px"><h1>WhatsApp verification is required</h1><p>Your order was not submitted. Enable JavaScript, return to the order form, and verify your WhatsApp number before submitting.</p><a href="https://iptone.co.za" style="color:#07539b;font-weight:bold">Return to IPT One</a></main></body></html>`));
+
   router.post('/submit', limitOrderSubmission, async (request, response) => {
     const input = orderEmailInput(request.body || {});
-    if (!input) return response.status(400).json({ error: 'Check the order form details and email address before submitting.' });
+    if (!input) return response.status(400).json({ error: 'Check the required WhatsApp number, order details, and email before submitting.' });
+    const verificationToken = typeof request.body?.whatsappVerificationToken === 'string'
+      ? request.body.whatsappVerificationToken.trim()
+      : '';
+    if (!/^[A-Za-z0-9_-]{40,64}$/.test(verificationToken)) {
+      return response.status(403).json({
+        code: 'whatsapp_verification_required',
+        error: 'Verify the WhatsApp number before submitting this order.',
+      });
+    }
 
     let transporter: ReturnType<typeof nodemailer.createTransport> | undefined;
     let submission: Awaited<ReturnType<typeof recordFormSubmission>> | null = null;
     try {
+      const phoneVerified = await verifyWhatsAppNumber(pool, input.fields.whatsapp_number, verificationToken);
+      if (!phoneVerified) {
+        return response.status(403).json({
+          code: 'whatsapp_verification_required',
+          error: 'Verify the WhatsApp number before submitting this order.',
+        });
+      }
       const formLabel = orderEmailCatalog.find((entry) => entry.key === input.formKey)!.label;
       const sourcePath = sourcePathFor(request);
       const customerFields = stripClientAffiliateFields(input.fields);

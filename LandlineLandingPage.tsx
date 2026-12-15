@@ -6,6 +6,7 @@ import { Input } from './components/Input';
 import { TelephoneInput } from './components/TelephoneInput';
 import { Label } from './components/Label';
 import { FORMSPREE_ENDPOINT } from './config';
+import { submitOrderEmail } from './orderEmailSubmission';
 import { Logo } from './components/Logo';
 import Accordion from './Accordion';
 import { useNavigation } from './NavigationContext';
@@ -82,19 +83,12 @@ const LandlineLandingPage: React.FC = () => {
       setStatus('submitting');
 
       try {
-          const response = await fetch(FORMSPREE_ENDPOINT, {
-              method: "POST",
-              headers: { 
-                  'Content-Type': 'application/json',
-                  'Accept': 'application/json'
-              },
-              body: JSON.stringify({
+          const response = await submitOrderEmail('landline-numbers', {
                   ...formData,
                   ...getNumberSetupOrderFields(numberSetup),
                   _subject: `Landing Page Lead: Landline Number`,
                   source: 'Landing Page'
-              }),
-          });
+              }, FORMSPREE_ENDPOINT);
 
           if (response.ok) {
               setStatus('success');
@@ -180,7 +174,7 @@ const LandlineLandingPage: React.FC = () => {
                                   <p className="text-gray-600">Our team will call you shortly to finalize your number selection.</p>
                               </div>
                           ) : (
-                              <form onSubmit={handleSubmit} className="space-y-4">
+                               <form method="post" action="/api/order-emails/no-script" onSubmit={handleSubmit} className="space-y-4">
                                   <div className="grid grid-cols-2 gap-4">
                                       <div>
                                           <Label htmlFor="name" className="text-xs">Full Name</Label>

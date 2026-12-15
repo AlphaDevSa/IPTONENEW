@@ -4,9 +4,7 @@ import { chromium, type Browser, type Page } from 'playwright-core';
 import {
   FORMSPREE_ENDPOINT,
   PBX_SIGNUP_CONFIRMATION_PATH,
-  PBX_SIGNUP_CONFIRMATION_URL,
 } from '../config';
-import { renderNativePbxFailureHtml } from '../server/formSubmissions';
 
 const baseUrl = (process.env.SSR_TEST_BASE_URL || 'http://127.0.0.1:5000').replace(/\/+$/, '');
 const appOrigin = new URL(baseUrl).origin;
@@ -222,6 +220,7 @@ const openPage = async (
   viewportHeight = 900,
   mobile = false,
   beforeLoad?: (page: Page) => Promise<void>,
+  autoVerifyWhatsApp = true,
 ) => {
   const page = await browser.newPage({
     viewport: { width: viewportWidth, height: viewportHeight },
@@ -245,6 +244,28 @@ const openPage = async (
       await route.abort();
     }
   });
+  if (autoVerifyWhatsApp) {
+    await page.addInitScript(`
+      window.addEventListener('iptone:order-whatsapp-verification', (event) => {
+        const detail = event.detail;
+        if (!detail) return;
+        detail.accepted = true;
+        detail.resolve({ whatsappNumber: '0105550100', verificationToken: 'test-whatsapp-verification-token-000000000000' });
+        event.stopImmediatePropagation();
+      });
+    `);
+    await page.route('**/api/order-emails/submit', async (route) => {
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: 'smtp_not_configured',
+          error: 'Order email delivery is not configured.',
+          captureToken: 'test-capture-token',
+        }),
+      });
+    });
+  }
   await beforeLoad?.(page);
   await page.goto(`${baseUrl}${pathname}`, { waitUntil: 'load', timeout: 30_000 });
   return page;
@@ -1074,7 +1095,38 @@ test('Telkom One order shows a failure and succeeds when the customer retries', 
 });
 
 test('landline number order supports shared number setup and submits the selected plan', { timeout: 60_000 }, async () => {
-  const page = await openPage('/services/landline-numbers');
+  const whatsappRequests: Array<{ path: string; body: Record<string, unknown> }> = [];
+  const page = await openPage(
+    '/services/landline-numbers',
+    [],
+    true,
+    1280,
+    900,
+    false,
+    async (currentPage) => {
+      await currentPage.route('**/api/whatsapp-otp/send', async (route) => {
+        whatsappRequests.push({ path: 'send', body: JSON.parse(route.request().postData() || '{}') });
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ challengeId: 'aa33bb44-cc55-4dd6-8ee7-ff0011223344', expiresInSeconds: 300 }),
+        });
+      });
+      await currentPage.route('**/api/whatsapp-otp/verify', async (route) => {
+        whatsappRequests.push({ path: 'verify', body: JSON.parse(route.request().postData() || '{}') });
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            verified: true,
+            phoneNumber: '0836000152',
+            verificationToken: 'test-whatsapp-verification-token-000000000000',
+          }),
+        });
+      });
+    },
+    false,
+  );
   const submissions = await mockSuccessfulFormspree(page);
   try {
     const form = page.locator('#order-section form');
@@ -1097,8 +1149,18 @@ test('landline number order supports shared number setup and submits the selecte
     assert.ok((await page.locator('#order-section').innerText()).includes('R148'));
 
     await form.getByRole('button', { name: 'Complete Sign Up', exact: true }).click();
+    const verificationDialog = page.getByRole('dialog', { name: 'Verify your WhatsApp number' });
+    await verificationDialog.waitFor({ state: 'visible' });
+    assert.equal(await verificationDialog.locator('#order-whatsapp-number').inputValue(), '0105550100');
+    await verificationDialog.getByRole('button', { name: 'Send WhatsApp code' }).click();
+    await verificationDialog.locator('#order-whatsapp-code').fill('123456');
+    await verificationDialog.getByRole('button', { name: 'Verify and submit order' }).click();
     await page.getByRole('heading', { name: 'Application Received!', exact: true }).waitFor({ state: 'visible' });
+    assert.deepEqual(whatsappRequests.map(({ path }) => path), ['send', 'verify']);
+    assert.equal(whatsappRequests[0].body.phoneNumber, '0105550100');
+    assert.equal(whatsappRequests[1].body.code, '123456');
     assert.equal(submissions.length, 1);
+    assert.equal(submissions[0].whatsapp_number, '0836000152');
     assert.equal(submissions[0].area_code, areaCode);
     assert.equal(submissions[0].number_setup_type, 'new');
     assert.equal(submissions[0].numberRental, 'Monthly Rental - R49 pm');
@@ -2613,26 +2675,8 @@ for (const product of hostedPbxPages) {
 }
 
 for (const product of hostedPbxPages) {
-  test(`${product.path} exposes its signup form without JavaScript`, { timeout: 45_000 }, async () => {
+  test(`${product.path} blocks no-JavaScript orders that cannot complete WhatsApp verification`, { timeout: 45_000 }, async () => {
     const page = await openPage(product.path, [], false);
-    let submissionBody = '';
-    await page.route(formSubmissionRoute, async (route) => {
-      submissionBody = route.request().postData() ?? '';
-      const submittedFields = new URLSearchParams(submissionBody);
-      const redirectPath = new URL(PBX_SIGNUP_CONFIRMATION_URL).pathname;
-      if (submittedFields.get('_next') === PBX_SIGNUP_CONFIRMATION_URL) {
-        await route.fulfill({
-          status: 302,
-          headers: { Location: `${baseUrl}${redirectPath}` },
-        });
-        return;
-      }
-      await route.fulfill({
-        status: 422,
-        contentType: 'text/html',
-        body: '<!doctype html><title>Test failure</title><h1>Test failure</h1>',
-      });
-    });
 
     try {
       await page.getByRole('heading', { level: 1, name: product.heading, exact: true })
@@ -2645,9 +2689,8 @@ for (const product of hostedPbxPages) {
       await modal.waitFor({ state: 'visible' });
       const form = modal.locator('form').first();
       await form.waitFor({ state: 'visible' });
-      assert.equal(await form.getAttribute('action'), FORMSPREE_ENDPOINT);
+      assert.equal(await form.getAttribute('action'), '/api/order-emails/no-script');
       assert.equal(await form.getAttribute('method'), 'POST');
-      assert.equal(await form.locator('input[name="_next"]').inputValue(), PBX_SIGNUP_CONFIRMATION_URL);
 
       for (const input of await form.locator('input[required]').all()) {
         const type = await input.getAttribute('type');
@@ -2671,90 +2714,15 @@ for (const product of hostedPbxPages) {
         await chooseFirstNativeOption(select);
       }
 
-      const submission = page.waitForRequest(
-        (request) => request.url() === formSubmissionUrl && request.method() === 'POST',
+      const rejectedResponse = page.waitForResponse(
+        (response) => response.url().includes('/api/order-emails/no-script') && response.request().method() === 'POST',
       );
       await form.locator('button[type="submit"]').click();
-      const request = await submission;
-      assert.equal(request.method(), 'POST');
-
-      const submittedFields = new URLSearchParams(submissionBody || request.postData() || '');
-      assert.ok(submittedFields.get('plan_selection'), 'the selected plan should be submitted');
-      assert.ok(submittedFields.get('_subject'), 'the enquiry subject should be submitted');
-      assert.equal(submittedFields.get('name'), 'No JavaScript Browser Check');
-      assert.equal(submittedFields.get('email'), 'pbx-nojs@example.test');
-      assert.equal(submittedFields.get('phone'), '0105550100');
-      assert.equal(submittedFields.get('accepted_terms'), 'yes');
-      assert.equal(submittedFields.get('_next'), PBX_SIGNUP_CONFIRMATION_URL);
-      assert.equal(submittedFields.get('number_setup_type'), 'new');
-      assert.ok(submittedFields.get('area_code'), 'the selected area code should be submitted');
-      assert.equal(submittedFields.get('number_setup'), 'New number');
-      assert.ok(submittedFields.get('minuteBundle'), 'the selected minute bundle should be submitted');
-      assert.ok(submittedFields.get('numberRental'), 'the selected rental option should be submitted');
-
-      const confirmationPath = new URL(PBX_SIGNUP_CONFIRMATION_URL).pathname;
-      await page.waitForURL(`${baseUrl}${confirmationPath}`);
-      await page.getByRole('heading', {
-        level: 1,
-        name: 'Thank you — we received your request.',
-        exact: true,
-      }).waitFor({ state: 'visible' });
-      await page.getByRole('link', { name: 'Return to the IPT One website' }).waitFor({ state: 'visible' });
-    } finally {
-      await page.close();
-    }
-  });
-}
-
-for (const product of hostedPbxPages) {
-  test(`${product.path} shows a branded retry page after a failed no-JavaScript signup`, { timeout: 45_000 }, async () => {
-    const page = await openPage(product.path, [], false);
-    let submissionBody = '';
-    await page.route(formSubmissionRoute, async (route) => {
-      submissionBody = route.request().postData() ?? '';
-      const referrerPath = new URL(route.request().headers().referer || baseUrl).pathname;
-      await route.fulfill({
-        status: 502,
-        contentType: 'text/html',
-        body: renderNativePbxFailureHtml(referrerPath),
-      });
-    });
-
-    try {
-      await page.getByRole('link', { name: 'Open the sign-up form' }).click();
-      const form = page.locator(`#${product.modalId} form`).first();
-      for (const input of await form.locator('input[required]').all()) {
-        const type = await input.getAttribute('type');
-        if (type === 'radio') continue;
-        if (type === 'checkbox') await input.check();
-        else if (type === 'number') await input.fill((await input.getAttribute('min')) || '1');
-        else if (type === 'tel') await input.fill('0105550100');
-        else if (type === 'email') await input.fill('pbx-failure@example.test');
-        else await input.fill('Failed Submission Check');
-      }
-      for (const select of await form.locator('select[required]').all()) {
-        await chooseFirstNativeOption(select);
-      }
-
-      const failedResponse = page.waitForNavigation({ waitUntil: 'domcontentloaded' });
-      await form.locator('button[type="submit"]').click();
-      await failedResponse;
-
-      const submittedFields = new URLSearchParams(submissionBody);
-      assert.equal(submittedFields.get('_next'), PBX_SIGNUP_CONFIRMATION_URL);
-      assert.equal(submittedFields.get('email'), 'pbx-failure@example.test');
-      assert.doesNotMatch(page.url(), /pbx-signup-confirmation/);
-      await page.getByRole('heading', { name: 'We couldn’t send your request.', exact: true }).waitFor({ state: 'visible' });
-      await page.getByText('Your request was not sent, so our team has not received it.', { exact: false }).waitFor({ state: 'visible' });
-      assert.equal(
-        await page.getByRole('link', { name: 'Return to your sign-up form' }).getAttribute('href'),
-        `${product.path}#${product.modalId}`,
-      );
-      assert.equal(
-        await page.getByRole('heading', { name: 'Thank you — we received your request.', exact: true }).count(),
-        0,
-        'a rejected request must not show the success confirmation',
-      );
+      const response = await rejectedResponse;
+      assert.equal(response.status(), 405);
+      await page.getByRole('heading', { name: 'WhatsApp verification is required', exact: true }).waitFor({ state: 'visible' });
+      await page.getByText('Your order was not submitted.', { exact: false }).waitFor({ state: 'visible' });
+      assert.equal(await page.getByRole('heading', { name: 'Thank you — we received your request.', exact: true }).count(), 0);
     } finally {
       await page.close();
     }

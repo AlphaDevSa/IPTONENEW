@@ -135,7 +135,7 @@ const NumberPortingOrderForm: React.FC = () => {
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-7">
+    <form method="post" action="/api/order-emails/no-script" onSubmit={handleSubmit} noValidate className="space-y-7">
       <p className="text-sm text-gray-600">
         Choose a new South African number or port existing numbers. Porting costs R200 per number for 1–2 numbers; orders of 3 or more cost R150 per number, plus line rental and one monthly minute bundle.
       </p>

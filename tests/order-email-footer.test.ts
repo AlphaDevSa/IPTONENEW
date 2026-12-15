@@ -133,7 +133,7 @@ test('saved sales templates without the fields placeholder still include submitt
 
   const app = express();
   app.use(express.json());
-  app.use('/api/order-emails', createOrderEmailRouter(pool, createTestTransport));
+  app.use('/api/order-emails', createOrderEmailRouter(pool, createTestTransport, async () => true));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
@@ -149,10 +149,12 @@ test('saved sales templates without the fields placeholder still include submitt
           name: 'Alex Example',
           email: 'customer@example.test',
           contactNumber: '0105550100',
+          whatsapp_number: '0836000152',
           number_setup_type: 'new',
           number_setup: 'New number',
           area_code: '021',
         },
+        whatsappVerificationToken: 'a'.repeat(43),
       }),
     });
 
@@ -163,6 +165,8 @@ test('saved sales templates without the fields placeholder still include submitt
     assert.ok(salesEmail.html.includes('data-iptone-submitted-order-details="true"'));
     assert.ok(salesEmail.html.includes('Number Setup'));
     assert.ok(salesEmail.html.includes('New number'));
+    assert.ok(salesEmail.html.includes('WhatsApp Number'));
+    assert.ok(salesEmail.html.includes('0836000152'));
     assert.ok(salesEmail.html.includes('Area Code'));
     assert.ok(salesEmail.html.includes('021'));
   } finally {
@@ -280,7 +284,7 @@ test('order endpoint delivers validated new-number details to sales and customer
 
   const app = express();
   app.use(express.json());
-  app.use('/api/order-emails', createOrderEmailRouter(pool, createTestTransport));
+  app.use('/api/order-emails', createOrderEmailRouter(pool, createTestTransport, async () => true));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
@@ -296,9 +300,11 @@ test('order endpoint delivers validated new-number details to sales and customer
           name: '<img src=x onerror=alert(1)>',
           email: 'customer@example.test',
           contactNumber: '0105550100',
+          whatsapp_number: '0836000152',
           number_setup_type: 'new',
           area_code: '021',
         },
+        whatsappVerificationToken: 'a'.repeat(43),
       }),
     });
 
@@ -373,7 +379,7 @@ test('order endpoint delivers validated multi-number port details to both email 
 
   const app = express();
   app.use(express.json());
-  app.use('/api/order-emails', createOrderEmailRouter(pool, createTestTransport));
+  app.use('/api/order-emails', createOrderEmailRouter(pool, createTestTransport, async () => true));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
@@ -389,12 +395,14 @@ test('order endpoint delivers validated multi-number port details to both email 
           name: '<img src=x onerror=alert(1)>',
           email: 'customer@example.test',
           contactNumber: '0105550100',
+          whatsapp_number: '0836000152',
           number_setup_type: 'port',
           ported_numbers: '010 555 0123\n011 555 0124',
           number_count: '2',
           line_rental_frequency: 'yearly',
           minute_bundle: '250 minutes',
         },
+        whatsappVerificationToken: 'a'.repeat(43),
       }),
     });
 

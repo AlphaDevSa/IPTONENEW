@@ -195,6 +195,15 @@ const openForm = async (
   requests: { method: string; payload?: Record<string, unknown> }[],
 ) => {
   const page = await browser.newPage();
+  await page.addInitScript(`
+    window.addEventListener('iptone:order-whatsapp-verification', (event) => {
+      const detail = event.detail;
+      if (!detail) return;
+      detail.accepted = true;
+      detail.resolve({ whatsappNumber: '0105550100', verificationToken: 'test-whatsapp-verification-token-000000000000' });
+      event.stopImmediatePropagation();
+    });
+  `);
   await attachSafeFormspreeMock(page, result, requests);
   await page.goto(`${baseUrl}${scenario.path}`, { waitUntil: 'load', timeout: 30_000 });
   const form = page.locator('form').nth(scenario.formIndex ?? 0);

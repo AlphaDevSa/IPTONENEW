@@ -9,7 +9,10 @@ interface ModalProps {
     isOpen?: boolean;
     noScriptAnchorId?: string;
     noScriptPath?: string;
+    overlayZIndex?: number;
 }
+
+const openModalStack: HTMLDivElement[] = [];
 
 const Modal: React.FC<ModalProps> = ({
     title,
@@ -19,6 +22,7 @@ const Modal: React.FC<ModalProps> = ({
     isOpen = true,
     noScriptAnchorId,
     noScriptPath,
+    overlayZIndex = 60,
 }) => {
     const modalRef = useRef<HTMLDivElement>(null);
     const titleId = useId();
@@ -42,6 +46,8 @@ const Modal: React.FC<ModalProps> = ({
         }
 
         wasOpenRef.current = true;
+        const activeDialog = modalRef.current;
+        if (activeDialog) openModalStack.push(activeDialog);
         const activeElement = document.activeElement;
         triggerRef.current = activeElement instanceof HTMLElement && !modalRef.current?.contains(activeElement)
             ? activeElement
@@ -57,6 +63,7 @@ const Modal: React.FC<ModalProps> = ({
         (focusableElements[0] ?? modalRef.current)?.focus();
 
         const handleKeyDown = (e: KeyboardEvent) => {
+            if (openModalStack[openModalStack.length - 1] !== activeDialog) return;
             if (e.key === 'Escape') {
                 e.preventDefault();
                 onCloseRef.current();
@@ -83,7 +90,11 @@ const Modal: React.FC<ModalProps> = ({
             }
         };
         document.addEventListener('keydown', handleKeyDown);
-        return () => document.removeEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('keydown', handleKeyDown);
+            const stackIndex = openModalStack.lastIndexOf(activeDialog as HTMLDivElement);
+            if (stackIndex >= 0) openModalStack.splice(stackIndex, 1);
+        };
     }, [isOpen]);
 
     // Close modal on backdrop click
@@ -108,7 +119,7 @@ const Modal: React.FC<ModalProps> = ({
             className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4 animate-fade-in"
             onClick={handleBackdropClick}
             aria-hidden={noScriptAnchorId ? undefined : !isOpen}
-            style={{ display: isOpen ? undefined : 'none' }}
+            style={{ display: isOpen ? undefined : 'none', zIndex: overlayZIndex }}
         >
             <div 
                 ref={modalRef}

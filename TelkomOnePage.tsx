@@ -122,7 +122,7 @@ const OrderForm: React.FC<{ plan: Plan; onClose: () => void }> = ({ plan, onClos
     return (
         <div className="grid md:grid-cols-2 gap-8 lg:gap-12 items-start">
             <div>
-                <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+                <form method="post" action="/api/order-emails/no-script" onSubmit={handleSubmit} className="space-y-6" noValidate>
                     {status === 'error' && (
                         <p role="alert" aria-live="assertive" className="text-red-600 text-center bg-red-50 p-3 rounded-md">
                             We couldn't submit your order. Your details are still here; please try again.

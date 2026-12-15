@@ -171,7 +171,7 @@ const MobileCLISignUpForm: React.FC<MobileCLISignUpFormProps> = ({ cliRanges, in
     return (
         <div className="grid md:grid-cols-2 gap-8 lg:gap-12 items-start">
             <div>
-                <form onSubmit={handleSubmit} className="space-y-8" noValidate>
+                <form method="post" action="/api/order-emails/no-script" onSubmit={handleSubmit} className="space-y-8" noValidate>
                     {status === 'error' && <p className="text-red-600 bg-red-50 p-3 rounded-md">Something went wrong. Please try again or contact us directly.</p>}
 
                     <div>

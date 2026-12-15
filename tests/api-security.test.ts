@@ -64,6 +64,9 @@ test('public API allowlist preserves required website and sign-in endpoints', ()
     ['POST', '/api/referrals/track'],
     ['POST', '/api/form-submissions/forward'],
     ['POST', '/api/order-emails/submit'],
+    ['POST', '/api/order-emails/no-script'],
+    ['POST', '/api/whatsapp-otp/send'],
+    ['POST', '/api/whatsapp-otp/verify'],
     ['POST', '/api/customer-applications/verify'],
     ['POST', '/api/customer-applications/submit'],
   ]) {

@@ -46,6 +46,7 @@ test('server accepts and recalculates the MobiContact 100-minute R49 bundle', ()
       company: 'Example Business',
       email: 'contact@example.test',
       telephone: '0105550100',
+      whatsapp_number: '0836000152',
       seats: '1',
       number_setup_type: 'new',
       area_code: '010',

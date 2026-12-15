@@ -206,7 +206,7 @@ const IPTHostedExtensionsSignUpForm: React.FC<IPTHostedExtensionsSignUpFormProps
     return (
         <div className="grid md:grid-cols-2 gap-8 items-start">
             <div>
-                <form action={FORMSPREE_ENDPOINT} method="POST" onSubmit={handleSubmit} className="space-y-6">
+                <form action="/api/order-emails/no-script" method="POST" onSubmit={handleSubmit} className="space-y-6">
                     <input type="hidden" name="plan_selection" value={`${plan.name} (${plan.extensions} Extensions) - ${plan.price}/month`} />
                     <input type="hidden" name="_subject" value={`New IPT Hosted Extension Order: ${plan.name}`} />
                     <input type="hidden" name="_next" value={PBX_SIGNUP_CONFIRMATION_URL} />

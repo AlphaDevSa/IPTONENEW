@@ -174,7 +174,7 @@ const UXCSignUpForm: React.FC<UXCSignUpFormProps> = ({ plan }) => {
     return (
         <div className="grid md:grid-cols-2 gap-8 lg:gap-12 items-start">
             <div>
-                <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+                <form method="post" action="/api/order-emails/no-script" onSubmit={handleSubmit} className="space-y-6" noValidate>
                     {status === 'error' && <p className="text-red-600 text-center bg-red-50 p-3 rounded-md">Something went wrong. Please try again or contact us directly.</p>}
                     <div className="text-center mb-6 bg-gray-50 p-4 rounded-lg md:hidden">
                         <p className="font-semibold text-gray-800">You've selected the <span className="text-brand-blue">{plan.name}</span> plan.</p>

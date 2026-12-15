@@ -19,6 +19,7 @@ import { blockCrossOriginApiMutations, protectApiAccess } from './apiSecurity';
 import { createKeywordClustersRouter } from './keywordClusters';
 import { createSeoMetadataRouter } from './seoMetadata';
 import { createSiteSearchRouter } from './siteSearch';
+import { createWhatsAppOtpRouter } from './whatsappOtp';
 import { createAdminReferralCommissionRouter } from './referralCommissions';
 import { createAdminMembersRouter } from './adminMembers';
 import {
@@ -137,6 +138,7 @@ purgeExpiredEnquiries();
 const enquiryRetentionTimer = setInterval(purgeExpiredEnquiries, 5 * 60 * 1000);
 enquiryRetentionTimer.unref();
 app.use('/api/order-emails', createOrderEmailRouter(pool));
+app.use('/api/whatsapp-otp', createWhatsAppOtpRouter(pool));
 app.use('/api/admin/keyword-clusters', createKeywordClustersRouter(pool));
 app.use('/api/admin/seo-metadata', createSeoMetadataRouter(pool, root));
 app.use('/api/site-search', createRateLimiter('public-site-search', 45, 60 * 1000), createSiteSearchRouter());

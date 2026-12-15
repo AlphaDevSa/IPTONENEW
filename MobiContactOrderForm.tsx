@@ -108,7 +108,7 @@ const MobiContactOrderForm: React.FC = () => {
   );
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-7">
+    <form method="post" action="/api/order-emails/no-script" onSubmit={submit} noValidate className="space-y-7">
       <p className="text-sm leading-6 text-gray-600">MobiContact is R275 per seat per month, including inbound contact centre, outbound progressive campaigns, queues and all available contact-centre functions.</p>
       {status === 'error' && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">We could not submit your request. Your entries remain in this form; please try again.</p>}
 

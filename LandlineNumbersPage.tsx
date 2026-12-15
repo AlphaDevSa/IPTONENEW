@@ -448,7 +448,7 @@ const LandlineNumbersPage: React.FC = () => {
                                     </Button>
                                 </div>
                             ) : (
-                                <form onSubmit={handleSubmit} className="space-y-8" noValidate>
+                                <form method="post" action="/api/order-emails/no-script" onSubmit={handleSubmit} className="space-y-8" noValidate>
                                     <div>
                                         <h3 className="text-lg font-bold text-gray-900 border-b border-gray-100 pb-3 mb-6 uppercase tracking-wide text-xs">
                                             1. Select Your Number

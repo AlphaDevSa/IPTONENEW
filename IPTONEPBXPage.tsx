@@ -387,7 +387,7 @@ const IPTONEPBXPage: React.FC = () => {
                               </Button>
                           </div>
                       ) : (
-                          <form onSubmit={handleSubmit} className="space-y-8" noValidate>
+                          <form method="post" action="/api/order-emails/no-script" onSubmit={handleSubmit} className="space-y-8" noValidate>
                               {status === 'error' && <p className="text-red-600 text-center bg-red-50 p-3 rounded-md">Something went wrong. Please try again or contact us directly.</p>}
                               
                               {/* Contact Details Section */}
