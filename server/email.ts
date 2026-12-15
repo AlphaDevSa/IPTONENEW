@@ -174,6 +174,20 @@ export async function sendCustomerApplicationInviteEmail(
   if (!smtp) throw new Error('Email delivery is not configured.');
   const transporter = createTransporter(smtp);
   const applicationUrl = customerApplicationEmailLink(invite);
+  const emailType = invite.emailType || 'initial';
+  const heading = emailType === 'reminder'
+    ? 'Reminder: complete your service application'
+    : emailType === 'replacement'
+      ? 'Your application link'
+      : 'Complete your service application';
+  const intro = emailType === 'reminder'
+    ? `This is a reminder to complete your service application for order <strong>${escapeHtml(invite.reference)}</strong>.`
+    : emailType === 'replacement'
+      ? `Here is a replacement link to complete your service application for order <strong>${escapeHtml(invite.reference)}</strong>.`
+      : `Use this private link to complete your service application for order <strong>${escapeHtml(invite.reference)}</strong>.`;
+  const subjectPrefix = emailType === 'reminder'
+    ? 'Reminder: complete your service application'
+    : 'Complete your service application';
   const html = `<!doctype html>
 <html lang="en">
   <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
@@ -183,8 +197,8 @@ export async function sendCustomerApplicationInviteEmail(
         <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden">
           <tr><td style="padding:24px 32px"><img src="https://iptone.co.za/images/Logo2.png" width="150" alt="IPT One"></td></tr>
           <tr><td style="padding:8px 32px 32px">
-            <h1 style="font-size:24px;margin:8px 0 16px">Your application link</h1>
-            <p style="font-size:16px;line-height:1.6">Here is a replacement link to complete your service application for order <strong>${escapeHtml(invite.reference)}</strong>.</p>
+            <h1 style="font-size:24px;margin:8px 0 16px">${escapeHtml(heading)}</h1>
+            <p style="font-size:16px;line-height:1.6">${intro}</p>
             <p style="margin:24px 0"><a href="${escapeHtml(applicationUrl)}" style="display:inline-block;padding:13px 20px;border-radius:10px;background:#07539b;color:#ffffff;text-decoration:none;font-weight:bold">Complete your application</a></p>
             <p style="font-size:14px;line-height:1.6;color:#475569">This private link expires after ${CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS} business days. You can reopen it before submitting; after a successful submission, the application is locked. Any earlier application link for this order is no longer valid.</p>
           </td></tr>
@@ -198,7 +212,7 @@ export async function sendCustomerApplicationInviteEmail(
     await transporter.sendMail({
       from: smtp.fromEmail,
       to: email,
-      subject: `Complete your service application · ${invite.reference}`,
+      subject: `${subjectPrefix} · ${invite.reference}`,
       html,
     });
   } finally {
@@ -237,6 +251,9 @@ export async function sendCustomerApplicationSubmissionEmail(
     ['ID or passport number', details.idNumber],
     ['Company name', details.companyName],
     ['Company registration number', details.companyRegistrationNumber],
+    ['Terms and Conditions accepted', details.termsAccepted ? 'Yes' : 'No'],
+    ['Terms acceptance time', details.termsAcceptedAt],
+    ['Terms and Conditions URL', details.termsUrl],
   ];
   const htmlRows = fields.map(([label, value]) => `
     <tr>

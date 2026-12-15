@@ -30,7 +30,7 @@ const buttonStyle = 'rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-w
 const commissionSaveAttemptStorageKey = 'ipt-one:admin:commission-save-attempt';
 const adminNavigation = [
   { label: 'Admin Dashboard', path: '/admin', description: 'Admin overview at a glance' },
-  { label: 'Referral Profiles', path: '/admin/profiles', description: 'Affiliate accounts and rates' },
+  { label: 'Referral Profiles', path: '/admin/profiles', description: 'Approve affiliates and manage accounts' },
   { label: 'Commissions', path: '/admin/commissions', description: 'Add and review payouts' },
   { label: 'Affiliate Emails', path: '/admin/affiliate-emails', description: 'Welcome and reusable templates' },
   { label: 'Order Emails', path: '/admin/order-emails', description: 'Sales and customer messages' },
@@ -81,6 +81,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const [commissionReasons, setCommissionReasons] = useState<Record<number, string>>({});
   const [staleCommissionStatuses, setStaleCommissionStatuses] = useState<Record<number, boolean>>({});
   const [saving, setSaving] = useState(false);
+  const [approvingProfileId, setApprovingProfileId] = useState<number | null>(null);
   const [smtpConfigured, setSmtpConfigured] = useState(false);
   const [form, setForm] = useState({
     profileId: '',
@@ -392,6 +393,25 @@ const ReferralAdminDashboardPage: React.FC = () => {
     }
   };
 
+  const approveAffiliate = async (profile: ReferralProfile) => {
+    const confirmed = window.confirm(
+      `Approve ${profile.display_name}? Their referral links will start tracking visits and enquiries.`,
+    );
+    if (!confirmed) return;
+    setApprovingProfileId(profile.id);
+    setError('');
+    setNotice('');
+    try {
+      await referralApi(`/api/admin/referrals/${profile.id}/approve`, { method: 'POST' });
+      setNotice(`${profile.display_name} was approved. Their referral links are now active.`);
+      await refresh();
+    } catch (approvalError) {
+      setError(approvalError instanceof Error ? approvalError.message : 'Unable to approve this affiliate.');
+    } finally {
+      setApprovingProfileId(null);
+    }
+  };
+
   const viewBankDetails = async () => {
     if (!selectedProfile) return;
     setError('');
@@ -633,7 +653,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
           </form>}
 
           {isProfilesPage && <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-100 px-6 py-5"><h2 className="text-xl font-extrabold text-slate-950">Referral profiles</h2><p className="mt-1 text-sm text-slate-600">Edit partner details or pause/refuse new referral tracking.</p></div>
+            <div className="border-b border-slate-100 px-6 py-5"><h2 className="text-xl font-extrabold text-slate-950">Referral profiles</h2><p className="mt-1 text-sm text-slate-600">Approve new affiliates, manage partner details, and control referral tracking.</p></div>
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
                 <thead className="bg-slate-50 text-slate-600"><tr><th className="px-4 py-3">Partner</th><th className="px-4 py-3">Link activity</th><th className="px-4 py-3">Unpaid</th><th className="px-4 py-3">Rate</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Action</th></tr></thead>
@@ -644,8 +664,22 @@ const ReferralAdminDashboardPage: React.FC = () => {
                     <td className="px-4 py-4 text-slate-700">{profile.clicks} clicks · {profile.leads} enquiries</td>
                     <td className="px-4 py-4 font-semibold">{zar(profile.outstanding_cents)}</td>
                     <td className="px-4 py-4 font-semibold text-slate-700">{Number(profile.commission_percent ?? 0).toFixed(2)}%</td>
-                    <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${profile.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>{profile.is_active ? 'Active' : 'Paused'}</span></td>
-                    <td className="px-4 py-4"><button className="font-bold text-blue-700 underline" onClick={() => editProfile(profile)}>Manage</button></td>
+                    <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${profile.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{profile.is_active ? 'Active' : 'Paused / awaiting approval'}</span></td>
+                    <td className="px-4 py-4">
+                      <div className="flex flex-wrap items-center gap-3">
+                        {!profile.is_active && (
+                          <button
+                            type="button"
+                            className="rounded-lg bg-emerald-700 px-3 py-2 font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
+                            onClick={() => void approveAffiliate(profile)}
+                            disabled={approvingProfileId === profile.id}
+                          >
+                            {approvingProfileId === profile.id ? 'Approving…' : 'Approve'}
+                          </button>
+                        )}
+                        <button type="button" className="font-bold text-blue-700 underline" onClick={() => editProfile(profile)}>Manage</button>
+                      </div>
+                    </td>
                   </tr>)}
                 </tbody>
               </table>

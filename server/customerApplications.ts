@@ -11,6 +11,7 @@ import { isValidTenDigitTelephone } from '../telephoneValidation';
 
 export const CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS = 3;
 export const CUSTOMER_APPLICATION_MAX_FILE_BYTES = 10 * 1024 * 1024;
+export const CUSTOMER_APPLICATION_TERMS_URL = 'https://iptone.co.za/terms-and-conditions';
 
 const applicationBusinessTimeZone = 'Africa/Johannesburg';
 const applicationBusinessDateFormatter = new Intl.DateTimeFormat('en-GB', {
@@ -118,6 +119,7 @@ export type CustomerApplicationInvite = {
   reference: string;
   path: string;
   expiresAt: string;
+  emailType?: 'initial' | 'replacement' | 'reminder';
 };
 
 export type CustomerApplicationDetails = {
@@ -136,6 +138,9 @@ export type CustomerApplicationDetails = {
   idNumber: string;
   companyName: string;
   companyRegistrationNumber: string;
+  termsAccepted: boolean;
+  termsAcceptedAt: string;
+  termsUrl: string;
 };
 
 const provinceNames = new Set([
@@ -281,6 +286,9 @@ const validateApplicationDetails = (body: Record<string, unknown>) => {
     idNumber: textField(body, 'idNumber', 40),
     companyName: textField(body, 'companyName', 160),
     companyRegistrationNumber: textField(body, 'companyRegistrationNumber', 80),
+    termsAccepted: body.termsAccepted === 'true',
+    termsAcceptedAt: new Date().toISOString(),
+    termsUrl: CUSTOMER_APPLICATION_TERMS_URL,
   };
 
   if (
@@ -477,6 +485,9 @@ export function createCustomerApplicationRouter(
 
       const details = validateApplicationDetails(request.body || {});
       if (!details) return response.status(400).json({ error: 'Check the required application details and try again.' });
+      if (request.body?.termsAccepted !== 'true') {
+        return response.status(400).json({ error: 'You must accept the Terms and Conditions before submitting.' });
+      }
 
       const files = uploadedFiles(request);
       const filesToStore: { key: DocumentKey; file: Express.Multer.File; contentType: ApplicationDocument['contentType']; extension: ApplicationDocument['extension'] }[] = [];
@@ -753,7 +764,11 @@ export function createAdminCustomerApplicationsRouter(
     }
   });
 
-  router.post('/:id/resend', resendLimiter, async (request, response) => {
+  const sendAdminApplicationEmail = async (
+    request: Request,
+    response: Response,
+    emailType: 'replacement' | 'reminder',
+  ) => {
     const applicationId = Array.isArray(request.params.id) ? request.params.id[0] : request.params.id;
     if (!/^\d+$/.test(applicationId)) return response.status(400).json({ error: 'Invalid application record.' });
 
@@ -775,14 +790,18 @@ export function createAdminCustomerApplicationsRouter(
       const row = result.rows[0];
       if (!row) {
         return response.status(409).json({
-          error: 'Only pending, unexpired applications can receive a replacement link.',
+          error: emailType === 'reminder'
+            ? 'Only pending, unexpired applications can receive a reminder email.'
+            : 'Only pending, unexpired applications can receive a replacement link.',
         });
       }
       const attemptId = await createReplacementDeliveryAttempt(pool, applicationId, 'admin');
       if (!row.submitted_email || !emailPattern.test(row.submitted_email)) {
         console.warn('Customer application replacement link has no valid customer email.');
         return response.status(502).json({
-          error: 'The replacement link was created, but the customer email address is unavailable. The previous link is no longer valid.',
+          error: emailType === 'reminder'
+            ? 'The reminder link was created, but the customer email address is unavailable. The previous link is no longer valid.'
+            : 'The replacement link was created, but the customer email address is unavailable. The previous link is no longer valid.',
         });
       }
 
@@ -790,22 +809,34 @@ export function createAdminCustomerApplicationsRouter(
         reference: row.order_reference,
         path: makeApplicationPath(token),
         expiresAt: expiresAt.toISOString(),
+        emailType,
       };
       try {
         await sendInvite(row.submitted_email, invite);
       } catch {
         console.warn('Customer application replacement email delivery failed.');
         return response.status(502).json({
-          error: 'The replacement link was created, but email delivery failed. The previous link is no longer valid. Try resending again.',
+          error: emailType === 'reminder'
+            ? 'The reminder link was created, but email delivery failed. The previous link is no longer valid. Try sending the reminder again.'
+            : 'The replacement link was created, but email delivery failed. The previous link is no longer valid. Try resending again.',
         });
       }
       await markReplacementDeliverySent(pool, attemptId);
       return response.json({ sent: true, reference: row.order_reference, expiresAt: expiresAt.toISOString() });
     } catch {
       console.warn('Unable to create a customer application replacement link.');
-      return response.status(500).json({ error: 'Unable to resend the customer application link.' });
+      return response.status(500).json({
+        error: emailType === 'reminder'
+          ? 'Unable to send the customer application reminder.'
+          : 'Unable to resend the customer application link.',
+      });
     }
-  });
+  };
+
+  router.post('/:id/resend', resendLimiter, (request, response) =>
+    sendAdminApplicationEmail(request, response, 'replacement'));
+  router.post('/:id/remind', resendLimiter, (request, response) =>
+    sendAdminApplicationEmail(request, response, 'reminder'));
 
   router.get('/:id/documents/:documentKey', async (request, response) => {
     if (!/^\d+$/.test(request.params.id) || !Object.prototype.hasOwnProperty.call(documentDefinitions, request.params.documentKey)) {

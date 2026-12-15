@@ -374,6 +374,30 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
               </div>
             </section>
 
+            <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-700">
+              <input
+                className="mt-1 h-4 w-4 shrink-0 accent-blue-700"
+                type="checkbox"
+                name="termsAccepted"
+                value="true"
+                required
+                defaultChecked={preview}
+                disabled={preview}
+              />
+              <span>
+                I have read and accept IPT One’s standard{' '}
+                <a
+                  className="font-bold text-blue-700 underline"
+                  href="https://iptone.co.za/terms-and-conditions"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Terms and Conditions
+                </a>
+                .
+              </span>
+            </label>
+
             {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
             <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-600">
               Your details and documents are encrypted in storage and will be emailed with your application to admin@iptone.co.za and info@iptone.co.za for processing.

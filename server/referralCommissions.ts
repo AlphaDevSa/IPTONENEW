@@ -49,6 +49,26 @@ export function createAdminReferralCommissionRouter(pool: Pool) {
     }
   });
 
+  router.post('/referrals/:id/approve', requireAdmin, async (request, response) => {
+    const profileId = Array.isArray(request.params.id) ? request.params.id[0] : request.params.id;
+    if (!/^\d+$/.test(profileId) || !Number.isSafeInteger(Number(profileId)) || Number(profileId) < 1) {
+      return response.status(400).json({ error: 'Invalid referral profile.' });
+    }
+    try {
+      const result = await pool.query<{ id: number }>(
+        `UPDATE referral_profiles
+         SET is_active = TRUE, updated_at = NOW()
+         WHERE id = $1
+         RETURNING id`,
+        [Number(profileId)],
+      );
+      if (!result.rows[0]) return response.status(404).json({ error: 'Referral profile not found.' });
+      return response.json({ approved: true, id: result.rows[0].id });
+    } catch {
+      return response.status(500).json({ error: 'Unable to approve the affiliate.' });
+    }
+  });
+
   router.get('/affiliate-orders', requireAdmin, async (_req, res) => {
     try {
       const result = await pool.query(

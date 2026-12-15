@@ -43,6 +43,9 @@ type CustomerApplicationDetail = Omit<
     idNumber: string;
     companyName: string;
     companyRegistrationNumber: string;
+    termsAccepted?: boolean;
+    termsAcceptedAt?: string;
+    termsUrl?: string;
   } | null;
   documents: Partial<Record<ApplicationDocumentKey, ApplicationDocument>>;
   deliveryAttempts: DeliveryAttempt[];
@@ -55,7 +58,7 @@ const dateLabel = (value: string | null) => value
   ? new Date(value).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' })
   : '—';
 
-const statusFor = (application: CustomerApplicationRow) => {
+const statusFor = (application: Pick<CustomerApplicationRow, 'submittedAt' | 'expiresAt'>) => {
   if (application.submittedAt) return { label: 'Submitted', style: 'bg-emerald-50 text-emerald-800' };
   if (new Date(application.expiresAt).getTime() <= Date.now()) return { label: 'Expired', style: 'bg-slate-100 text-slate-700' };
   return { label: 'Awaiting customer', style: 'bg-amber-50 text-amber-800' };
@@ -124,10 +127,10 @@ const AdminCustomerApplications: React.FC = () => {
     }
   };
 
-  const resendApplication = async () => {
+  const sendReminderEmail = async () => {
     if (!selected) return;
     const confirmed = window.confirm(
-      `Send a replacement application link to ${selected.customerEmail}? The current link will stop working immediately.`,
+      `Send a reminder to ${selected.customerEmail}? This creates a fresh link that expires after three business days and invalidates the current link.`,
     );
     if (!confirmed) return;
     setResending(true);
@@ -135,14 +138,14 @@ const AdminCustomerApplications: React.FC = () => {
     setNotice('');
     try {
       const result = await referralApi<{ sent: true; reference: string; expiresAt: string }>(
-        `/api/admin/customer-applications/${selected.id}/resend`,
+        `/api/admin/customer-applications/${selected.id}/remind`,
         { method: 'POST' },
       );
       setSelected((current) => current ? { ...current, expiresAt: result.expiresAt } : current);
-      setNotice(`A replacement link was emailed to ${selected.customerEmail}. The previous link is no longer valid.`);
+      setNotice(`A reminder email was sent to ${selected.customerEmail}. The new link expires ${dateLabel(result.expiresAt)}; the previous link is no longer valid.`);
       await load();
     } catch (resendError) {
-      setError(resendError instanceof Error ? resendError.message : 'Unable to resend the application link.');
+      setError(resendError instanceof Error ? resendError.message : 'Unable to send the reminder email.');
     } finally {
       setResending(false);
     }
@@ -195,7 +198,7 @@ const AdminCustomerApplications: React.FC = () => {
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-800">IPT One · Customer records</p>
           <h2 className="mt-2 text-2xl font-black text-slate-950">Customer Applications</h2>
-          <p className="mt-1 text-sm text-slate-600">Review final applications, download submitted documents, and delete records when they are no longer needed.</p>
+          <p className="mt-1 text-sm text-slate-600">Review final applications, send reminders for pending forms, download documents, and delete records.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={buttonClass} onClick={() => setPreviewOpen(true)}>
@@ -236,7 +239,7 @@ const AdminCustomerApplications: React.FC = () => {
                   <th className="px-3 py-3">Order</th>
                   <th className="px-3 py-3">Customer</th>
                   <th className="px-3 py-3">Status</th>
-                  <th className="px-3 py-3">Latest replacement email</th>
+                  <th className="px-3 py-3">Latest application email</th>
                   <th className="px-3 py-3">Documents</th>
                   <th className="px-3 py-3">Created</th>
                   <th className="px-3 py-3"><span className="sr-only">Actions</span></th>
@@ -323,6 +326,8 @@ const AdminCustomerApplications: React.FC = () => {
                     ['Province', selected.details.province],
                     ['Postal code', selected.details.postalCode],
                     ['Country', selected.details.country],
+                    ['Terms and Conditions accepted', selected.details.termsAccepted ? 'Yes' : 'No record'],
+                    ['Acceptance time', selected.details.termsAcceptedAt ? dateLabel(selected.details.termsAcceptedAt) : '—'],
                     ['Submitted', dateLabel(selected.submittedAt)],
                   ].map(([label, value]) => (
                     <div key={label} className="rounded-xl border border-slate-200 p-3">
@@ -331,6 +336,11 @@ const AdminCustomerApplications: React.FC = () => {
                     </div>
                   ))}
                 </div>
+                {selected.details.termsUrl && (
+                  <p className="mt-3 text-sm text-slate-600">
+                    Accepted terms: <a className="font-semibold text-blue-700 underline" href={selected.details.termsUrl} target="_blank" rel="noreferrer">open Terms and Conditions</a>
+                  </p>
+                )}
                 <div className="mt-6">
                   <h4 className="text-base font-extrabold">Uploaded documents</h4>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -351,15 +361,15 @@ const AdminCustomerApplications: React.FC = () => {
             )}
 
             <div className="mt-6">
-              <h4 className="text-base font-extrabold">Replacement link delivery history</h4>
+              <h4 className="text-base font-extrabold">Application link email history</h4>
               {selected.deliveryAttempts.length === 0 ? (
-                <p className="mt-2 text-sm text-slate-500">No replacement links have been requested.</p>
+                <p className="mt-2 text-sm text-slate-500">No application link emails have been recorded.</p>
               ) : (
                 <ol className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
                   {selected.deliveryAttempts.map((attempt) => (
                     <li key={attempt.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
                       <span className="text-slate-600">
-                        {attempt.source === 'admin' ? 'Administrator resend' : 'Customer request'}
+                          {attempt.source === 'admin' ? 'Administrator resend or reminder' : 'Customer link request'}
                       </span>
                       <span className="flex items-center gap-3">
                         <span className={attempt.delivery_status === 'sent' ? 'font-bold text-emerald-700' : 'font-bold text-red-700'}>
@@ -377,8 +387,8 @@ const AdminCustomerApplications: React.FC = () => {
               <p className="self-center text-xs text-slate-500">Created {dateLabel(selected.createdAt)}</p>
               <div className="flex flex-wrap justify-end gap-2">
                 {selected.customerEmail && statusFor(selected).label === 'Awaiting customer' && (
-                  <button type="button" onClick={() => void resendApplication()} disabled={resending || deleting || copyingId === selected.id} className={buttonClass}>
-                    {resending ? 'Sending replacement…' : 'Resend application link'}
+                  <button type="button" onClick={() => void sendReminderEmail()} disabled={resending || deleting || copyingId === selected.id} className={buttonClass}>
+                    {resending ? 'Sending reminder…' : 'Send reminder email'}
                   </button>
                 )}
                 {statusFor(selected).label === 'Awaiting customer' && (

@@ -351,6 +351,37 @@ test('legacy commission history loads with its original fields and a null reason
   });
 });
 
+test('admin can approve a referral profile without changing its commission details', async () => {
+  const queries: { sql: string; values: unknown[] }[] = [];
+  const pool = {
+    query: async (sql: string, values: unknown[] = []) => {
+      queries.push({ sql, values });
+      if (sql.includes('UPDATE referral_profiles') && values[0] === 17) {
+        return { rows: [{ id: 17 }], rowCount: 1 };
+      }
+      if (sql.includes('UPDATE referral_profiles')) return { rows: [], rowCount: 0 };
+      throw new Error(`Unexpected query: ${sql}`);
+    },
+  } as unknown as Pool;
+
+  await withApi(pool, async (baseUrl) => {
+    const approved = await fetch(`${baseUrl}/api/admin/referrals/17/approve`, { method: 'POST' });
+    assert.equal(approved.status, 200);
+    assert.deepEqual(await approved.json(), { approved: true, id: 17 });
+
+    const update = queries[0];
+    assert.deepEqual(update.values, [17]);
+    assert.match(update.sql, /SET is_active = TRUE, updated_at = NOW\(\)/);
+    assert.doesNotMatch(update.sql, /commission_percent|display_name|company_name/);
+
+    const missing = await fetch(`${baseUrl}/api/admin/referrals/99/approve`, { method: 'POST' });
+    assert.equal(missing.status, 404);
+    const invalid = await fetch(`${baseUrl}/api/admin/referrals/not-an-id/approve`, { method: 'POST' });
+    assert.equal(invalid.status, 400);
+    assert.equal(queries.length, 2);
+  });
+});
+
 const getAdminDashboard = async (baseUrl: string) => {
   const response = await fetch(`${baseUrl}/api/admin/referrals`);
   assert.equal(response.status, 200);

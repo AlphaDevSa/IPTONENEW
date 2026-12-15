@@ -14,6 +14,11 @@ test('admin preview renders the real application form with sample data and no su
   assert.match(markup, /name="addressLine1"/);
   assert.match(markup, /name="addressLine2"/);
   assert.match(markup, /name="idNumber"/);
+  const termsCheckbox = markup.match(/<input[^>]*name="termsAccepted"[^>]*>/)?.[0] || '';
+  assert.match(termsCheckbox, /\srequired(?:\s|=|>)/);
+  assert.match(termsCheckbox, /\sdisabled(?:\s|=|>)/);
+  assert.match(markup, /href="https:\/\/iptone\.co\.za\/terms-and-conditions"/);
+  assert.match(markup, /Terms and Conditions/);
   assert.match(markup, /<input(?=[^>]*name="proofOfAddress")(?=[^>]*disabled)[^>]*>/);
   assert.match(markup, /<input(?=[^>]*name="idDocument")(?=[^>]*disabled)[^>]*>/);
   assert.match(markup, /<input(?=[^>]*name="companyRegistration")(?=[^>]*disabled)[^>]*>/);

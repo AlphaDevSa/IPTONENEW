@@ -564,6 +564,7 @@ test('application links can be reopened before one successful submission and enc
       idNumber: '9001015009087',
       companyName: 'Example Company',
       companyRegistrationNumber: '',
+      termsAccepted: 'true',
     })) form.append(key, value);
     const pdf = new Blob([Buffer.from('%PDF-1.4\nPrivate test file')], { type: 'application/pdf' });
     form.append('proofOfAddress', pdf, 'proof-of-address.pdf');
@@ -578,6 +579,17 @@ test('application links can be reopened before one successful submission and enc
       body: missingRequiredAddressLine,
     });
     assert.equal(invalidSubmission.status, 400);
+
+    const missingTermsAcceptance = new FormData();
+    for (const [key, value] of form.entries()) {
+      if (key !== 'termsAccepted') missingTermsAcceptance.append(key, value);
+    }
+    const termsRejectedSubmission = await fetch(`${origin}/api/customer-applications/submit`, {
+      method: 'POST',
+      body: missingTermsAcceptance,
+    });
+    assert.equal(termsRejectedSubmission.status, 400);
+    assert.match((await termsRejectedSubmission.json()).error, /accept the Terms and Conditions/i);
 
     const submission = await fetch(`${origin}/api/customer-applications/submit`, {
       method: 'POST',
@@ -596,6 +608,9 @@ test('application links can be reopened before one successful submission and enc
     assert.equal(sentApplicationNotification?.details.applicantType, 'company');
     assert.equal(sentApplicationNotification?.details.companyRegistrationNumber, '');
     assert.equal(sentApplicationNotification?.details.idNumber, '9001015009087');
+    assert.equal(sentApplicationNotification?.details.termsAccepted, true);
+    assert.ok(sentApplicationNotification?.details.termsAcceptedAt);
+    assert.equal(sentApplicationNotification?.details.termsUrl, 'https://iptone.co.za/terms-and-conditions');
     assert.deepEqual(sentApplicationNotification?.attachments.map(({ filename }) => filename), [
       'proof-of-address.pdf',
       'id-document.pdf',
@@ -670,7 +685,7 @@ test('admin can resend only an eligible link and the replacement keeps its order
   let failDelivery = false;
   const initialToken = Buffer.alloc(32, 7).toString('base64url');
   let activeTokenHash = crypto.createHash('sha256').update(initialToken).digest('hex');
-  let sentEmail: { email: string; reference: string; path: string; expiresAt: string } | undefined;
+  let sentEmail: { email: string; reference: string; path: string; expiresAt: string; emailType?: string } | undefined;
   const pool = {
     query: async (sql: string, values?: unknown[]) => {
       statements.push({ sql, values });
@@ -733,6 +748,7 @@ test('admin can resend only an eligible link and the replacement keeps its order
     });
     assert.equal(sentEmail?.email, 'customer@example.test');
     assert.equal(sentEmail?.reference, 'IPT-2026-000123');
+    assert.equal(sentEmail?.emailType, 'replacement');
     assert.match(sentEmail?.path || '', /^\/customer-application#token=[A-Za-z0-9_-]{43}$/);
     assert.equal(Object.hasOwn(body, 'token'), false);
 
@@ -777,6 +793,73 @@ test('admin can resend only an eligible link and the replacement keeps its order
     const rateLimited = await fetch(`${origin}/api/admin/customer-applications/123/resend`, { method: 'POST' });
     assert.equal(rateLimited.status, 429);
     assert.equal(statements.length, statementsBeforeRateLimit);
+  } finally {
+    server.close();
+    await once(server, 'close');
+  }
+});
+
+test('admin can send a reminder email only for a pending, unexpired application', async () => {
+  let eligible = true;
+  const statements: { sql: string; values?: unknown[] }[] = [];
+  let sentEmail: {
+    email: string;
+    reference: string;
+    path: string;
+    expiresAt: string;
+    emailType?: string;
+  } | undefined;
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push({ sql, values });
+      if (sql.includes('UPDATE customer_applications ca')) {
+        return eligible
+          ? { rows: [{ order_reference: 'IPT-2026-000789', submitted_email: 'customer@example.test' }], rowCount: 1 }
+          : { rows: [], rowCount: 0 };
+      }
+      if (sql.includes('INSERT INTO customer_application_link_deliveries')) {
+        return { rows: [{ id: 'reminder-attempt-1' }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin/customer-applications', (request, _response, next) => {
+    (request as Request & { authUser?: { role: 'admin' } }).authUser = { role: 'admin' };
+    next();
+  });
+  app.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(
+    pool,
+    async (email, invite) => {
+      sentEmail = { email, ...invite };
+    },
+  ));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const origin = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${origin}/api/admin/customer-applications/789/remind`, { method: 'POST' });
+    assert.equal(response.status, 200);
+    assert.equal(sentEmail?.email, 'customer@example.test');
+    assert.equal(sentEmail?.reference, 'IPT-2026-000789');
+    assert.equal(sentEmail?.emailType, 'reminder');
+    assert.match(sentEmail?.path || '', /^\/customer-application#token=[A-Za-z0-9_-]{43}$/);
+    assert.ok(new Date(sentEmail!.expiresAt).getTime() > Date.now());
+    const token = new URL(sentEmail!.path, 'https://iptone.co.za').hash.slice(1).replace(/^token=/, '');
+    const update = statements.find((statement) => statement.sql.includes('UPDATE customer_applications ca'));
+    assert.equal(update?.values?.[1], crypto.createHash('sha256').update(token).digest('hex'));
+    assert.deepEqual(
+      statements.find((statement) => statement.sql.includes('INSERT INTO customer_application_link_deliveries'))?.values,
+      ['789', 'admin'],
+    );
+
+    eligible = false;
+    const denied = await fetch(`${origin}/api/admin/customer-applications/789/remind`, { method: 'POST' });
+    assert.equal(denied.status, 409);
   } finally {
     server.close();
     await once(server, 'close');
@@ -1240,6 +1323,7 @@ test('replacement application email keeps the order reference and one-time link 
         reference: 'IPT-2026-000123',
         path: '/customer-application#token=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG',
         expiresAt: addApplicationBusinessDays(new Date(), CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS).toISOString(),
+        emailType: 'replacement',
       },
       (() => ({
         sendMail: async (mail: { to: string; subject: string; html: string }) => { message = mail; },
@@ -1254,6 +1338,45 @@ test('replacement application email keeps the order reference and one-time link 
     assert.match(message?.html || '', /reopen it before submitting/);
     assert.match(message?.html || '', /application is locked/);
     assert.equal(closed, true);
+  } finally {
+    if (previousUrl === undefined) delete process.env.SMTP_URL;
+    else process.env.SMTP_URL = previousUrl;
+    if (previousFrom === undefined) delete process.env.SMTP_FROM;
+    else process.env.SMTP_FROM = previousFrom;
+  }
+});
+
+test('application reminder email has reminder copy and a fresh private link', async () => {
+  const previousUrl = process.env.SMTP_URL;
+  const previousFrom = process.env.SMTP_FROM;
+  process.env.SMTP_URL = 'smtp://mailer@example.test:password@mail.example.test:587';
+  process.env.SMTP_FROM = 'mailer@example.test';
+  let message: { to: string; subject: string; html: string } | undefined;
+  const pool = {
+    query: async () => ({ rows: [], rowCount: 0 }),
+  } as unknown as Pool;
+  try {
+    await sendCustomerApplicationInviteEmail(
+      pool,
+      'customer@example.test',
+      {
+        reference: 'IPT-2026-000789',
+        path: '/customer-application#token=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG',
+        expiresAt: addApplicationBusinessDays(new Date(), CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS).toISOString(),
+        emailType: 'reminder',
+      },
+      (() => ({
+        sendMail: async (mail: { to: string; subject: string; html: string }) => { message = mail; },
+        close: () => undefined,
+      })) as never,
+    );
+    assert.equal(message?.to, 'customer@example.test');
+    assert.match(message?.subject || '', /^Reminder: complete your service application/);
+    assert.match(message?.html || '', /This is a reminder to complete your service application/);
+    assert.match(message?.html || '', /IPT-2026-000789/);
+    assert.match(message?.html || '', /Complete your application/);
+    assert.match(message?.html || '', /expires after 3 business days/);
+    assert.match(message?.html || '', /https:\/\/iptone\.co\.za\/customer-application#token=/);
   } finally {
     if (previousUrl === undefined) delete process.env.SMTP_URL;
     else process.env.SMTP_URL = previousUrl;
@@ -1302,6 +1425,9 @@ test('completed application emails send internal attachments and a reference-onl
           idNumber: '9001015009087',
           companyName: '',
           companyRegistrationNumber: '',
+          termsAccepted: true,
+          termsAcceptedAt: '2026-12-15T12:00:00.000Z',
+          termsUrl: 'https://iptone.co.za/terms-and-conditions',
         },
         attachments: [
           { filename: 'proof-of-address.pdf', contentType: 'application/pdf', content: proof },
@@ -1322,6 +1448,8 @@ test('completed application emails send internal attachments and a reference-onl
     ]);
     assert.ok(messages.every(({ subject }) => subject.includes('IPT-2026-000123')));
     assert.ok(messages.slice(0, 2).every(({ html, text }) => html.includes('9001015009087') && text.includes('10 Example Road, Unit 2, Hatfield, Pretoria, Gauteng, 0083, South Africa')));
+    assert.ok(messages.slice(0, 2).every(({ html, text }) => html.includes('Terms and Conditions accepted') && text.includes('Terms acceptance time: 2026-12-15T12:00:00.000Z')));
+    assert.ok(messages.slice(0, 2).every(({ html, text }) => html.includes('https://iptone.co.za/terms-and-conditions') && text.includes('https://iptone.co.za/terms-and-conditions')));
     assert.ok(messages.slice(0, 2).every(({ html }) => html.includes('&lt;Morgan Example&gt;') && !html.includes('<Morgan Example>')));
     assert.ok(messages.slice(0, 2).every(({ attachments }) => attachments?.length === 2));
     assert.deepEqual(messages[0].attachments?.map(({ filename }) => filename), ['proof-of-address.pdf', 'id-document.pdf']);
