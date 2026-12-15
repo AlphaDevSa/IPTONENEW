@@ -13,6 +13,7 @@ import KeywordExplorerPanel from './components/KeywordExplorerPanel';
 import AdminMembersManager from './AdminMembersManager';
 import AdminCustomerApplications from './AdminCustomerApplications';
 import AdminAffiliateOrders from './AdminAffiliateOrders';
+import AdminSettingsPanel from './AdminSettingsPanel';
 
 interface AdminData {
   referrals: (ReferralProfile & {
@@ -24,19 +25,6 @@ interface AdminData {
   commissions: ReferralCommission[];
 }
 
-interface SmtpSettingsData {
-  configured: boolean;
-  source: 'admin' | 'environment' | 'none';
-  host: string;
-  port: number;
-  secure: boolean;
-  username: string;
-  fromEmail: string;
-  passwordSaved: boolean;
-  submissionRecipients: string[];
-}
-
-const newSmtpForm = { host: '', port: '587', secure: false, username: '', fromEmail: '', password: '', submissionRecipients: '' };
 const inputStyle = 'w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const buttonStyle = 'rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50';
 const commissionSaveAttemptStorageKey = 'ipt-one:admin:commission-save-attempt';
@@ -49,7 +37,7 @@ const adminNavigation = [
   { label: 'Website Emails', path: '/admin/website-emails', description: 'Coverage, contact, and service enquiry messages' },
   { label: 'Form Submissions', path: '/admin/submissions', description: 'Orders and website enquiries' },
   { label: 'Customer Applications', path: '/admin/customer-applications', description: 'Private customer details and documents' },
-  { label: 'SMTP Settings', path: '/admin/smtp-settings', description: 'Email delivery configuration' },
+  { label: 'Admin Settings', path: '/admin/settings', description: 'WhatsApp Business and email delivery' },
   { label: 'Keyword Explorer', path: '/admin/keyword-explorer', description: 'Organise search phrases and page mappings' },
   { label: 'Admin Members', path: '/admin/members', description: 'Manage administrator access' },
 ];
@@ -94,13 +82,6 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const [staleCommissionStatuses, setStaleCommissionStatuses] = useState<Record<number, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [smtpConfigured, setSmtpConfigured] = useState(false);
-  const [smtpSettings, setSmtpSettings] = useState<SmtpSettingsData | null>(null);
-  const [smtpForm, setSmtpForm] = useState(newSmtpForm);
-  const [smtpSaving, setSmtpSaving] = useState(false);
-  const [smtpTesting, setSmtpTesting] = useState(false);
-  const [smtpError, setSmtpError] = useState('');
-  const [smtpNotice, setSmtpNotice] = useState('');
-  const smtpFormTouched = useRef(false);
   const [form, setForm] = useState({
     profileId: '',
     calculationMode: 'sale' as 'sale' | 'manual',
@@ -136,33 +117,15 @@ const ReferralAdminDashboardPage: React.FC = () => {
     setServiceRatePercent(existingRate ? String(existingRate.commission_percent) : '');
   }, [serviceRates, serviceRateProfileId, serviceRatePath]);
 
-  const updateSmtpForm = (changes: Partial<typeof newSmtpForm>) => {
-    smtpFormTouched.current = true;
-    setSmtpForm((current) => ({ ...current, ...changes }));
-  };
-
   const refresh = useCallback(async () => {
     setLoading(true);
     setError('');
-    setSmtpError('');
     let dashboardRefreshed = false;
-    const smtpRequest = referralApi<SmtpSettingsData>('/api/admin/smtp-settings')
+    const smtpRequest = referralApi<{ configured: boolean }>('/api/admin/smtp-settings')
       .then((smtpData) => {
         setSmtpConfigured(smtpData.configured);
-        setSmtpSettings(smtpData);
-        if (!smtpFormTouched.current) {
-          setSmtpForm({
-            host: smtpData.host,
-            port: String(smtpData.port),
-            secure: smtpData.secure,
-            username: smtpData.username,
-            fromEmail: smtpData.fromEmail,
-            password: '',
-            submissionRecipients: (smtpData.submissionRecipients || []).join('\n'),
-          });
-        }
       })
-      .catch((err) => setSmtpError(err instanceof Error ? err.message : 'Unable to load SMTP settings.'));
+      .catch(() => setSmtpConfigured(false));
     const serviceRatesRequest = referralApi<{ serviceRates: ReferralServiceCommissionRate[] }>('/api/admin/referral-service-rates')
       .then((result) => {
         setServiceRates(result.serviceRates || []);
@@ -184,54 +147,6 @@ const ReferralAdminDashboardPage: React.FC = () => {
     await Promise.all([smtpRequest, serviceRatesRequest]);
     return dashboardRefreshed;
   }, []);
-
-  const saveSmtpSettings = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setSmtpSaving(true);
-    setSmtpError('');
-    setSmtpNotice('');
-    try {
-      const result = await referralApi<SmtpSettingsData>('/api/admin/smtp-settings', {
-        method: 'PUT',
-        body: JSON.stringify({
-          ...smtpForm,
-          port: Number(smtpForm.port),
-          submissionRecipients: smtpForm.submissionRecipients.split(/[\n,;]+/).map((email) => email.trim()).filter(Boolean),
-        }),
-      });
-      setSmtpConfigured(result.configured);
-      setSmtpSettings(result);
-      setSmtpForm({
-        host: result.host,
-        port: String(result.port),
-        secure: result.secure,
-        username: result.username,
-        fromEmail: result.fromEmail,
-        password: '',
-        submissionRecipients: (result.submissionRecipients || []).join('\n'),
-      });
-      smtpFormTouched.current = false;
-      setSmtpNotice('SMTP settings and submission recipients saved securely. Test the connection before relying on email delivery.');
-    } catch (err) {
-      setSmtpError(err instanceof Error ? err.message : 'Unable to save SMTP settings.');
-    } finally {
-      setSmtpSaving(false);
-    }
-  };
-
-  const testSmtpConnection = async () => {
-    setSmtpTesting(true);
-    setSmtpError('');
-    setSmtpNotice('');
-    try {
-      await referralApi('/api/admin/smtp-settings/test', { method: 'POST' });
-      setSmtpNotice('SMTP connection verified. No test email was sent.');
-    } catch (err) {
-      setSmtpError(err instanceof Error ? err.message : 'SMTP connection test failed.');
-    } finally {
-      setSmtpTesting(false);
-    }
-  };
 
   useEffect(() => {
     if (isSignedIn) void refresh();
@@ -579,7 +494,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
   const isWebsiteEmailsPage = activePage.label === 'Website Emails';
   const isFormSubmissionsPage = activePage.label === 'Form Submissions';
   const isCustomerApplicationsPage = activePage.label === 'Customer Applications';
-  const isSmtpSettingsPage = activePage.label === 'SMTP Settings';
+  const isAdminSettingsPage = activePage.label === 'Admin Settings';
   const isKeywordExplorerPage = activePage.label === 'Keyword Explorer';
   const isAdminMembersPage = activePage.label === 'Admin Members';
   const trackedLinkProfile = data.referrals.find((profile) => String(profile.id) === trackedLinkProfileId);
@@ -901,87 +816,7 @@ const ReferralAdminDashboardPage: React.FC = () => {
           </div>
         </section>}
 
-        {isSmtpSettingsPage && <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-            <div>
-              <h2 className="text-xl font-extrabold text-slate-950">Email delivery settings</h2>
-              <p className="mt-2 text-sm text-slate-600">Configure the SMTP connection used to deliver affiliate and order emails.</p>
-            </div>
-          </div>
-          {isSmtpSettingsPage && <div className="mt-5 rounded-xl border border-slate-200 p-4">
-            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
-              <div>
-                <h3 className="font-bold text-slate-900">SMTP delivery settings</h3>
-                <p className="mt-1 text-xs text-slate-600">
-                  {smtpSettings?.configured
-                    ? smtpSettings.source === 'admin' ? 'Using administrator-saved settings.' : 'Using the SMTP_URL environment setting.'
-                    : 'No SMTP connection is set up yet.'}
-                </p>
-              </div>
-              <span className="text-xs text-slate-500">Passwords are encrypted and never shown again.</span>
-            </div>
-            {smtpError && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{smtpError}</p>}
-            {smtpNotice && <p role="status" className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{smtpNotice}</p>}
-            <form onSubmit={saveSmtpSettings} className="mt-4 grid gap-4 sm:grid-cols-2">
-              <label className="block text-sm font-semibold text-slate-700">SMTP server
-                <input className={`${inputStyle} mt-2`} required maxLength={253} placeholder="mail.example.co.za" value={smtpForm.host} onChange={(event) => updateSmtpForm({ host: event.target.value })} />
-              </label>
-              <label className="block text-sm font-semibold text-slate-700">Port
-                <input className={`${inputStyle} mt-2`} required type="number" min="1" max="65535" step="1" value={smtpForm.port} onChange={(event) => updateSmtpForm({ port: event.target.value })} />
-              </label>
-              <label className="block text-sm font-semibold text-slate-700">Connection security
-                <select
-                  className={`${inputStyle} mt-2 bg-white text-slate-900`}
-                  value={smtpForm.secure ? 'ssl' : 'starttls'}
-                  onChange={(event) => updateSmtpForm({ secure: event.target.value === 'ssl' })}
-                >
-                  <option value="starttls">STARTTLS (commonly port 587)</option>
-                  <option value="ssl">TLS/SSL (commonly port 465)</option>
-                </select>
-              </label>
-              <label className="block text-sm font-semibold text-slate-700">SMTP username
-                <input className={`${inputStyle} mt-2`} required maxLength={254} autoComplete="username" value={smtpForm.username} onChange={(event) => updateSmtpForm({ username: event.target.value })} />
-              </label>
-              <label className="block text-sm font-semibold text-slate-700">Sender email address
-                <input className={`${inputStyle} mt-2`} type="email" maxLength={254} placeholder="Defaults to SMTP username" value={smtpForm.fromEmail} onChange={(event) => updateSmtpForm({ fromEmail: event.target.value })} />
-              </label>
-              <label className="block text-sm font-semibold text-slate-700">SMTP password
-                <input
-                  className={`${inputStyle} mt-2`}
-                  type="password"
-                  autoComplete="new-password"
-                  required={!smtpSettings?.passwordSaved}
-                  maxLength={512}
-                  value={smtpForm.password}
-                  onChange={(event) => updateSmtpForm({ password: event.target.value })}
-                />
-                <span className="mt-1 block text-xs font-normal text-slate-500">{smtpSettings?.passwordSaved ? 'Leave blank to keep the saved password.' : 'Enter the mailbox or app password.'}</span>
-              </label>
-              <label className="block text-sm font-semibold text-slate-700 sm:col-span-2">Submission recipient email addresses
-                <textarea
-                  className={`${inputStyle} mt-2 min-h-28`}
-                  rows={4}
-                  maxLength={6000}
-                  required
-                  placeholder={'info@iptone.co.za\nadmin@iptone.co.za'}
-                  value={smtpForm.submissionRecipients}
-                  onChange={(event) => updateSmtpForm({ submissionRecipients: event.target.value })}
-                  aria-describedby="smtp-submission-recipients-help"
-                />
-                <span id="smtp-submission-recipients-help" className="mt-1 block text-xs font-normal text-slate-500">
-                  With SMTP configured, each address receives website submissions, affiliate sign-ups and order notices. Without SMTP, existing Formspree fallbacks remain. Customer confirmations are sent separately.
-                </span>
-              </label>
-              <div className="flex flex-wrap items-end gap-3 sm:col-span-2">
-                <button type="submit" disabled={smtpSaving} className={buttonStyle}>{smtpSaving ? 'Saving…' : 'Save SMTP settings'}</button>
-                <button type="button" disabled={!smtpConfigured || smtpSaving || smtpTesting} onClick={() => void testSmtpConnection()} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
-                  {smtpTesting ? 'Testing…' : 'Test saved connection'}
-                </button>
-              </div>
-            </form>
-          </div>}
-        </section>}
-
+        {isAdminSettingsPage && <AdminSettingsPanel />}
         {isAffiliateEmailsPage && <AffiliateEmailTemplateManager smtpConfigured={smtpConfigured} />}
         {isOrderEmailsPage && <OrderEmailTemplateManager />}
         {isWebsiteEmailsPage && <WebsiteEmailTemplateManager />}

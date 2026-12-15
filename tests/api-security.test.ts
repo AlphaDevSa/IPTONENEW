@@ -78,6 +78,7 @@ test('public API allowlist preserves required website and sign-in endpoints', ()
 test('unknown and admin APIs reject unauthenticated visitors', () => {
   assert.equal(invoke(protectApiAccess, { originalUrl: '/api/unlisted' }).status, 401);
   assert.equal(invoke(protectApiAccess, { originalUrl: '/api/admin/referrals' }).status, 401);
+  assert.equal(invoke(protectApiAccess, { originalUrl: '/api/admin/whatsapp-settings' }).status, 401);
   assert.equal(invoke(protectApiAccess, { originalUrl: '/api/order-emails/admin' }).status, 401);
 });
 

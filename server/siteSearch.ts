@@ -28,7 +28,7 @@ const privatePaths = new Set([
   '/admin/order-emails',
   '/admin/website-emails',
   '/admin/submissions',
-  '/admin/smtp-settings',
+  '/admin/settings',
   '/referral/dashboard',
   '/sign-in',
   '/sign-up',

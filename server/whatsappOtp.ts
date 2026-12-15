@@ -3,13 +3,21 @@ import { Router, type Request, type Response } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { isValidTenDigitTelephone } from '../telephoneValidation';
 import { createRateLimiter } from './auth';
+import {
+  resolveWhatsAppBusinessConfig,
+  type WhatsAppBusinessConfig,
+} from './whatsappSettings';
 
 const OTP_LIFETIME_SECONDS = 5 * 60;
 const OTP_MAX_ATTEMPTS = 5;
 const PHONE_SEND_COOLDOWN_SECONDS = 60;
 const PHONE_SEND_HOURLY_LIMIT = 5;
 
-export type WhatsAppOtpSender = (localNumber: string, code: string) => Promise<void>;
+export type WhatsAppOtpSender = (
+  localNumber: string,
+  code: string,
+  config?: WhatsAppBusinessConfig | null,
+) => Promise<void>;
 
 type WhatsAppOtpRequest = Request & {
   body?: {
@@ -37,14 +45,18 @@ const safeEqualHex = (left: string, right: string) => {
   return leftBuffer.length === rightBuffer.length && crypto.timingSafeEqual(leftBuffer, rightBuffer);
 };
 
-export const buildWhatsAppOtpTemplatePayload = (recipient: string, code: string) => ({
+export const buildWhatsAppOtpTemplatePayload = (
+  recipient: string,
+  code: string,
+  config?: WhatsAppBusinessConfig | null,
+) => ({
   messaging_product: 'whatsapp',
   recipient_type: 'individual',
   to: recipient,
   type: 'template',
   template: {
-    name: process.env.WHATSAPP_OTP_TEMPLATE_NAME,
-    language: { code: process.env.WHATSAPP_OTP_TEMPLATE_LANGUAGE || 'en_US' },
+    name: config?.templateName || process.env.WHATSAPP_OTP_TEMPLATE_NAME,
+    language: { code: config?.templateLanguage || process.env.WHATSAPP_OTP_TEMPLATE_LANGUAGE || 'en_US' },
     components: [{
       type: 'body',
       parameters: [{ type: 'text', text: code }],
@@ -52,32 +64,22 @@ export const buildWhatsAppOtpTemplatePayload = (recipient: string, code: string)
   },
 });
 
-export const sendWhatsAppAuthenticationCode: WhatsAppOtpSender = async (localNumber, code) => {
-  const accessToken = process.env.WHATSAPP_ACCESS_TOKEN;
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
-  const templateName = process.env.WHATSAPP_OTP_TEMPLATE_NAME;
-  const apiVersion = process.env.WHATSAPP_GRAPH_API_VERSION || 'v23.0';
-
-  if (!accessToken || !phoneNumberId || !templateName) {
+export const sendWhatsAppAuthenticationCode: WhatsAppOtpSender = async (localNumber, code, config) => {
+  if (!config) {
     const error = new Error('WhatsApp Cloud API is not configured.');
-    error.name = 'WhatsAppConfigurationError';
-    throw error;
-  }
-  if (!/^v\d+\.\d+$/.test(apiVersion)) {
-    const error = new Error('WhatsApp Graph API version is invalid.');
     error.name = 'WhatsAppConfigurationError';
     throw error;
   }
 
   const recipient = `27${localNumber.slice(1)}`;
-  const response = await fetch(`https://graph.facebook.com/${apiVersion}/${encodeURIComponent(phoneNumberId)}/messages`, {
+  const response = await fetch(`https://graph.facebook.com/${config.apiVersion}/${encodeURIComponent(config.phoneNumberId)}/messages`, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${accessToken}`,
+      Authorization: `Bearer ${config.accessToken}`,
       'Content-Type': 'application/json',
       Accept: 'application/json',
     },
-    body: JSON.stringify(buildWhatsAppOtpTemplatePayload(recipient, code)),
+    body: JSON.stringify(buildWhatsAppOtpTemplatePayload(recipient, code, config)),
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) {
@@ -124,9 +126,13 @@ export async function consumeVerifiedWhatsAppNumber(
 
 export function createWhatsAppOtpRouter(
   pool: Pool,
-  sendCode: WhatsAppOtpSender = sendWhatsAppAuthenticationCode,
+  sendCode?: WhatsAppOtpSender,
 ) {
   const router = Router();
+  const send = sendCode || (async (localNumber: string, code: string) => {
+    const config = await resolveWhatsAppBusinessConfig(pool);
+    await sendWhatsAppAuthenticationCode(localNumber, code, config);
+  });
   const limitOtpSend = createRateLimiter('public-whatsapp-otp-send', 5, 10 * 60 * 1000);
   const limitOtpVerify = createRateLimiter('public-whatsapp-otp-verify', 12, 10 * 60 * 1000);
 
@@ -176,7 +182,7 @@ export function createWhatsAppOtpRouter(
       );
 
       try {
-        await sendCode(localNumber, code);
+        await send(localNumber, code);
       } catch (error) {
         await pool.query(
           `UPDATE whatsapp_otp_challenges SET status = 'failed', code_hash = NULL WHERE id = $1`,

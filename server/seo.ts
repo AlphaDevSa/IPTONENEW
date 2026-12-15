@@ -32,6 +32,7 @@ const PRIVATE_PATHS = new Set([
   '/admin/order-emails',
   '/admin/website-emails',
   '/admin/submissions',
+  '/admin/settings',
   '/admin/smtp-settings',
   '/admin/keyword-explorer',
   '/admin/members',
@@ -63,7 +64,8 @@ const REDIRECTS: Record<string, string> = {
   '/admin/affiliate-dashboard/affiliate-emails': '/admin/affiliate-emails',
   '/admin/affiliate-dashboard/order-emails': '/admin/order-emails',
   '/admin/affiliate-dashboard/submissions': '/admin/submissions',
-  '/admin/affiliate-dashboard/smtp-settings': '/admin/smtp-settings',
+  '/admin/smtp-settings': '/admin/settings?tab=smtp',
+  '/admin/affiliate-dashboard/smtp-settings': '/admin/settings?tab=smtp',
 };
 const CITY_LANDING_PAGES = landlineCityPages.map((city) => city.slug);
 const CITY_LABELS: Record<string, string> = Object.fromEntries(

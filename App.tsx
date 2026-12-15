@@ -369,10 +369,10 @@ export const pageMetadata: { [key: string]: { title: string; description: string
     description: 'Review submitted IPT One website enquiries, orders and affiliate sign-ups.',
     keywords: 'IPT One form submissions',
   },
-  '/admin/smtp-settings': {
-    title: 'SMTP Settings | IPT One Admin',
-    description: 'Configure email delivery for IPT One affiliate and order notifications.',
-    keywords: 'IPT One SMTP settings',
+  '/admin/settings': {
+    title: 'Admin Settings | IPT One Admin',
+    description: 'Configure WhatsApp Business and SMTP delivery for IPT One.',
+    keywords: 'IPT One admin settings, WhatsApp Business, SMTP',
   },
   '/admin/keyword-explorer': {
     title: 'Keyword Explorer | IPT One Admin',
@@ -502,7 +502,8 @@ export const routeComponents: { [key: string]: React.LazyExoticComponent<React.C
   '/admin/order-emails': ReferralAdminDashboardPage,
   '/admin/website-emails': ReferralAdminDashboardPage,
   '/admin/submissions': ReferralAdminDashboardPage,
-  '/admin/smtp-settings': ReferralAdminDashboardPage,
+  '/admin/settings': ReferralAdminDashboardPage,
+  '/admin/smtp-settings': () => <Navigate to="/admin/settings?tab=smtp" replace />,
   '/admin/keyword-explorer': ReferralAdminDashboardPage,
   '/admin/members': ReferralAdminDashboardPage,
   '/admin/customer-applications': ReferralAdminDashboardPage,
@@ -512,7 +513,7 @@ export const routeComponents: { [key: string]: React.LazyExoticComponent<React.C
   '/admin/affiliate-dashboard/affiliate-emails': () => <Navigate to="/admin/affiliate-emails" replace />,
   '/admin/affiliate-dashboard/order-emails': () => <Navigate to="/admin/order-emails" replace />,
   '/admin/affiliate-dashboard/submissions': () => <Navigate to="/admin/submissions" replace />,
-  '/admin/affiliate-dashboard/smtp-settings': () => <Navigate to="/admin/smtp-settings" replace />,
+  '/admin/affiliate-dashboard/smtp-settings': () => <Navigate to="/admin/settings?tab=smtp" replace />,
   '/referral/dashboard': ReferralDashboardPage,
   '/sign-in': ReferralSignInPage,
   '/sign-up': ReferralSignUpPage,
@@ -786,7 +787,7 @@ export default function App() {
       map.set('/admin/order-emails', 'Order Emails');
       map.set('/admin/website-emails', 'Website Emails');
       map.set('/admin/submissions', 'Form Submissions');
-      map.set('/admin/smtp-settings', 'SMTP Settings');
+      map.set('/admin/settings', 'Admin Settings');
       map.set('/admin/members', 'Admin Members');
       map.set('/admin/customer-applications', 'Customer Applications');
       map.set('/privacy-policy', 'Privacy Policy');

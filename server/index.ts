@@ -20,6 +20,7 @@ import { createKeywordClustersRouter } from './keywordClusters';
 import { createSeoMetadataRouter } from './seoMetadata';
 import { createSiteSearchRouter } from './siteSearch';
 import { createWhatsAppOtpRouter } from './whatsappOtp';
+import { createAdminWhatsAppSettingsRouter } from './whatsappSettings';
 import { createAdminReferralCommissionRouter } from './referralCommissions';
 import { createAdminMembersRouter } from './adminMembers';
 import {
@@ -118,6 +119,7 @@ app.use('/api/admin/email-templates', createAdminEmailRouter(pool));
 app.use('/api/admin/members', createAdminMembersRouter(pool));
 app.use('/api/admin/submission-email-templates', createAdminSubmissionEmailRouter(pool));
 app.use('/api/admin/smtp-settings', createAdminSmtpSettingsRouter(pool));
+app.use('/api/admin/whatsapp-settings', createAdminWhatsAppSettingsRouter(pool));
 app.use('/api/form-submissions', createFormSubmissionRouter(pool));
 app.use('/api/admin/form-submissions', createAdminFormSubmissionRouter(pool));
 app.use('/api/customer-applications', createCustomerApplicationRouter(
