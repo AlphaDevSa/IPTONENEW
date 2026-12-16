@@ -21,6 +21,10 @@ const markVisibleFieldsRequired = (event: Event) => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement) || !form.matches(PUBLIC_FORM_SELECTOR)) return;
 
+  markFormFieldsRequired(form);
+};
+
+const markFormFieldsRequired = (form: HTMLFormElement) => {
   const controls = Array.from(form.querySelectorAll<HTMLElement>('input, select, textarea'))
     .filter(visibleFormControl);
   controls.forEach((control) => {
@@ -30,8 +34,23 @@ const markVisibleFieldsRequired = (event: Event) => {
 
 const PublicRequiredFieldsGuard = () => {
   useEffect(() => {
+    const markAllPublicForms = () => {
+      document.querySelectorAll<HTMLFormElement>(PUBLIC_FORM_SELECTOR).forEach(markFormFieldsRequired);
+    };
+    markAllPublicForms();
+
+    const observer = new MutationObserver(() => markAllPublicForms());
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class', 'hidden', 'style', 'type'],
+    });
     document.addEventListener('submit', markVisibleFieldsRequired, true);
-    return () => document.removeEventListener('submit', markVisibleFieldsRequired, true);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('submit', markVisibleFieldsRequired, true);
+    };
   }, []);
 
   return null;

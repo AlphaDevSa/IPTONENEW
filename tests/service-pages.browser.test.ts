@@ -760,6 +760,43 @@ test('MobiContact keeps number totals and submitted fields in sync when switchin
   }
 });
 
+test('required-fields guard covers enquiry forms and dynamically opened order modals', { timeout: 60_000 }, async () => {
+  const page = await openPage('/services/call-center-solutions');
+  try {
+    await page.waitForFunction(() => {
+      const form = document.querySelector('form[data-require-all-fields]');
+      return Boolean(form && [...form.querySelectorAll('input, select, textarea')].some((control) => (control as HTMLElement).getClientRects().length));
+    });
+    const enquiryMissingRequired = await page.locator('form[data-require-all-fields]').first().evaluate((form) => (
+      [...form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea')]
+        .filter((control) => control.type !== 'hidden' && control.getClientRects().length > 0 && !control.required)
+        .map((control) => control.name || control.id || control.type)
+    ));
+    assert.deepEqual(enquiryMissingRequired, []);
+  } finally {
+    await page.close();
+  }
+
+  const orderPage = await openPage('/services/hosted-pbx/vodia');
+  try {
+    await orderPage.getByRole('button', { name: 'Sign Up Now' }).first().click();
+    const form = orderPage.locator('#vodia-signup-modal form[action="/api/order-emails/no-script"]');
+    await form.waitFor({ state: 'visible' });
+    await orderPage.waitForFunction(() => {
+      const form = document.querySelector('#vodia-signup-modal form[action="/api/order-emails/no-script"]');
+      return Boolean(form && [...form.querySelectorAll('input, select, textarea')].some((control) => (control as HTMLElement).getClientRects().length));
+    });
+    const orderMissingRequired = await form.evaluate((element) => (
+      [...element.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea')]
+        .filter((control) => control.type !== 'hidden' && control.getClientRects().length > 0 && !control.required)
+        .map((control) => control.name || control.id || control.type)
+    ));
+    assert.deepEqual(orderMissingRequired, []);
+  } finally {
+    await orderPage.close();
+  }
+});
+
 test('MobiContact clears an invalid number error after removing that row', { timeout: 60_000 }, async () => {
   const page = await openPage('/services/call-center-solutions');
   let submitted: Record<string, unknown> | null = null;
@@ -2194,7 +2231,7 @@ test('wholesale WhatsApp buttons retain their prefilled messages', { timeout: 60
         await form.locator('#contactName').fill('WhatsApp Browser Check');
         await form.locator('#email').fill('whatsapp@example.test');
         await form.locator('#phone').fill('0105550100');
-        await form.locator('#whatsappNumber').fill('0836000152');
+        await form.locator('[name="whatsapp_number"]').fill('0836000152');
         await form.locator('#website').fill('https://example.test');
         await chooseFirstNativeOption(form.locator('#monthlyMinutes'));
         await form.locator('#businessDescription').fill('Checking the personalized WhatsApp link.');
@@ -2272,7 +2309,7 @@ test('wholesale application, demo, and rate sheet submit without JavaScript', { 
         await form.locator('#contactName').fill('No JavaScript Applicant');
         await form.locator('#email').fill('no-js@example.test');
         await form.locator('#phone').fill('0105550100');
-        await form.locator('#whatsappNumber').fill('0836000152');
+        await form.locator('[name="whatsapp_number"]').fill('0836000152');
         await form.locator('#website').fill('https://example.test');
         await chooseFirstNativeOption(form.locator('#monthlyMinutes'));
         await form.locator('#businessDescription').fill('Wholesale application submitted with JavaScript disabled.');

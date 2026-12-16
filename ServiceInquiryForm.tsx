@@ -200,7 +200,8 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
         `*Name:* ${formData.name}\n` +
         `*Company:* ${formData.company}\n` +
         `*Email:* ${formData.email}\n` +
-        `*Phone:* ${formData.phone}\n`;
+        `*Phone:* ${formData.phone}\n` +
+        `*WhatsApp:* ${formData.whatsapp_number}\n`;
 
     if (includeAddressFields) {
         text += `*Coverage Address:* ${[
