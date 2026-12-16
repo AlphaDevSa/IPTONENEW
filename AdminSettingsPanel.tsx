@@ -379,6 +379,9 @@ export default function AdminSettingsPanel() {
                     <p className="mt-1 max-w-2xl text-sm leading-6 text-[#647b75]">
                       Connect Meta’s Graph API for authentication messages. Use a Meta-approved authentication template with one body text placeholder for the OTP.
                     </p>
+                    <p className="mt-2 max-w-2xl text-sm leading-6 text-[#647b75]">
+                      Customers must provide a WhatsApp number with every order. OTP verification becomes required only after valid WhatsApp Business details are saved here.
+                    </p>
                   </div>
                   <ProviderStatus settings={whatsAppSettings} />
                 </div>

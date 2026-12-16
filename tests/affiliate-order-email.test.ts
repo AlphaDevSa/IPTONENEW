@@ -19,6 +19,7 @@ test('verified affiliate order details go to admin but never to the customer ema
   const savedSubmissions: Record<string, string>[] = [];
   const attributionValues: unknown[][] = [];
   const sent: Array<{ to: string; html: string }> = [];
+  let verificationChecks = 0;
   const pool = {
     query: async (sql: string, values?: unknown[]) => {
       if (sql.includes('FROM referral_profiles')) {
@@ -62,7 +63,12 @@ test('verified affiliate order details go to admin but never to the customer ema
 
   const app = express();
   app.use(express.json());
-  app.use('/api/order-emails', createOrderEmailRouter(pool, createTestTransport, async () => true));
+  app.use('/api/order-emails', createOrderEmailRouter(
+    pool,
+    createTestTransport,
+    async () => { verificationChecks += 1; return true; },
+    async () => false,
+  ));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
@@ -89,11 +95,11 @@ test('verified affiliate order details go to admin but never to the customer ema
           affiliate_name: 'Forged Name',
           affiliate_email: 'forged@example.test',
         },
-        whatsappVerificationToken: 'a'.repeat(43),
       }),
     });
 
     assert.equal(response.status, 200);
+    assert.equal(verificationChecks, 0);
     const salesEmail = sent.find((message) => message.to === 'sales@example.test');
     const customerEmail = sent.find((message) => message.to === 'customer@example.test');
     assert.ok(salesEmail);

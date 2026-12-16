@@ -1104,6 +1104,13 @@ test('landline number order supports shared number setup and submits the selecte
     900,
     false,
     async (currentPage) => {
+      await currentPage.route('**/api/whatsapp-otp/status', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ otpRequired: true }),
+        });
+      });
       await currentPage.route('**/api/whatsapp-otp/send', async (route) => {
         whatsappRequests.push({ path: 'send', body: JSON.parse(route.request().postData() || '{}') });
         await route.fulfill({
@@ -1128,6 +1135,11 @@ test('landline number order supports shared number setup and submits the selecte
     false,
   );
   const submissions = await mockSuccessfulFormspree(page);
+  const orderRequests: Record<string, unknown>[] = [];
+  await page.route('**/api/order-emails/submit', async (route) => {
+    orderRequests.push(JSON.parse(route.request().postData() || '{}') as Record<string, unknown>);
+    await route.fallback();
+  });
   try {
     const form = page.locator('#order-section form');
     await form.waitFor({ state: 'visible' });
@@ -1159,6 +1171,7 @@ test('landline number order supports shared number setup and submits the selecte
     assert.deepEqual(whatsappRequests.map(({ path }) => path), ['send', 'verify']);
     assert.equal(whatsappRequests[0].body.phoneNumber, '0105550100');
     assert.equal(whatsappRequests[1].body.code, '123456');
+    assert.equal(orderRequests[0].whatsappVerificationToken, 'test-whatsapp-verification-token-000000000000');
     assert.equal(submissions.length, 1);
     assert.equal(submissions[0].whatsapp_number, '0836000152');
     assert.equal(submissions[0].area_code, areaCode);
@@ -1166,6 +1179,68 @@ test('landline number order supports shared number setup and submits the selecte
     assert.equal(submissions[0].numberRental, 'Monthly Rental - R49 pm');
     assert.equal(submissions[0].minuteBundle, '250 minutes');
     assert.equal(submissions[0].total_due_now, 'R148.00');
+  } finally {
+    await page.close();
+  }
+});
+
+test('landline number order collects WhatsApp number without OTP before Admin setup', { timeout: 60_000 }, async () => {
+  const whatsappRequests: string[] = [];
+  const page = await openPage(
+    '/services/landline-numbers',
+    [],
+    true,
+    1280,
+    900,
+    false,
+    async (currentPage) => {
+      await currentPage.route('**/api/whatsapp-otp/status', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ otpRequired: false }),
+        });
+      });
+      for (const path of ['send', 'verify']) {
+        await currentPage.route(`**/api/whatsapp-otp/${path}`, async (route) => {
+          whatsappRequests.push(path);
+          await route.fulfill({ status: 500, body: 'OTP should not be requested' });
+        });
+      }
+    },
+    false,
+  );
+  const submissions = await mockSuccessfulFormspree(page);
+  const orderRequests: Record<string, unknown>[] = [];
+  await page.route('**/api/order-emails/submit', async (route) => {
+    orderRequests.push(JSON.parse(route.request().postData() || '{}') as Record<string, unknown>);
+    await route.fallback();
+  });
+  try {
+    const form = page.locator('#order-section form');
+    await form.waitFor({ state: 'visible' });
+    await form.locator('#landline-numbers-area-code').selectOption('010');
+    await chooseCustomOption(page, form.locator('#numberRental'), 'Monthly Rental (R49/pm)');
+    await chooseCustomOption(page, form.locator('#minuteBundle'), '250 minutes - R99 pm');
+    await form.locator('#name').fill('Landline Without OTP Browser Check');
+    await form.locator('#company').fill('Automated Test Company');
+    await form.locator('#email').fill('landline-no-otp@example.test');
+    await form.locator('#contactNumber').fill('0105550100');
+    await form.locator('#terms').check();
+    await form.getByRole('button', { name: 'Complete Sign Up', exact: true }).click();
+
+    const numberDialog = page.getByRole('dialog', { name: 'Enter your WhatsApp number' });
+    await numberDialog.waitFor({ state: 'visible' });
+    const whatsappInput = numberDialog.locator('#order-whatsapp-number');
+    assert.equal(await whatsappInput.getAttribute('required'), '');
+    await whatsappInput.fill('0836000152');
+    await numberDialog.getByRole('button', { name: 'Continue with WhatsApp number' }).click();
+
+    await page.getByRole('heading', { name: 'Application Received!', exact: true }).waitFor({ state: 'visible' });
+    assert.deepEqual(whatsappRequests, []);
+    assert.equal(submissions.length, 1);
+    assert.equal(submissions[0].whatsapp_number, '0836000152');
+    assert.equal('whatsappVerificationToken' in orderRequests[0], false);
   } finally {
     await page.close();
   }
@@ -2675,7 +2750,7 @@ for (const product of hostedPbxPages) {
 }
 
 for (const product of hostedPbxPages) {
-  test(`${product.path} blocks no-JavaScript orders that cannot complete WhatsApp verification`, { timeout: 45_000 }, async () => {
+  test(`${product.path} requires JavaScript to submit an order`, { timeout: 45_000 }, async () => {
     const page = await openPage(product.path, [], false);
 
     try {
@@ -2720,7 +2795,7 @@ for (const product of hostedPbxPages) {
       await form.locator('button[type="submit"]').click();
       const response = await rejectedResponse;
       assert.equal(response.status(), 405);
-      await page.getByRole('heading', { name: 'WhatsApp verification is required', exact: true }).waitFor({ state: 'visible' });
+      await page.getByRole('heading', { name: 'JavaScript is required to submit this order', exact: true }).waitFor({ state: 'visible' });
       await page.getByText('Your order was not submitted.', { exact: false }).waitFor({ state: 'visible' });
       assert.equal(await page.getByRole('heading', { name: 'Thank you — we received your request.', exact: true }).count(), 0);
     } finally {

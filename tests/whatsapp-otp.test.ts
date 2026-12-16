@@ -167,7 +167,7 @@ test('WhatsApp OTP is rate-limited, verified, and consumed once', async () => {
   app.use('/api/whatsapp-otp', createWhatsAppOtpRouter(pool, async (number, code) => {
     assert.equal(number, '0836000152');
     sentCode = code;
-  }));
+  }, async () => true));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
@@ -213,5 +213,32 @@ test('WhatsApp OTP is rate-limited, verified, and consumed once', async () => {
     await once(server, 'close');
     if (originalSessionSecret === undefined) delete process.env.SESSION_SECRET;
     else process.env.SESSION_SECRET = originalSessionSecret;
+  }
+});
+
+test('WhatsApp OTP stays disabled until Admin Settings contains valid credentials', async () => {
+  const pool = createMemoryPool();
+  let sent = false;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/whatsapp-otp', createWhatsAppOtpRouter(pool, async () => { sent = true; }));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const status = await fetch(`${baseUrl}/api/whatsapp-otp/status`);
+    assert.equal(status.status, 200);
+    assert.deepEqual(await status.json(), { otpRequired: false });
+
+    const send = await postJson(baseUrl, '/api/whatsapp-otp/send', { phoneNumber: '0836000152' });
+    assert.equal(send.status, 409);
+    assert.equal((await send.json()).code, 'whatsapp_otp_not_enabled');
+    assert.equal(sent, false);
+  } finally {
+    server.close();
+    await once(server, 'close');
   }
 });

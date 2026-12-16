@@ -24,6 +24,7 @@ import {
   verifiedAffiliateOrderFields,
 } from './affiliateOrderTracking';
 import { consumeVerifiedWhatsAppNumber } from './whatsappOtp';
+import { isWhatsAppOtpConfiguredInAdmin } from './whatsappSettings';
 import {
   createSmtpTransporter,
   emailPattern,
@@ -610,6 +611,7 @@ export function createOrderEmailRouter(
   pool: Pool,
   createTransporter: typeof createSmtpTransporter = createSmtpTransporter,
   verifyWhatsAppNumber: typeof consumeVerifiedWhatsAppNumber = consumeVerifiedWhatsAppNumber,
+  isWhatsAppVerificationRequired: () => Promise<boolean> = () => isWhatsAppOtpConfiguredInAdmin(pool),
 ) {
   const router = Router();
   const limitOrderSubmission = createRateLimiter('public-order-email', 20, 10 * 60 * 1000);
@@ -617,7 +619,7 @@ export function createOrderEmailRouter(
   router.post('/no-script', (_request, response) => response
     .status(405)
     .type('html')
-    .send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JavaScript required | IPT One</title><body style="font-family:Arial,sans-serif;margin:0;background:#f3f6fb;color:#172033"><main style="max-width:600px;margin:10vh auto;padding:32px;background:#fff;border:1px solid #dbe3ef;border-radius:16px"><h1>WhatsApp verification is required</h1><p>Your order was not submitted. Enable JavaScript, return to the order form, and verify your WhatsApp number before submitting.</p><a href="https://iptone.co.za" style="color:#07539b;font-weight:bold">Return to IPT One</a></main></body></html>`));
+    .send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JavaScript required | IPT One</title><body style="font-family:Arial,sans-serif;margin:0;background:#f3f6fb;color:#172033"><main style="max-width:600px;margin:10vh auto;padding:32px;background:#fff;border:1px solid #dbe3ef;border-radius:16px"><h1>JavaScript is required to submit this order</h1><p>Your order was not submitted. Enable JavaScript, return to the order form, and provide your required WhatsApp number. OTP verification will only be requested after IPT One enables it in Admin Settings.</p><a href="https://iptone.co.za" style="color:#07539b;font-weight:bold">Return to IPT One</a></main></body></html>`));
 
   router.post('/submit', limitOrderSubmission, async (request, response) => {
     const input = orderEmailInput(request.body || {});
@@ -625,22 +627,25 @@ export function createOrderEmailRouter(
     const verificationToken = typeof request.body?.whatsappVerificationToken === 'string'
       ? request.body.whatsappVerificationToken.trim()
       : '';
-    if (!/^[A-Za-z0-9_-]{40,64}$/.test(verificationToken)) {
-      return response.status(403).json({
-        code: 'whatsapp_verification_required',
-        error: 'Verify the WhatsApp number before submitting this order.',
-      });
-    }
 
     let transporter: ReturnType<typeof nodemailer.createTransport> | undefined;
     let submission: Awaited<ReturnType<typeof recordFormSubmission>> | null = null;
     try {
-      const phoneVerified = await verifyWhatsAppNumber(pool, input.fields.whatsapp_number, verificationToken);
-      if (!phoneVerified) {
-        return response.status(403).json({
-          code: 'whatsapp_verification_required',
-          error: 'Verify the WhatsApp number before submitting this order.',
-        });
+      const otpRequired = await isWhatsAppVerificationRequired();
+      if (otpRequired) {
+        if (!/^[A-Za-z0-9_-]{40,64}$/.test(verificationToken)) {
+          return response.status(403).json({
+            code: 'whatsapp_verification_required',
+            error: 'Verify the WhatsApp number before submitting this order.',
+          });
+        }
+        const phoneVerified = await verifyWhatsAppNumber(pool, input.fields.whatsapp_number, verificationToken);
+        if (!phoneVerified) {
+          return response.status(403).json({
+            code: 'whatsapp_verification_required',
+            error: 'Verify the WhatsApp number before submitting this order.',
+          });
+        }
       }
       const formLabel = orderEmailCatalog.find((entry) => entry.key === input.formKey)!.label;
       const sourcePath = sourcePathFor(request);

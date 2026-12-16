@@ -77,8 +77,8 @@ export async function submitOrderEmail(
   const verification = await requestOrderWhatsAppVerification(fields);
   if (!verification) {
     return new Response(JSON.stringify({
-      error: 'WhatsApp verification is required before submitting this order.',
-      code: 'whatsapp_verification_required',
+      error: 'A WhatsApp number is required before submitting this order.',
+      code: 'whatsapp_number_required',
     }), { status: 400, headers: { 'Content-Type': 'application/json' } });
   }
   const attributedFields = {
@@ -95,7 +95,9 @@ export async function submitOrderEmail(
     body: JSON.stringify({
       formKey,
       fields: attributedFields,
-      whatsappVerificationToken: verification.verificationToken,
+      ...(verification.verificationToken
+        ? { whatsappVerificationToken: verification.verificationToken }
+        : {}),
     }),
   });
 

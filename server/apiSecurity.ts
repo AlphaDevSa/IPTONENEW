@@ -14,6 +14,7 @@ const publicApiRoutes = new Set([
   'POST /order-emails/no-script',
   'POST /whatsapp-otp/send',
   'POST /whatsapp-otp/verify',
+  'GET /whatsapp-otp/status',
   'POST /customer-applications/verify',
   'POST /customer-applications/replacement',
   'POST /customer-applications/submit',

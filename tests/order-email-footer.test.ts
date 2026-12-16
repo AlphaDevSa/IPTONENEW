@@ -133,7 +133,7 @@ test('saved sales templates without the fields placeholder still include submitt
 
   const app = express();
   app.use(express.json());
-  app.use('/api/order-emails', createOrderEmailRouter(pool, createTestTransport, async () => true));
+  app.use('/api/order-emails', createOrderEmailRouter(pool, createTestTransport, async () => true, async () => true));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
@@ -284,7 +284,7 @@ test('order endpoint delivers validated new-number details to sales and customer
 
   const app = express();
   app.use(express.json());
-  app.use('/api/order-emails', createOrderEmailRouter(pool, createTestTransport, async () => true));
+  app.use('/api/order-emails', createOrderEmailRouter(pool, createTestTransport, async () => true, async () => true));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
@@ -379,7 +379,7 @@ test('order endpoint delivers validated multi-number port details to both email 
 
   const app = express();
   app.use(express.json());
-  app.use('/api/order-emails', createOrderEmailRouter(pool, createTestTransport, async () => true));
+  app.use('/api/order-emails', createOrderEmailRouter(pool, createTestTransport, async () => true, async () => true));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();

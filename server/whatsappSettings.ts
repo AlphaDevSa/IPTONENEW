@@ -81,6 +81,27 @@ const getStoredWhatsAppConfig = async (pool: Pool): Promise<ResolvedWhatsAppBusi
   return row ? { ...decryptWhatsAppBusinessSettings(row.encrypted_payload), source: 'admin' } : null;
 };
 
+export const isWhatsAppOtpConfiguredInAdmin = async (pool: Pool) => {
+  let payload: string | undefined;
+  try {
+    const result = await pool.query<{ encrypted_payload: string }>(
+      'SELECT encrypted_payload FROM whatsapp_business_settings WHERE id = 1',
+    );
+    payload = result.rows[0]?.encrypted_payload;
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === '42P01') {
+      return false;
+    }
+    throw error;
+  }
+  if (!payload) return false;
+  try {
+    return isValidWhatsAppBusinessConfig(decryptWhatsAppBusinessSettings(payload));
+  } catch {
+    return false;
+  }
+};
+
 export const resolveWhatsAppBusinessConfig = async (pool: Pool): Promise<ResolvedWhatsAppBusinessConfig | null> =>
   (await getStoredWhatsAppConfig(pool)) || getEnvironmentWhatsAppConfig();
 

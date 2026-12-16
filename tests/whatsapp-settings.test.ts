@@ -8,7 +8,7 @@ import {
   createAdminWhatsAppSettingsRouter,
   resolveWhatsAppBusinessConfig,
 } from '../server/whatsappSettings';
-import { sendWhatsAppAuthenticationCode } from '../server/whatsappOtp';
+import { createWhatsAppOtpRouter, sendWhatsAppAuthenticationCode } from '../server/whatsappOtp';
 
 const createMemoryPool = () => {
   let encryptedPayload = '';
@@ -45,21 +45,30 @@ const startAdminSettingsServer = async (
     next();
   });
   app.use('/api/admin/whatsapp-settings', createAdminWhatsAppSettingsRouter(pool, graphFetch));
+  app.use('/api/whatsapp-otp', createWhatsAppOtpRouter(pool));
   const server = app.listen(0);
   await once(server, 'listening');
   const address = server.address();
   assert.ok(address && typeof address === 'object');
-  return { server, url: `http://127.0.0.1:${address.port}/api/admin/whatsapp-settings` };
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  return {
+    server,
+    url: `${baseUrl}/api/admin/whatsapp-settings`,
+    otpStatusUrl: `${baseUrl}/api/whatsapp-otp/status`,
+  };
 };
 
 test('admin WhatsApp settings persist encrypted and never return the access token', async () => {
   const originalSecret = process.env.SESSION_SECRET;
   process.env.SESSION_SECRET = 'whatsapp-settings-test-secret';
   const { pool, readEncrypted } = createMemoryPool();
-  const { server, url } = await startAdminSettingsServer(pool);
+  const { server, url, otpStatusUrl } = await startAdminSettingsServer(pool);
   const accessToken = 'EAAtestAccessTokenThatIsLongEnough12345';
 
   try {
+    const beforeSaveStatus = await fetch(otpStatusUrl);
+    assert.deepEqual(await beforeSaveStatus.json(), { otpRequired: false });
+
     const save = await fetch(url, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -89,6 +98,8 @@ test('admin WhatsApp settings persist encrypted and never return the access toke
     assert.equal(loaded.templateLanguage, 'en_US');
     assert.equal('accessToken' in loaded, false);
     assert.equal(JSON.stringify(loaded).includes(accessToken), false);
+    const afterSaveStatus = await fetch(otpStatusUrl);
+    assert.deepEqual(await afterSaveStatus.json(), { otpRequired: true });
   } finally {
     server.close();
     await once(server, 'close');

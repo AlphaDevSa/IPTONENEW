@@ -38,7 +38,12 @@ test('landline order requires a valid WhatsApp number', () => {
 test('order-email API rejects invalid contact and ported telephone numbers before delivery', async () => {
   const app = express();
   app.use(express.json());
-  app.use('/api/order-emails', createOrderEmailRouter({} as Pool));
+  app.use('/api/order-emails', createOrderEmailRouter(
+    {} as Pool,
+    undefined,
+    undefined,
+    async () => true,
+  ));
   app.use('/api/form-submissions', createFormSubmissionRouter({} as Pool));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -164,7 +169,9 @@ test('order-email API rejects invalid contact and ported telephone numbers befor
       body: 'email=customer%40example.test',
     });
     assert.equal(noScriptOrder.status, 405);
-    assert.match(await noScriptOrder.text(), /WhatsApp verification is required/i);
+    const noScriptMessage = await noScriptOrder.text();
+    assert.match(noScriptMessage, /JavaScript is required to submit this order/i);
+    assert.match(noScriptMessage, /provide your required WhatsApp number/i);
   } finally {
     server.close();
     await once(server, 'close');

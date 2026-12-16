@@ -26,6 +26,8 @@ const WhatsAppOrderVerification: React.FC = () => {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [challengeId, setChallengeId] = useState('');
   const [code, setCode] = useState('');
+  const [otpRequired, setOtpRequired] = useState(false);
+  const [checkingOtpSetup, setCheckingOtpSetup] = useState(false);
   const [step, setStep] = useState<'phone' | 'code'>('phone');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -41,6 +43,8 @@ const WhatsAppOrderVerification: React.FC = () => {
     setPhoneNumber('');
     setChallengeId('');
     setCode('');
+    setOtpRequired(false);
+    setCheckingOtpSetup(false);
     setStep('phone');
     setBusy(false);
     setError('');
@@ -65,6 +69,23 @@ const WhatsAppOrderVerification: React.FC = () => {
       setCode('');
       setStep('phone');
       setError('');
+      setOtpRequired(false);
+      setCheckingOtpSetup(true);
+      void (async () => {
+        try {
+          const response = await fetch('/api/whatsapp-otp/status', {
+            headers: { Accept: 'application/json' },
+          });
+          const payload = await parseJson(response);
+          if (resolverRef.current === detail.resolve) {
+            setOtpRequired(response.ok && payload.otpRequired === true);
+          }
+        } catch {
+          if (resolverRef.current === detail.resolve) setOtpRequired(false);
+        } finally {
+          if (resolverRef.current === detail.resolve) setCheckingOtpSetup(false);
+        }
+      })();
     };
     window.addEventListener(ORDER_WHATSAPP_VERIFICATION_EVENT, handleRequest);
     return () => {
@@ -79,6 +100,10 @@ const WhatsAppOrderVerification: React.FC = () => {
     const normalizedNumber = localDigits(phoneNumber);
     if (!isValidTenDigitTelephone(phoneNumber) || !normalizedNumber.startsWith('0')) {
       setError('Enter a South African WhatsApp number using 10 local digits, starting with 0.');
+      return;
+    }
+    if (!otpRequired) {
+      finish({ whatsappNumber: normalizedNumber, verificationToken: '' });
       return;
     }
 
@@ -145,7 +170,7 @@ const WhatsAppOrderVerification: React.FC = () => {
 
   return (
     <Modal
-      title="Verify your WhatsApp number"
+      title={otpRequired || checkingOtpSetup ? 'Verify your WhatsApp number' : 'Enter your WhatsApp number'}
       onClose={() => finish(null)}
       isOpen
       maxWidth="max-w-lg"
@@ -153,7 +178,9 @@ const WhatsAppOrderVerification: React.FC = () => {
     >
       <div className="space-y-5">
         <p className="text-sm leading-6 text-gray-600">
-          Verify a WhatsApp number before we submit your order. We will include this number with your order details.
+          {otpRequired
+            ? 'Verify a WhatsApp number before we submit your order. We will include this number with your order details.'
+            : 'Enter the WhatsApp number you want included with your order.'}
         </p>
         {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
         {step === 'phone' ? (
@@ -181,8 +208,14 @@ const WhatsAppOrderVerification: React.FC = () => {
               <button type="button" onClick={() => finish(null)} className="min-h-11 rounded-lg border border-gray-300 px-5 text-sm font-semibold text-gray-700 hover:bg-gray-50">
                 Cancel order
               </button>
-              <button type="submit" disabled={busy} className="min-h-11 rounded-lg bg-[#00539B] px-5 text-sm font-bold text-white hover:bg-[#003f76] disabled:cursor-wait disabled:opacity-60">
-                {busy ? 'Sending code…' : 'Send WhatsApp code'}
+              <button type="submit" disabled={busy || checkingOtpSetup} className="min-h-11 rounded-lg bg-[#00539B] px-5 text-sm font-bold text-white hover:bg-[#003f76] disabled:cursor-wait disabled:opacity-60">
+                {checkingOtpSetup
+                  ? 'Checking WhatsApp setup…'
+                  : busy
+                    ? 'Sending code…'
+                    : otpRequired
+                      ? 'Send WhatsApp code'
+                      : 'Continue with WhatsApp number'}
               </button>
             </div>
           </form>

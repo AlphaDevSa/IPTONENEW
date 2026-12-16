@@ -4,6 +4,7 @@ import type { Pool, PoolClient } from 'pg';
 import { isValidTenDigitTelephone } from '../telephoneValidation';
 import { createRateLimiter } from './auth';
 import {
+  isWhatsAppOtpConfiguredInAdmin,
   resolveWhatsAppBusinessConfig,
   type WhatsAppBusinessConfig,
 } from './whatsappSettings';
@@ -127,16 +128,31 @@ export async function consumeVerifiedWhatsAppNumber(
 export function createWhatsAppOtpRouter(
   pool: Pool,
   sendCode?: WhatsAppOtpSender,
+  otpConfiguredInAdmin: () => Promise<boolean> = () => isWhatsAppOtpConfiguredInAdmin(pool),
 ) {
   const router = Router();
   const send = sendCode || (async (localNumber: string, code: string) => {
     const config = await resolveWhatsAppBusinessConfig(pool);
     await sendWhatsAppAuthenticationCode(localNumber, code, config);
   });
+  const isOtpConfigured = async () => {
+    return otpConfiguredInAdmin();
+  };
   const limitOtpSend = createRateLimiter('public-whatsapp-otp-send', 5, 10 * 60 * 1000);
   const limitOtpVerify = createRateLimiter('public-whatsapp-otp-verify', 12, 10 * 60 * 1000);
 
+  router.get('/status', async (_request, response) => {
+    try {
+      response.json({ otpRequired: await isOtpConfigured() });
+    } catch {
+      response.status(503).json({ error: 'WhatsApp setup status is temporarily unavailable.' });
+    }
+  });
+
   router.post('/send', limitOtpSend, async (request: WhatsAppOtpRequest, response: Response) => {
+    if (!await isOtpConfigured()) {
+      return jsonError(response, 409, 'whatsapp_otp_not_enabled', 'WhatsApp number collection is available, but OTP verification is not enabled yet.');
+    }
     const localNumber = validLocalWhatsAppNumber(request.body?.phoneNumber);
     if (!localNumber) {
       return jsonError(response, 400, 'invalid_whatsapp_number', 'Enter a South African WhatsApp number with 10 local digits, starting with 0.');
@@ -211,6 +227,9 @@ export function createWhatsAppOtpRouter(
   });
 
   router.post('/verify', limitOtpVerify, async (request: WhatsAppOtpRequest, response: Response) => {
+    if (!await isOtpConfigured()) {
+      return jsonError(response, 409, 'whatsapp_otp_not_enabled', 'WhatsApp number collection is available, but OTP verification is not enabled yet.');
+    }
     const localNumber = validLocalWhatsAppNumber(request.body?.phoneNumber);
     const challengeId = getRequestValue(request.body?.challengeId, 36);
     const code = getRequestValue(request.body?.code, 6);
