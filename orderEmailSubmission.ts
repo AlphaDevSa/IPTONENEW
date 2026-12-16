@@ -83,6 +83,7 @@ export async function submitOrderEmail(
   }
   const attributedFields = {
     ...fields,
+    whatsappNumber: verification.whatsappNumber,
     whatsapp_number: verification.whatsappNumber,
     ...getAffiliateTrackingFields(),
   };

@@ -420,6 +420,14 @@ export const orderEmailInput = (body: Record<string, unknown>) => {
   }
   const emailKey = Object.keys(fields).find((key) => ['email', 'emailaddress', 'customeremail'].includes(key.toLowerCase().replace(/[_\s-]/g, '')));
   if (!emailKey || !emailPattern.test(fields[emailKey])) return null;
+  const normalizedFields = new Map(Object.entries(fields).map(([key, value]) => [key.toLowerCase().replace(/[_\s-]/g, ''), value]));
+  const customerName = ['name', 'fullname', 'customername', 'contactname', 'contactperson', 'yourname']
+    .map((key) => normalizedFields.get(key)?.trim())
+    .find(Boolean);
+  if (!customerName) return null;
+  const companyKey = ['company', 'companyname', 'organization', 'organizationname']
+    .find((key) => normalizedFields.has(key));
+  if (companyKey && !normalizedFields.get(companyKey)?.trim()) return null;
   const telephoneFieldNames = new Set([
     'phone', 'phonenumber', 'telephone', 'telephonenumber', 'contactnumber',
     'contactphone', 'contacttelephone', 'mobilenumber', 'mobileno', 'cellnumber',

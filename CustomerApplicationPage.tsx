@@ -264,7 +264,7 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
             </div>
           </section>
         ) : (
-          <form onSubmit={submitApplication} className="space-y-6">
+          <form onSubmit={submitApplication} className="space-y-6" data-require-all-fields>
             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -279,6 +279,7 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
                     className={inputClass}
                     name="applicantType"
                     value={applicantType}
+                    required
                     onChange={(event) => setApplicantType(event.target.value as 'individual' | 'company')}
                   >
                     <option value="individual">Individual</option>
@@ -294,13 +295,16 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
                 <label className="block text-sm font-semibold">Phone number
                   <TelephoneInput className={inputClass} name="phone" aria-label="Phone number" defaultValue={preview ? '0000000000' : undefined} disabled={preview} />
                 </label>
+                <label className="block text-sm font-semibold">WhatsApp number
+                  <TelephoneInput className={inputClass} name="whatsappNumber" aria-label="WhatsApp number" defaultValue={preview ? '0000000000' : undefined} disabled={preview} />
+                </label>
                 {applicantType === 'company' && (
                   <>
                     <label className="block text-sm font-semibold">Company name
                       <input className={inputClass} name="companyName" autoComplete="organization" maxLength={160} defaultValue={preview ? 'Example Company (Pty) Ltd' : undefined} disabled={preview} required />
                     </label>
-                    <label className="block text-sm font-semibold">Company registration number (optional)
-                      <input className={inputClass} name="companyRegistrationNumber" maxLength={80} defaultValue={preview ? '2026/000000/07' : undefined} disabled={preview} />
+                    <label className="block text-sm font-semibold">Company registration number
+                      <input className={inputClass} name="companyRegistrationNumber" maxLength={80} defaultValue={preview ? '2026/000000/07' : undefined} disabled={preview} required />
                     </label>
                   </>
                 )}
@@ -342,7 +346,7 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
               <h2 className="text-xl font-extrabold">Identity details</h2>
               <div className="mt-5 grid gap-4 sm:grid-cols-2">
                 <label className="block text-sm font-semibold">Document type
-                  <select className={inputClass} name="idDocumentType" defaultValue={preview ? 'passport' : 'id'} disabled={preview}>
+                  <select className={inputClass} name="idDocumentType" defaultValue={preview ? 'passport' : 'id'} disabled={preview} required>
                     <option value="id">South African ID</option>
                     <option value="passport">Passport</option>
                   </select>
@@ -355,7 +359,7 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
 
             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
               <h2 className="text-xl font-extrabold">Required documents</h2>
-              <p className="mt-2 text-sm leading-6 text-slate-600">Upload clear PDF, JPG, or PNG files. Each file must be 10 MB or smaller. Company registration documents are optional.</p>
+              <p className="mt-2 text-sm leading-6 text-slate-600">Upload clear PDF, JPG, or PNG files. Each file must be 10 MB or smaller. Company applicants must include their registration document.</p>
               <div className="mt-5 grid gap-5">
                 <label className="block text-sm font-semibold">Proof of address
                   <input className={uploadClass} type="file" name="proofOfAddress" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={preview} required />
@@ -367,8 +371,8 @@ const CustomerApplicationPage: React.FC<{ preview?: boolean }> = ({ preview = fa
                 </label>
                 {applicantType === 'company' && (
                   <label className="block text-sm font-semibold">Company registration document
-                    <input className={uploadClass} type="file" name="companyRegistration" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={preview} />
-                    <span className="mt-1 block text-xs font-normal text-slate-500">Optional for company applications.</span>
+                    <input className={uploadClass} type="file" name="companyRegistration" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={preview} required />
+                    <span className="mt-1 block text-xs font-normal text-slate-500">Required for company applications.</span>
                   </label>
                 )}
               </div>

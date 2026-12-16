@@ -19,6 +19,7 @@ interface FormData {
     company: string;
     email: string;
     telephone: string;
+    whatsapp_number: string;
     streetAddress: string;
     suburb: string;
     city: string;
@@ -29,9 +30,12 @@ interface FormData {
 
 interface FormErrors {
     name?: string;
+    company?: string;
     email?: string;
     telephone?: string;
+    whatsapp_number?: string;
     streetAddress?: string;
+    suburb?: string;
     city?: string;
     province?: string;
     postalCode?: string;
@@ -54,7 +58,7 @@ const premisesTypes = [
 const CoverageCheckForm: React.FC<CoverageCheckFormProps> = ({ serviceName }) => {
     const formId = useId().replace(/:/g, '');
     const [formData, setFormData] = useState<FormData>({
-        name: '', company: '', email: '', telephone: '', 
+        name: '', company: '', email: '', telephone: '', whatsapp_number: '',
         streetAddress: '', suburb: '', city: '', postalCode: '', province: '',
         premisesType: ''
     });
@@ -65,6 +69,7 @@ const CoverageCheckForm: React.FC<CoverageCheckFormProps> = ({ serviceName }) =>
     const validate = (): FormErrors => {
         const newErrors: FormErrors = {};
         if (!formData.name.trim()) newErrors.name = "Name is required.";
+        if (!formData.company.trim()) newErrors.company = "Company name is required.";
         if (!formData.email.trim()) {
             newErrors.email = "Email is required.";
         } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
@@ -72,7 +77,10 @@ const CoverageCheckForm: React.FC<CoverageCheckFormProps> = ({ serviceName }) =>
         }
         const telephoneError = getTelephoneValidationError(formData.telephone, 'Phone number');
         if (telephoneError) newErrors.telephone = telephoneError;
+        const whatsappError = getTelephoneValidationError(formData.whatsapp_number, 'WhatsApp number');
+        if (whatsappError) newErrors.whatsapp_number = whatsappError;
         if (!formData.streetAddress.trim()) newErrors.streetAddress = "Street address is required.";
+        if (!formData.suburb.trim()) newErrors.suburb = "Suburb is required.";
         if (!formData.city.trim()) newErrors.city = "City is required.";
         if (!formData.postalCode.trim()) newErrors.postalCode = "Postal code is required.";
         if (!formData.province) newErrors.province = "Please select a province.";
@@ -100,6 +108,7 @@ const CoverageCheckForm: React.FC<CoverageCheckFormProps> = ({ serviceName }) =>
                 },
                 body: JSON.stringify({
                     ...formData,
+                    privacy: acceptedPrivacy ? 'accepted' : '',
                     _subject: `New ${serviceName} Coverage Check: ${formData.streetAddress}, ${formData.city}`
                 }),
             });
@@ -133,6 +142,7 @@ const CoverageCheckForm: React.FC<CoverageCheckFormProps> = ({ serviceName }) =>
             `*Company:* ${formData.company}\n` +
             `*Email:* ${formData.email}\n` +
             `*Phone:* ${formData.telephone}\n` +
+            `*WhatsApp:* ${formData.whatsapp_number}\n` +
             `*Type:* ${formData.premisesType}\n` +
             `*Address:* ${formData.streetAddress}, ${formData.suburb}, ${formData.city}, ${formData.province}, ${formData.postalCode}`;
 
@@ -179,7 +189,7 @@ const CoverageCheckForm: React.FC<CoverageCheckFormProps> = ({ serviceName }) =>
     }
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-8" noValidate>
+        <form onSubmit={handleSubmit} className="space-y-8" data-require-all-fields noValidate>
             {status === 'error' && <p className="text-red-600 text-center bg-red-50 p-3 rounded-md">Something went wrong. Please try again.</p>}
             
             {/* Contact Section */}
@@ -195,8 +205,9 @@ const CoverageCheckForm: React.FC<CoverageCheckFormProps> = ({ serviceName }) =>
                         {errors.name && <p className="text-red-600 text-xs mt-1">{errors.name}</p>}
                     </div>
                     <div>
-                        <Label htmlFor="company">Company Name (Optional)</Label>
-                        <Input id="company" placeholder="Your Company" value={formData.company} onChange={handleChange} />
+                        <Label htmlFor="company">Company Name</Label>
+                        <Input id="company" placeholder="Your Company" value={formData.company} onChange={handleChange} required />
+                        {errors.company && <p className="text-red-600 text-xs mt-1">{errors.company}</p>}
                     </div>
                     <div>
                         <Label htmlFor="email">Email Address</Label>
@@ -207,6 +218,11 @@ const CoverageCheckForm: React.FC<CoverageCheckFormProps> = ({ serviceName }) =>
                         <Label htmlFor="telephone">Phone / Mobile</Label>
                         <TelephoneInput id="telephone" placeholder="e.g. 0821234567" value={formData.telephone} onChange={handleChange} aria-invalid={!!errors.telephone} />
                         {errors.telephone && <p className="text-red-600 text-xs mt-1">{errors.telephone}</p>}
+                    </div>
+                    <div>
+                        <Label htmlFor="whatsapp_number">WhatsApp Number</Label>
+                        <TelephoneInput id="whatsapp_number" placeholder="e.g. 0836000152" value={formData.whatsapp_number} onChange={handleChange} aria-invalid={!!errors.whatsapp_number} />
+                        {errors.whatsapp_number && <p className="text-red-600 text-xs mt-1">{errors.whatsapp_number}</p>}
                     </div>
                 </div>
             </div>
@@ -226,8 +242,9 @@ const CoverageCheckForm: React.FC<CoverageCheckFormProps> = ({ serviceName }) =>
 
                     <div className="grid sm:grid-cols-2 gap-4">
                         <div>
-                            <Label htmlFor="suburb">Suburb (Optional)</Label>
-                            <Input id="suburb" value={formData.suburb} onChange={handleChange} placeholder="e.g., Sandton" />
+                            <Label htmlFor="suburb">Suburb</Label>
+                            <Input id="suburb" value={formData.suburb} onChange={handleChange} className={errors.suburb ? 'border-red-500' : ''} placeholder="e.g., Sandton" aria-invalid={!!errors.suburb} />
+                            {errors.suburb && <p className="text-red-600 text-xs mt-1">{errors.suburb}</p>}
                         </div>
                         <div>
                             <Label htmlFor="city">City</Label>
@@ -285,6 +302,7 @@ const CoverageCheckForm: React.FC<CoverageCheckFormProps> = ({ serviceName }) =>
                 <input
                     type="checkbox"
                     id="privacy"
+                    required
                     checked={acceptedPrivacy}
                     onChange={(e) => setAcceptedPrivacy(e.target.checked)}
                     className="mt-1 h-4 w-4 rounded border-gray-300 text-brand-blue focus:ring-brand-blue"

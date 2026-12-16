@@ -18,6 +18,7 @@ import CrawlablePageContext from './CrawlablePageContext';
 import SiteWideDropdownLayer from './components/SiteWideDropdownLayer';
 import CustomerApplicationLinkNotice from './CustomerApplicationLinkNotice';
 import WhatsAppOrderVerification from './WhatsAppOrderVerification';
+import PublicRequiredFieldsGuard from './PublicRequiredFieldsGuard';
 // Keep this small navigation page in the entry bundle rather than loading a
 // separate route module when a long-lived Preview session opens About.
 import AboutPage from './AboutPage';
@@ -937,6 +938,7 @@ export default function App() {
       <SiteWideDropdownLayer />
       <CustomerApplicationLinkNotice />
       <WhatsAppOrderVerification />
+      <PublicRequiredFieldsGuard />
       {isCustomerApplicationRoute ? (
         <div className="min-h-screen bg-slate-50">
           <Suspense fallback={<div className="min-h-screen bg-slate-50" role="status" aria-label="Loading private application" />}>

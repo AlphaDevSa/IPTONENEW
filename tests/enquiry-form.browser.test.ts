@@ -246,6 +246,8 @@ const fillValidForm = async (
     await form.locator('#name').fill('Browser Test User');
     await form.locator('#email').fill('browser-test@example.invalid');
     await form.locator('#phone').fill('0105550100');
+    await form.locator('#whatsapp_number').fill('0836000152');
+    selectedFields.whatsapp_number = '0836000152';
     await chooseCustomOption(page, form.getByRole('combobox'), 'Hosted PBX');
     selectedFields.interest = 'Hosted PBX';
     await form.locator('#message').fill('Please contact me about hosted PBX services.');
@@ -257,9 +259,11 @@ const fillValidForm = async (
     await form.locator('#yourName').fill('Browser Test User');
     await form.locator('#yourEmail').fill('browser-test@example.invalid');
     await form.locator('#yourWhatsapp').fill('0105550100');
+    selectedFields.referrer_whatsapp = '0105550100';
     await form.locator('#friendName').fill('Browser Test Friend');
     await form.locator('#friendEmail').fill('friend-test@example.invalid');
     await form.locator('#friendWhatsapp').fill('0105550101');
+    selectedFields.friend_whatsapp = '0105550101';
     return selectedFields;
   }
 
@@ -268,6 +272,8 @@ const fillValidForm = async (
     await form.locator('#company').fill('Automated Test Company');
     await form.locator('#email').fill('browser-test@example.invalid');
     await form.locator('#telephone').fill('0105550100');
+    await form.locator('#whatsapp_number').fill('0836000152');
+    selectedFields.whatsapp_number = '0836000152';
     await form.locator('#streetAddress').fill('10 Example Street');
     await form.locator('#suburb').fill('Hatfield');
     await form.locator('#city').fill('Pretoria');
@@ -287,6 +293,7 @@ const fillValidForm = async (
 
   if (scenario.homepage) {
     await form.locator('#contactNumber').fill('0105550100');
+    selectedFields.whatsapp_number = '0105550100';
     selectedFields.area_code = await chooseNativeOption(form.locator('#home-landline-area-code'));
     selectedFields.minuteBundle = await chooseNativeOption(form.locator('#minuteBundle'));
     const rentalSelect = form.locator('#numberRental');
@@ -300,6 +307,8 @@ const fillValidForm = async (
     await form.locator('#terms').check();
   } else {
     await form.locator('#phone').fill('0105550100');
+    await form.locator('#whatsapp_number').fill('0836000152');
+    selectedFields.whatsapp_number = '0836000152';
     if (scenario.address) {
       await form.locator('#streetAddress').fill('10 Example Street');
       await form.locator('#suburb').fill('Hatfield');

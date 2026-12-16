@@ -127,7 +127,7 @@ const DomainsPage: React.FC = () => {
         }
       >
         <div className="w-full max-w-lg">
-            <form action={FORMSPREE_ENDPOINT} method="POST" className="relative group">
+            <form action={FORMSPREE_ENDPOINT} method="POST" className="relative group" data-require-all-fields>
                 <input type="hidden" name="_subject" value="Domain Search Inquiry" />
                 <div className="absolute inset-0 bg-gradient-to-r from-brand-green to-brand-blue rounded-full blur opacity-25 group-hover:opacity-50 transition duration-1000"></div>
                 <div className="relative flex items-center bg-gray-900 border border-gray-700 rounded-full p-2 pr-2 shadow-2xl">
@@ -135,6 +135,7 @@ const DomainsPage: React.FC = () => {
                     <input 
                         type="text" 
                         name="query" 
+                        required
                         placeholder="Find your perfect domain..."
                         className="w-full bg-transparent border-none text-white placeholder-gray-500 focus:ring-0 px-4 h-12 text-lg"
                         aria-label="Domain search"

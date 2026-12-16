@@ -12,6 +12,7 @@ interface FormData {
     name: string;
     email: string;
     phone: string;
+    whatsappNumber: string;
     domain: string;
     currentProvider: string;
     websiteCount: string;
@@ -21,7 +22,9 @@ interface FormErrors {
     name?: string;
     email?: string;
     phone?: string;
+    whatsappNumber?: string;
     domain?: string;
+    currentProvider?: string;
     privacy?: string;
     websiteCount?: string;
 }
@@ -31,6 +34,7 @@ const MigrationForm: React.FC = () => {
         name: '',
         email: '',
         phone: '',
+        whatsappNumber: '',
         domain: '',
         currentProvider: '',
         websiteCount: '1'
@@ -49,7 +53,10 @@ const MigrationForm: React.FC = () => {
         }
         const phoneError = getTelephoneValidationError(formData.phone);
         if (phoneError) newErrors.phone = phoneError;
+        const whatsappError = getTelephoneValidationError(formData.whatsappNumber, 'WhatsApp number');
+        if (whatsappError) newErrors.whatsappNumber = whatsappError;
         if (!formData.domain.trim()) newErrors.domain = "Domain name is required.";
+        if (!formData.currentProvider.trim()) newErrors.currentProvider = "Current host is required.";
         if (!formData.websiteCount || parseInt(formData.websiteCount) < 1) newErrors.websiteCount = "Please enter a valid number.";
         if (!acceptedPrivacy) newErrors.privacy = "You must accept the terms.";
         return newErrors;
@@ -74,6 +81,8 @@ const MigrationForm: React.FC = () => {
                 },
                 body: JSON.stringify({
                     ...formData,
+                    whatsapp_number: formData.whatsappNumber,
+                    privacy: acceptedPrivacy ? 'accepted' : '',
                     _subject: `New Migration Request: ${formData.domain} (${formData.websiteCount} sites)`
                 }),
             });
@@ -117,13 +126,13 @@ const MigrationForm: React.FC = () => {
     }
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-4 text-left">
+        <form onSubmit={handleSubmit} className="space-y-4 text-left" data-require-all-fields>
             {status === 'error' && <p className="text-red-600 text-sm bg-red-50 p-2 rounded">Submission failed. Please try again.</p>}
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                     <Label htmlFor="name">Full Name</Label>
-                    <Input id="name" value={formData.name} onChange={handleChange} className={errors.name ? 'border-red-500' : ''} />
+                    <Input id="name" value={formData.name} onChange={handleChange} className={errors.name ? 'border-red-500' : ''} required />
                     {errors.name && <p className="text-red-600 text-xs mt-1">{errors.name}</p>}
                 </div>
                 <div>
@@ -131,36 +140,43 @@ const MigrationForm: React.FC = () => {
                     <TelephoneInput id="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} />
                     {errors.phone && <p className="text-red-600 text-xs mt-1">{errors.phone}</p>}
                 </div>
+                <div>
+                    <Label htmlFor="whatsappNumber">WhatsApp Number</Label>
+                    <TelephoneInput id="whatsappNumber" value={formData.whatsappNumber} onChange={handleChange} className={errors.whatsappNumber ? 'border-red-500' : ''} />
+                    {errors.whatsappNumber && <p className="text-red-600 text-xs mt-1">{errors.whatsappNumber}</p>}
+                </div>
             </div>
 
             <div>
                 <Label htmlFor="email">Email Address</Label>
-                <Input id="email" type="email" value={formData.email} onChange={handleChange} className={errors.email ? 'border-red-500' : ''} />
+                <Input id="email" type="email" value={formData.email} onChange={handleChange} className={errors.email ? 'border-red-500' : ''} required />
                 {errors.email && <p className="text-red-600 text-xs mt-1">{errors.email}</p>}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="md:col-span-2">
                     <Label htmlFor="domain">Primary Domain Name</Label>
-                    <Input id="domain" placeholder="example.co.za" value={formData.domain} onChange={handleChange} className={errors.domain ? 'border-red-500' : ''} />
+                    <Input id="domain" placeholder="example.co.za" value={formData.domain} onChange={handleChange} className={errors.domain ? 'border-red-500' : ''} required />
                     {errors.domain && <p className="text-red-600 text-xs mt-1">{errors.domain}</p>}
                 </div>
                 <div>
                     <Label htmlFor="websiteCount">How many sites?</Label>
-                    <Input id="websiteCount" type="number" min="1" value={formData.websiteCount} onChange={handleChange} className={errors.websiteCount ? 'border-red-500' : ''} />
+                    <Input id="websiteCount" type="number" min="1" value={formData.websiteCount} onChange={handleChange} className={errors.websiteCount ? 'border-red-500' : ''} required />
                     {errors.websiteCount && <p className="text-red-600 text-xs mt-1">{errors.websiteCount}</p>}
                 </div>
             </div>
 
             <div>
-                <Label htmlFor="currentProvider">Current Host (Optional)</Label>
-                <Input id="currentProvider" placeholder="e.g. GoDaddy, Afrihost" value={formData.currentProvider} onChange={handleChange} />
+                <Label htmlFor="currentProvider">Current Host</Label>
+                <Input id="currentProvider" placeholder="e.g. GoDaddy, Afrihost" value={formData.currentProvider} onChange={handleChange} className={errors.currentProvider ? 'border-red-500' : ''} required />
+                {errors.currentProvider && <p className="text-red-600 text-xs mt-1">{errors.currentProvider}</p>}
             </div>
 
             <div className="flex items-start space-x-2 pt-2">
                 <input
                     type="checkbox"
                     id="privacy"
+                    required
                     checked={acceptedPrivacy}
                     onChange={(e) => setAcceptedPrivacy(e.target.checked)}
                     className="mt-1 h-4 w-4 rounded border-gray-300 text-brand-blue focus:ring-brand-blue"

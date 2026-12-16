@@ -218,6 +218,8 @@ test('wholesale requests retain the Formspree sales fallback but fail without a 
         contactName: 'Sample Applicant',
         email: 'applicant@example.invalid',
         phone: '0120000000',
+        whatsapp_number: '0836000152',
+        website: 'https://example.invalid',
         businessDescription: 'We provide internet and voice services to local businesses.',
         monthlyMinutes: '50k-250k',
         privacy: 'accepted',

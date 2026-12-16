@@ -23,6 +23,7 @@ const validServiceInquiry = {
   company: 'Example Company',
   email: 'customer@example.invalid',
   phone: '0120000000',
+  whatsapp_number: '0836000152',
   message: 'Please contact me about hosted PBX services.',
   privacy: 'accepted',
   _subject: 'New Service Inquiry: Hosted PBX',

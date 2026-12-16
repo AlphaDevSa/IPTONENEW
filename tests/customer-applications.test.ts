@@ -553,6 +553,7 @@ test('application links can be reopened before one successful submission and enc
       fullName: 'Morgan Example',
       email: 'morgan@example.test',
       phone: '0836000152',
+      whatsappNumber: '0836000152',
       addressLine1: '10 Example Road',
       addressLine2: 'N/A',
       suburb: 'Hatfield',
@@ -563,12 +564,13 @@ test('application links can be reopened before one successful submission and enc
       idDocumentType: 'id',
       idNumber: '9001015009087',
       companyName: 'Example Company',
-      companyRegistrationNumber: '',
+      companyRegistrationNumber: '2026/000000/07',
       termsAccepted: 'true',
     })) form.append(key, value);
     const pdf = new Blob([Buffer.from('%PDF-1.4\nPrivate test file')], { type: 'application/pdf' });
     form.append('proofOfAddress', pdf, 'proof-of-address.pdf');
     form.append('idDocument', pdf, 'identity.pdf');
+    form.append('companyRegistration', pdf, 'company-registration.pdf');
 
     const missingRequiredAddressLine = new FormData();
     for (const [key, value] of form.entries()) {
@@ -606,7 +608,7 @@ test('application links can be reopened before one successful submission and enc
     assert.equal(sentApplicationNotification?.reference, invite.reference);
     assert.equal(sentApplicationNotification?.details.fullName, 'Morgan Example');
     assert.equal(sentApplicationNotification?.details.applicantType, 'company');
-    assert.equal(sentApplicationNotification?.details.companyRegistrationNumber, '');
+    assert.equal(sentApplicationNotification?.details.companyRegistrationNumber, '2026/000000/07');
     assert.equal(sentApplicationNotification?.details.idNumber, '9001015009087');
     assert.equal(sentApplicationNotification?.details.termsAccepted, true);
     assert.ok(sentApplicationNotification?.details.termsAcceptedAt);
@@ -614,9 +616,10 @@ test('application links can be reopened before one successful submission and enc
     assert.deepEqual(sentApplicationNotification?.attachments.map(({ filename }) => filename), [
       'proof-of-address.pdf',
       'id-document.pdf',
+      'company-registration.pdf',
     ]);
     assert.ok(sentApplicationNotification?.attachments.every(({ content }) => content.includes(Buffer.from('%PDF-1.4'))));
-    assert.equal(storedDocuments.length, 2);
+    assert.equal(storedDocuments.length, 3);
     assert.ok(storedDocuments.every((file) => Buffer.isBuffer(file.encryptedContent) && file.encryptedContent.length > 29));
     assert.ok(storedDocuments.every((file) => !file.encryptedContent.includes(Buffer.from('%PDF-1.4'))));
 
@@ -1414,6 +1417,7 @@ test('completed application emails send internal attachments and a reference-onl
           fullName: '<Morgan Example>',
           email: 'morgan@example.test',
           phone: '0836000152',
+          whatsappNumber: '0836000152',
           addressLine1: '10 Example Road',
           addressLine2: 'Unit 2',
           suburb: 'Hatfield',

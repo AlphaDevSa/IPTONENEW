@@ -16,6 +16,7 @@ interface FormErrors {
   name?: string;
   email?: string;
   phone?: string;
+  whatsapp_number?: string;
   interest?: string;
   message?: string;
   privacy?: string;
@@ -34,7 +35,7 @@ const interestOptions = [
 ];
 
 const ContactForm: React.FC = () => {
-  const [formData, setFormData] = useState({ name: "", email: "", phone: "", interest: "", message: "" });
+  const [formData, setFormData] = useState({ name: "", email: "", phone: "", whatsapp_number: "", interest: "", message: "" });
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
@@ -54,6 +55,8 @@ const ContactForm: React.FC = () => {
 
     const phoneError = getTelephoneValidationError(formData.phone);
     if (phoneError) newErrors.phone = phoneError;
+    const whatsappError = getTelephoneValidationError(formData.whatsapp_number, 'WhatsApp number');
+    if (whatsappError) newErrors.whatsapp_number = whatsappError;
     
     if (!formData.interest) {
       newErrors.interest = "Please select your interest.";
@@ -92,6 +95,7 @@ const ContactForm: React.FC = () => {
             },
             body: JSON.stringify({
                 ...formData,
+                privacy: acceptedPrivacy ? 'accepted' : '',
                 ...affiliateMeta,
                 _subject: `New Website Inquiry: ${formData.interest}`
             }),
@@ -116,7 +120,7 @@ const ContactForm: React.FC = () => {
               category: 'Contact',
               label: formData.interest,
             });
-            setFormData({ name: "", email: "", phone: "", interest: "", message: "" });
+            setFormData({ name: "", email: "", phone: "", whatsapp_number: "", interest: "", message: "" });
             setAcceptedPrivacy(false);
         } else {
             throw new Error('Form submission failed');
@@ -139,6 +143,7 @@ const ContactForm: React.FC = () => {
         `*Name:* ${formData.name}\n` +
         `*Email:* ${formData.email}\n` +
         `*Phone:* ${formData.phone}\n` +
+        `*WhatsApp:* ${formData.whatsapp_number}\n` +
         `*Interest:* ${formData.interest}\n` +
         `*Message:* ${formData.message}\n` +
         (affiliateMeta.affiliate_source ? `*Affiliate Source:* ${affiliateMeta.affiliate_source}\n` : '') +
@@ -178,13 +183,14 @@ const ContactForm: React.FC = () => {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+    <form onSubmit={handleSubmit} className="space-y-6" data-require-all-fields noValidate>
       {status === 'error' && <p className="text-red-600 text-center bg-red-50 p-3 rounded-md">Something went wrong. Please try again or contact us directly.</p>}
       
       <div>
         <Label htmlFor="name">Name <span className="text-red-500">*</span></Label>
         <Input 
           id="name" 
+          required
           value={formData.name} 
           onChange={handleChange} 
           placeholder="Your Name"
@@ -200,6 +206,7 @@ const ContactForm: React.FC = () => {
         <Input 
           id="email" 
           type="email" 
+          required
           value={formData.email} 
           onChange={handleChange} 
           placeholder="you@domain.com"
@@ -214,6 +221,7 @@ const ContactForm: React.FC = () => {
         <Label htmlFor="phone">Phone Number <span className="text-red-500">*</span></Label>
         <TelephoneInput
           id="phone" 
+          required
           value={formData.phone} 
           onChange={handleChange} 
           placeholder="+27 82 123 4567"
@@ -222,6 +230,20 @@ const ContactForm: React.FC = () => {
           aria-describedby={errors.phone ? 'phone-error' : undefined}
         />
         {errors.phone && <p id="phone-error" className="text-red-600 text-sm mt-1">{errors.phone}</p>}
+      </div>
+
+      <div>
+        <Label htmlFor="whatsapp_number">WhatsApp Number <span className="text-red-500">*</span></Label>
+        <TelephoneInput
+          id="whatsapp_number"
+          value={formData.whatsapp_number}
+          onChange={handleChange}
+          placeholder="e.g. 083 600 0152"
+          className={errors.whatsapp_number ? 'border-red-500 focus:ring-red-500' : ''}
+          aria-invalid={!!errors.whatsapp_number}
+          aria-describedby={errors.whatsapp_number ? 'whatsapp-error' : undefined}
+        />
+        {errors.whatsapp_number && <p id="whatsapp-error" className="text-red-600 text-sm mt-1">{errors.whatsapp_number}</p>}
       </div>
       
       <div>
@@ -245,6 +267,7 @@ const ContactForm: React.FC = () => {
         <Label htmlFor="message">Message <span className="text-red-500">*</span></Label>
         <Textarea 
           id="message" 
+          required
           value={formData.message} 
           onChange={handleChange} 
           placeholder="How can we assist you?" 
@@ -260,6 +283,7 @@ const ContactForm: React.FC = () => {
         <input
             type="checkbox"
             id="privacy"
+            required
             checked={acceptedPrivacy}
             onChange={(e) => setAcceptedPrivacy(e.target.checked)}
             className="mt-1 h-4 w-4 rounded border-gray-300 text-brand-blue focus:ring-brand-blue"

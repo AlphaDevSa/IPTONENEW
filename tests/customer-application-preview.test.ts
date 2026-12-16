@@ -11,6 +11,7 @@ test('admin preview renders the real application form with sample data and no su
   assert.match(markup, /name="applicantType"/);
   assert.match(markup, /name="companyName"/);
   assert.match(markup, /name="companyRegistrationNumber"/);
+  assert.match(markup, /name="whatsappNumber"/);
   assert.match(markup, /name="addressLine1"/);
   assert.match(markup, /name="addressLine2"/);
   assert.match(markup, /name="idNumber"/);
@@ -25,8 +26,8 @@ test('admin preview renders the real application form with sample data and no su
   const registrationNumber = markup.match(/<input[^>]*name="companyRegistrationNumber"[^>]*>/)?.[0] || '';
   const registrationDocument = markup.match(/<input[^>]*name="companyRegistration"[^>]*>/)?.[0] || '';
   const addressLine2 = markup.match(/<input[^>]*name="addressLine2"[^>]*>/)?.[0] || '';
-  assert.doesNotMatch(registrationNumber, /\srequired(?:\s|=|>)/);
-  assert.doesNotMatch(registrationDocument, /\srequired(?:\s|=|>)/);
+  assert.match(registrationNumber, /\srequired(?:\s|=|>)/);
+  assert.match(registrationDocument, /\srequired(?:\s|=|>)/);
   assert.match(addressLine2, /\srequired(?:\s|=|>)/);
   assert.match(markup, /Preview only — submission disabled/);
   assert.match(markup, /type="button"[^>]*disabled/);

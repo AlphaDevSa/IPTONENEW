@@ -971,6 +971,7 @@ for (const product of packageRequestPages) {
       await form.locator('[name="name"]').fill('LTE Product Browser Check');
       await form.locator('[name="_replyto"]').fill('lte-product@example.invalid');
       await form.locator('[name="phone"]').fill('0105550100');
+      await form.locator('[name="whatsapp_number"]').fill('0836000152');
       const packageField = form.locator('[name="package"]');
       if (await packageField.evaluate((element) => element.tagName === 'SELECT')) {
         await chooseNativeOptionByLabel(packageField, product.package);
@@ -2193,6 +2194,8 @@ test('wholesale WhatsApp buttons retain their prefilled messages', { timeout: 60
         await form.locator('#contactName').fill('WhatsApp Browser Check');
         await form.locator('#email').fill('whatsapp@example.test');
         await form.locator('#phone').fill('0105550100');
+        await form.locator('#whatsappNumber').fill('0836000152');
+        await form.locator('#website').fill('https://example.test');
         await chooseFirstNativeOption(form.locator('#monthlyMinutes'));
         await form.locator('#businessDescription').fill('Checking the personalized WhatsApp link.');
         await form.locator('#privacy').check();
@@ -2207,6 +2210,8 @@ test('wholesale WhatsApp buttons retain their prefilled messages', { timeout: 60
         await form.locator('#company').fill('WhatsApp Test Company');
         await form.locator('#email').fill('whatsapp@example.test');
         await form.locator('#phone').fill('0105550100');
+        await form.locator('#whatsapp_number').fill('0836000152');
+        await form.locator('#message').fill('Please arrange a platform demo for our business.');
         await form.locator('#privacy').check();
       },
       expectedMessageText: '*Name:* WhatsApp Browser Check',
@@ -2219,6 +2224,8 @@ test('wholesale WhatsApp buttons retain their prefilled messages', { timeout: 60
         await form.locator('#company').fill('WhatsApp Test Company');
         await form.locator('#email').fill('whatsapp@example.test');
         await form.locator('#phone').fill('0105550100');
+        await form.locator('#whatsapp_number').fill('0836000152');
+        await form.locator('#message').fill('Please send the current wholesale rate sheet.');
         await chooseFirstNativeOption(form.locator('#tier'));
         await form.locator('#privacy').check();
       },
@@ -2265,12 +2272,14 @@ test('wholesale application, demo, and rate sheet submit without JavaScript', { 
         await form.locator('#contactName').fill('No JavaScript Applicant');
         await form.locator('#email').fill('no-js@example.test');
         await form.locator('#phone').fill('0105550100');
+        await form.locator('#whatsappNumber').fill('0836000152');
+        await form.locator('#website').fill('https://example.test');
         await chooseFirstNativeOption(form.locator('#monthlyMinutes'));
         await form.locator('#businessDescription').fill('Wholesale application submitted with JavaScript disabled.');
         await form.locator('#privacy').check();
       },
       submitLabel: 'Submit Application',
-      expectedFields: ['companyName', 'contactName', 'email', 'phone', 'monthlyMinutes', 'businessDescription', 'privacy'],
+      expectedFields: ['companyName', 'contactName', 'email', 'phone', 'whatsapp_number', 'website', 'monthlyMinutes', 'businessDescription', 'privacy'],
     },
     {
       path: '/partners/wholesale/billing-platform',
@@ -2281,10 +2290,12 @@ test('wholesale application, demo, and rate sheet submit without JavaScript', { 
         await form.locator('#company').fill('No JavaScript Telecoms');
         await form.locator('#email').fill('no-js@example.test');
         await form.locator('#phone').fill('0105550100');
+        await form.locator('#whatsapp_number').fill('0836000152');
+        await form.locator('#message').fill('Please arrange a platform demo for our business.');
         await form.locator('#privacy').check();
       },
       submitLabel: 'Get a Quote',
-      expectedFields: ['name', 'company', 'email', 'phone', 'privacy'],
+      expectedFields: ['name', 'company', 'email', 'phone', 'whatsapp_number', 'message', 'privacy'],
     },
     {
       path: '/partners/wholesale/voice-rates',
@@ -2295,11 +2306,13 @@ test('wholesale application, demo, and rate sheet submit without JavaScript', { 
         await form.locator('#company').fill('No JavaScript Telecoms');
         await form.locator('#email').fill('no-js@example.test');
         await form.locator('#phone').fill('0105550100');
+        await form.locator('#whatsapp_number').fill('0836000152');
+        await form.locator('#message').fill('Please send the current wholesale rate sheet.');
         await chooseFirstNativeOption(form.locator('#tier'));
         await form.locator('#privacy').check();
       },
       submitLabel: 'Get a Quote',
-      expectedFields: ['name', 'company', 'email', 'phone', 'tier', 'privacy'],
+      expectedFields: ['name', 'company', 'email', 'phone', 'whatsapp_number', 'message', 'tier', 'privacy'],
     },
   ];
 

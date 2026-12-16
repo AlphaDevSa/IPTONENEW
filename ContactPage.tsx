@@ -58,6 +58,15 @@ const ReferralForm: React.FC = () => {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!formData.yourName.trim() || !formData.friendName.trim()) {
+            setValidationError('Enter both names before sending the referral.');
+            return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.yourEmail.trim())
+            || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.friendEmail.trim())) {
+            setValidationError('Enter a valid email address for you and your friend.');
+            return;
+        }
         const yourWhatsappError = getTelephoneValidationError(formData.yourWhatsapp, 'Your WhatsApp number');
         const friendWhatsappError = getTelephoneValidationError(formData.friendWhatsapp, "Friend's WhatsApp number");
         if (yourWhatsappError || friendWhatsappError) {
@@ -141,7 +150,7 @@ const ReferralForm: React.FC = () => {
     }
 
     return (
-        <form onSubmit={handleSubmit} noValidate className="space-y-6">
+        <form onSubmit={handleSubmit} noValidate data-require-all-fields className="space-y-6">
             {validationError && <p role="alert" className="rounded-md bg-red-50 p-3 text-center text-red-600">{validationError}</p>}
             {status === 'error' && (
                 <p role="alert" className="rounded-md bg-red-50 p-3 text-center text-red-600">

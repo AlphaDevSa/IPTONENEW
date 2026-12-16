@@ -10,6 +10,7 @@ test('landline order requires a valid WhatsApp number', () => {
   const input = orderEmailInput({
     formKey: 'landline-numbers',
     fields: {
+      name: 'Sample Customer',
       email: 'customer@example.test',
       contactNumber: '0105550100',
       whatsappNumber: '083 600 0152',
@@ -57,7 +58,7 @@ test('order-email API rejects invalid contact and ported telephone numbers befor
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         formKey: 'number-porting',
-        fields: { email: 'customer@example.test', contactNumber: '010555010', whatsapp_number: '0105550100', ported_numbers: '010 555 0123' },
+        fields: { name: 'Sample Customer', email: 'customer@example.test', contactNumber: '010555010', whatsapp_number: '0105550100', ported_numbers: '010 555 0123' },
       }),
     });
     assert.equal(invalidContact.status, 400);
@@ -67,7 +68,7 @@ test('order-email API rejects invalid contact and ported telephone numbers befor
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         formKey: 'number-porting',
-        fields: { email: 'customer@example.test', contactNumber: '0105550100', whatsapp_number: '0105550100', ported_numbers: '010555012' },
+        fields: { name: 'Sample Customer', email: 'customer@example.test', contactNumber: '0105550100', whatsapp_number: '0105550100', ported_numbers: '010555012' },
       }),
     });
     assert.equal(invalidPortedNumber.status, 400);
@@ -77,7 +78,7 @@ test('order-email API rejects invalid contact and ported telephone numbers befor
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         formKey: 'ipt-pbx',
-        fields: { email: 'customer@example.test', contactNumber: '0105550100', whatsapp_number: '0105550100' },
+        fields: { name: 'Sample Customer', email: 'customer@example.test', contactNumber: '0105550100', whatsapp_number: '0105550100' },
       }),
     });
     assert.equal(missingSecondTelephone.status, 400);
@@ -132,6 +133,7 @@ test('order-email API rejects invalid contact and ported telephone numbers befor
       body: JSON.stringify({
         formKey: 'mobicontact',
         fields: {
+          name: 'Sample Customer',
           email: 'customer@example.test',
           telephone: '0105550100',
           whatsapp_number: '0105550100',

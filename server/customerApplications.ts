@@ -87,7 +87,7 @@ const isMissingApplicationDeliveryHistory = (error: unknown) => {
 const documentDefinitions = {
   proofOfAddress: { label: 'Proof of address', requiredFor: ['individual', 'company'] },
   idDocument: { label: 'ID document or passport', requiredFor: ['individual', 'company'] },
-  companyRegistration: { label: 'Company registration document', requiredFor: [] },
+  companyRegistration: { label: 'Company registration document', requiredFor: ['company'] },
 } as const;
 
 type DocumentKey = keyof typeof documentDefinitions;
@@ -127,6 +127,7 @@ export type CustomerApplicationDetails = {
   fullName: string;
   email: string;
   phone: string;
+  whatsappNumber: string;
   addressLine1: string;
   addressLine2: string;
   suburb: string;
@@ -275,6 +276,7 @@ const validateApplicationDetails = (body: Record<string, unknown>) => {
     fullName: textField(body, 'fullName', 160),
     email: textField(body, 'email', 254).toLowerCase(),
     phone: textField(body, 'phone', 40),
+    whatsappNumber: textField(body, 'whatsappNumber', 40),
     addressLine1: textField(body, 'addressLine1', 160),
     addressLine2: textField(body, 'addressLine2', 160),
     suburb: textField(body, 'suburb', 120),
@@ -297,6 +299,7 @@ const validateApplicationDetails = (body: Record<string, unknown>) => {
     || !details.fullName
     || !emailPattern.test(details.email)
     || !isValidTenDigitTelephone(details.phone)
+    || !isValidTenDigitTelephone(details.whatsappNumber)
     || !details.addressLine1
     || !details.addressLine2
     || !details.suburb
@@ -308,7 +311,7 @@ const validateApplicationDetails = (body: Record<string, unknown>) => {
 
   if (
     applicantType === 'company'
-    && !details.companyName
+    && (!details.companyName || !details.companyRegistrationNumber)
   ) return null;
 
   if (applicantType === 'individual' && (details.companyName || details.companyRegistrationNumber)) return null;

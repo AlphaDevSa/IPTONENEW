@@ -34,6 +34,7 @@ const PackageRequestForm: React.FC<PackageRequestFormProps> = ({
             className="space-y-5"
             aria-labelledby={`${formId}-heading`}
             data-package-request
+            data-require-all-fields
           >
             <input type="hidden" name="service" value={serviceName} />
             <input type="hidden" name="_subject" value={`New ${serviceName} Package Request`} />
@@ -79,6 +80,16 @@ const PackageRequestForm: React.FC<PackageRequestFormProps> = ({
                 />
               </div>
               <div>
+                <label htmlFor={`${formId}-whatsapp`} className="mb-1 block text-sm font-medium text-gray-700">
+                  WhatsApp number
+                </label>
+                <TelephoneInput
+                  id={`${formId}-whatsapp`}
+                  name="whatsapp_number"
+                  className="h-11 w-full rounded-md border border-gray-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue"
+                />
+              </div>
+              <div>
                 <label htmlFor={`${formId}-package`} className="mb-1 block text-sm font-medium text-gray-700">
                   Package
                 </label>
@@ -109,24 +120,26 @@ const PackageRequestForm: React.FC<PackageRequestFormProps> = ({
 
             <div>
               <label htmlFor={`${formId}-location`} className="mb-1 block text-sm font-medium text-gray-700">
-                Coverage or delivery area (optional)
+                Coverage or delivery area
               </label>
               <input
                 id={`${formId}-location`}
                 name="location"
                 type="text"
                 autoComplete="address-level2"
+                required
                 className="h-11 w-full rounded-md border border-gray-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue"
               />
             </div>
 
             <div>
               <label htmlFor={`${formId}-message`} className="mb-1 block text-sm font-medium text-gray-700">
-                Additional details (optional)
+                Additional details
               </label>
               <textarea
                 id={`${formId}-message`}
                 name="message"
+                required
                 rows={3}
                 className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue"
               />

@@ -24,6 +24,7 @@ interface FormErrors {
   company?: string;
   email?: string;
   phone?: string;
+  whatsapp_number?: string;
   message?: string;
   extensions?: string;
   minutes?: string;
@@ -64,6 +65,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
       company: "", 
       email: "", 
       phone: "", 
+      whatsapp_number: "",
       message: "",
       streetAddress: "",
       suburb: "",
@@ -94,9 +96,10 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
     }
     const phoneError = getTelephoneValidationError(formData.phone);
     if (phoneError) newErrors.phone = phoneError;
-    if (formData.message.trim() && formData.message.trim().length < 10) {
-      newErrors.message = "Message must be at least 10 characters long.";
-    }
+    const whatsappError = getTelephoneValidationError(formData.whatsapp_number, 'WhatsApp number');
+    if (whatsappError) newErrors.whatsapp_number = whatsappError;
+    if (!formData.message.trim()) newErrors.message = "Message is required.";
+    else if (formData.message.trim().length < 10) newErrors.message = "Message must be at least 10 characters long.";
     if (serviceName === 'Call Center Solutions') {
         if (!formData.extensions) newErrors.extensions = "Please select the number of extensions.";
         if (!formData.minutes) newErrors.minutes = "Please select the estimated monthly minutes.";
@@ -265,6 +268,7 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
             method={nativeSubmission ? 'POST' : undefined}
             onSubmit={handleSubmit}
             className="space-y-6"
+            data-require-all-fields
             noValidate
         >
             {nativeSubmission && <input type="hidden" name="_subject" value={`New Service Inquiry: ${serviceName}`} />}
@@ -292,6 +296,11 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
                     <TelephoneInput id="phone" name="phone" value={formData.phone} onChange={handleChange} className={errors.phone ? 'border-red-500' : ''} aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'si-phone-error' : undefined} />
                     {errors.phone && <p id="si-phone-error" className="text-red-600 text-sm mt-1">{errors.phone}</p>}
                 </div>
+            </div>
+            <div>
+                <Label htmlFor="whatsapp_number">WhatsApp Number</Label>
+                <TelephoneInput id="whatsapp_number" name="whatsapp_number" value={formData.whatsapp_number} onChange={handleChange} className={errors.whatsapp_number ? 'border-red-500' : ''} aria-invalid={!!errors.whatsapp_number} aria-describedby={errors.whatsapp_number ? 'si-whatsapp-error' : undefined} />
+                {errors.whatsapp_number && <p id="si-whatsapp-error" className="text-red-600 text-sm mt-1">{errors.whatsapp_number}</p>}
             </div>
 
             {includeAddressFields && (
@@ -510,8 +519,8 @@ const ServiceInquiryForm: React.FC<ServiceInquiryFormProps> = ({
             )}
 
             <div>
-                <Label htmlFor="message">Message (Optional)</Label>
-                <Textarea id="message" name="message" value={formData.message} onChange={handleChange} rows={4} className={errors.message ? 'border-red-500' : ''} aria-invalid={!!errors.message} aria-describedby={errors.message ? 'si-message-error' : undefined} />
+                <Label htmlFor="message">Message</Label>
+                <Textarea id="message" name="message" value={formData.message} onChange={handleChange} rows={4} required className={errors.message ? 'border-red-500' : ''} aria-invalid={!!errors.message} aria-describedby={errors.message ? 'si-message-error' : undefined} />
                 {errors.message && <p id="si-message-error" className="text-red-600 text-sm mt-1">{errors.message}</p>}
             </div>
 

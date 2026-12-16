@@ -18,6 +18,7 @@ interface FormData {
     contactName: string;
     email: string;
     phone: string;
+    whatsappNumber: string;
     website: string;
     businessDescription: string;
     monthlyMinutes: string;
@@ -28,6 +29,8 @@ interface FormErrors {
     contactName?: string;
     email?: string;
     phone?: string;
+    whatsappNumber?: string;
+    website?: string;
     businessDescription?: string;
     monthlyMinutes?: string;
     privacy?: string;
@@ -37,7 +40,7 @@ const WholesalePage: React.FC = () => {
     const navigate = useNavigation();
 
     const [formData, setFormData] = useState<FormData>({
-        companyName: '', contactName: '', email: '', phone: '', website: '', businessDescription: '', monthlyMinutes: ''
+        companyName: '', contactName: '', email: '', phone: '', whatsappNumber: '', website: '', businessDescription: '', monthlyMinutes: ''
     });
     const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
     const [errors, setErrors] = useState<FormErrors>({});
@@ -55,6 +58,10 @@ const WholesalePage: React.FC = () => {
         }
         const phoneError = getTelephoneValidationError(formData.phone);
         if (phoneError) newErrors.phone = phoneError;
+        const whatsappError = getTelephoneValidationError(formData.whatsappNumber, 'WhatsApp number');
+        if (whatsappError) newErrors.whatsappNumber = whatsappError;
+        if (!formData.website.trim()) newErrors.website = "Website URL is required.";
+        else if (!/^https?:\/\/.+\..+/.test(formData.website.trim())) newErrors.website = "Enter a valid website URL.";
         if (!formData.businessDescription.trim()) newErrors.businessDescription = "Business description is required.";
         if (!formData.monthlyMinutes) newErrors.monthlyMinutes = "Please select an estimated volume.";
         if (!acceptedPrivacy) newErrors.privacy = "You must accept the privacy policy.";
@@ -78,6 +85,7 @@ const WholesalePage: React.FC = () => {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     ...formData,
+                    whatsapp_number: formData.whatsappNumber,
                     privacy: acceptedPrivacy ? 'accepted' : '',
                     _subject: `New Wholesale Partner Application: ${formData.companyName}`
                 }),
@@ -109,6 +117,7 @@ const WholesalePage: React.FC = () => {
             `*Contact:* ${formData.contactName}\n` +
             `*Email:* ${formData.email}\n` +
             `*Phone:* ${formData.phone}\n` +
+            `*WhatsApp:* ${formData.whatsappNumber}\n` +
             `*Website:* ${formData.website}\n` +
             `*Minutes Volume:* ${formData.monthlyMinutes}\n` +
             `*Description:* ${formData.businessDescription}`;
@@ -451,7 +460,7 @@ const WholesalePage: React.FC = () => {
                                 <p className="text-lg">Your partner application has been successfully submitted. A copy was emailed to {formData.email}. Our wholesale team will review your information and contact you within 24 hours.</p>
                             </div>
                         ) : (
-                            <form action={FORMSPREE_ENDPOINT} method="POST" onSubmit={handleSubmit} className="space-y-8" noValidate>
+                            <form action={FORMSPREE_ENDPOINT} method="POST" onSubmit={handleSubmit} className="space-y-8" data-require-all-fields noValidate>
                                 <input type="hidden" name="_subject" value={`New Wholesale Partner Application: ${formData.companyName || 'New applicant'}`} />
                                 <div className="text-center mb-8">
                                     <h2 className="text-3xl font-bold text-gray-900">Apply for a Wholesale Account</h2>
@@ -463,19 +472,19 @@ const WholesalePage: React.FC = () => {
                                 <div className="grid sm:grid-cols-2 gap-6">
                                     <div>
                                         <Label htmlFor="companyName">Company Name</Label>
-                                        <Input id="companyName" name="companyName" value={formData.companyName} onChange={handleChange} className={errors.companyName ? 'border-red-500' : ''} />
+                                        <Input id="companyName" name="companyName" value={formData.companyName} onChange={handleChange} required className={errors.companyName ? 'border-red-500' : ''} />
                                         {errors.companyName && <p className="text-red-600 text-sm mt-1">{errors.companyName}</p>}
                                     </div>
                                     <div>
                                         <Label htmlFor="contactName">Contact Name</Label>
-                                        <Input id="contactName" name="contactName" value={formData.contactName} onChange={handleChange} className={errors.contactName ? 'border-red-500' : ''} />
+                                        <Input id="contactName" name="contactName" value={formData.contactName} onChange={handleChange} required className={errors.contactName ? 'border-red-500' : ''} />
                                         {errors.contactName && <p className="text-red-600 text-sm mt-1">{errors.contactName}</p>}
                                     </div>
                                 </div>
                                 <div className="grid sm:grid-cols-2 gap-6">
                                     <div>
                                         <Label htmlFor="email">Email Address</Label>
-                                        <Input id="email" name="email" type="email" value={formData.email} onChange={handleChange} className={errors.email ? 'border-red-500' : ''} />
+                                        <Input id="email" name="email" type="email" value={formData.email} onChange={handleChange} required className={errors.email ? 'border-red-500' : ''} />
                                         {errors.email && <p className="text-red-600 text-sm mt-1">{errors.email}</p>}
                                     </div>
                                     <div>
@@ -485,13 +494,19 @@ const WholesalePage: React.FC = () => {
                                     </div>
                                 </div>
                                 <div>
-                                    <Label htmlFor="website">Website URL (Optional)</Label>
-                                    <Input id="website" name="website" value={formData.website} onChange={handleChange} placeholder="https://" />
+                                    <Label htmlFor="whatsappNumber">WhatsApp Number</Label>
+                                    <TelephoneInput id="whatsappNumber" name="whatsapp_number" value={formData.whatsappNumber} onChange={handleChange} className={errors.whatsappNumber ? 'border-red-500' : ''} />
+                                    {errors.whatsappNumber && <p className="text-red-600 text-sm mt-1">{errors.whatsappNumber}</p>}
+                                </div>
+                                <div>
+                                    <Label htmlFor="website">Website URL</Label>
+                                    <Input id="website" name="website" type="url" value={formData.website} onChange={handleChange} placeholder="https://" required className={errors.website ? 'border-red-500' : ''} />
+                                    {errors.website && <p className="text-red-600 text-sm mt-1">{errors.website}</p>}
                                 </div>
                                 
                                 <div>
                                     <Label htmlFor="monthlyMinutes">Estimated Monthly Voice Minutes</Label>
-                                    <select id="monthlyMinutes" name="monthlyMinutes" value={formData.monthlyMinutes} onChange={handleChange} className={`flex h-10 w-full rounded-md border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.monthlyMinutes ? 'border-red-500' : 'border-gray-300'}`}>
+                                    <select id="monthlyMinutes" name="monthlyMinutes" value={formData.monthlyMinutes} onChange={handleChange} required className={`flex h-10 w-full rounded-md border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 ${errors.monthlyMinutes ? 'border-red-500' : 'border-gray-300'}`}>
                                         <option value="">Please select range...</option>
                                         <option value="0-50k">0 - 50,000</option>
                                         <option value="50k-250k">50,001 - 250,000</option>
@@ -503,7 +518,7 @@ const WholesalePage: React.FC = () => {
 
                                 <div>
                                     <Label htmlFor="businessDescription">Business Description</Label>
-                                    <Textarea id="businessDescription" name="businessDescription" placeholder="Briefly describe your business model and requirements..." value={formData.businessDescription} onChange={handleChange} rows={4} className={errors.businessDescription ? 'border-red-500' : ''} />
+                                    <Textarea id="businessDescription" name="businessDescription" placeholder="Briefly describe your business model and requirements..." value={formData.businessDescription} onChange={handleChange} rows={4} required className={errors.businessDescription ? 'border-red-500' : ''} />
                                     {errors.businessDescription && <p className="text-red-600 text-sm mt-1">{errors.businessDescription}</p>}
                                 </div>
 
@@ -513,6 +528,7 @@ const WholesalePage: React.FC = () => {
                                         id="privacy"
                                         name="privacy"
                                         value="accepted"
+                                        required
                                         checked={acceptedPrivacy}
                                         onChange={(e) => setAcceptedPrivacy(e.target.checked)}
                                         className="mt-1 h-4 w-4 rounded border-gray-300 text-brand-blue focus:ring-brand-blue"

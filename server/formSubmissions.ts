@@ -168,33 +168,132 @@ const wholesaleFormValidation = (fields: FormFields) => {
     required('companyName', 'Company name');
     required('contactName', 'Contact name');
     required('phone', 'Phone number');
+    required('whatsapp_number', 'WhatsApp number');
     if (fields.phone?.trim() && !isValidTenDigitTelephone(fields.phone)) errors.push('Phone number must contain exactly 10 digits.');
+    if (fields.whatsapp_number?.trim() && !isValidTenDigitTelephone(fields.whatsapp_number)) errors.push('WhatsApp number must contain exactly 10 digits.');
+    required('website', 'Website URL');
+    if (fields.website?.trim() && !/^https?:\/\/.+\..+/.test(fields.website.trim())) errors.push('Enter a valid website URL.');
     required('businessDescription', 'Business description');
     if (!fields.email?.trim()) errors.push('Email address is required.');
     else if (!validEmail(fields.email)) errors.push('Enter a valid email address.');
     if (!['0-50k', '50k-250k', '250k-1m', '1m+'].includes(fields.monthlyMinutes || '')) {
       errors.push('Select an estimated monthly voice minutes range.');
     }
-  } else if (subject === 'New Service Inquiry: VoIP Billing Platform Demo'
-    || subject === 'New Service Inquiry: Wholesale Rate Sheet Request') {
+  } else if (subject.startsWith('New Service Inquiry: ')) {
     required('name', 'Full name');
     required('company', 'Company name');
     required('phone', 'Phone number');
+    required('whatsapp_number', 'WhatsApp number');
     if (fields.phone?.trim() && !isValidTenDigitTelephone(fields.phone)) errors.push('Phone number must contain exactly 10 digits.');
+    if (fields.whatsapp_number?.trim() && !isValidTenDigitTelephone(fields.whatsapp_number)) errors.push('WhatsApp number must contain exactly 10 digits.');
     if (!fields.email?.trim()) errors.push('Email address is required.');
     else if (!validEmail(fields.email)) errors.push('Enter a valid email address.');
+    required('message', 'Message');
+    if (fields.message?.trim() && fields.message.trim().length < 10) errors.push('Message must be at least 10 characters.');
+    if (fields.streetAddress !== undefined) {
+      required('streetAddress', 'Street address');
+      required('suburb', 'Suburb');
+      required('city', 'City');
+      required('province', 'Province');
+      required('postalCode', 'Postal code');
+    }
+    const serviceName = subject.slice('New Service Inquiry: '.length);
+    if (serviceName === 'Call Center Solutions') {
+      required('extensions', 'Number of agents or seats');
+      required('minutes', 'Estimated monthly minutes');
+      required('mobileCli', 'Mobile CLI selection');
+      required('numberRotation', 'Number rotation selection');
+    }
+    if (serviceName === 'BPO and Outsourced Contact Centres') {
+      required('agents', 'Number of agents or seats');
+      required('minutes', 'Estimated monthly minutes');
+      required('mobileCli', 'Mobile CLI selection');
+      required('numberRotation', 'Number rotation selection');
+    }
+    if (serviceName === 'Number Rotation Inquiry') required('numberRotationPackage', 'Number Rotation package');
     if (subject === 'New Service Inquiry: Wholesale Rate Sheet Request'
       && !['Standard', 'Silver', 'Gold', 'Platinum'].includes(fields.tier || '')) {
       errors.push('Select a monthly volume tier.');
-    }
-    if (fields.message?.trim() && fields.message.trim().length < 10) {
-      errors.push('Message must be at least 10 characters when provided.');
     }
   } else {
     return null;
   }
 
   if (fields.privacy !== 'accepted') errors.push('Accept the privacy policy to continue.');
+  return errors;
+};
+
+const publicFormRequiredValidation = (fields: FormFields) => {
+  const subject = fields._subject || '';
+  const errors: string[] = [];
+  const required = (field: string, label: string) => {
+    if (!fields[field]?.trim()) errors.push(`${label} is required.`);
+  };
+  const validEmail = (field: string, label: string) => {
+    const value = fields[field]?.trim() || '';
+    if (!value) errors.push(`${label} is required.`);
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) || value.length > 254) errors.push(`Enter a valid ${label.toLowerCase()}.`);
+  };
+  const validWhatsApp = (field: string, label: string) => {
+    required(field, label);
+    if (fields[field]?.trim() && !isValidTenDigitTelephone(fields[field])) errors.push(`${label} must contain exactly 10 digits.`);
+  };
+
+  if (subject.startsWith('New Website Inquiry: ')) {
+    required('name', 'Name');
+    validEmail('email', 'Email address');
+    validWhatsApp('phone', 'Phone number');
+    validWhatsApp('whatsapp_number', 'WhatsApp number');
+    required('interest', 'Service interest');
+    required('message', 'Message');
+    if (fields.message?.trim() && fields.message.trim().length < 10) errors.push('Message must be at least 10 characters.');
+    if (fields.privacy !== 'accepted') errors.push('Accept the privacy policy to continue.');
+  } else if (subject.includes('Coverage Check:')) {
+    required('name', 'Name');
+    required('company', 'Company name');
+    validEmail('email', 'Email address');
+    validWhatsApp('telephone', 'Phone number');
+    validWhatsApp('whatsapp_number', 'WhatsApp number');
+    for (const [field, label] of [
+      ['streetAddress', 'Street address'],
+      ['suburb', 'Suburb'],
+      ['city', 'City'],
+      ['postalCode', 'Postal code'],
+      ['province', 'Province'],
+      ['premisesType', 'Premises type'],
+    ]) required(field, label);
+    if (fields.privacy !== 'accepted') errors.push('Accept the privacy policy to continue.');
+  } else if (subject.startsWith('New Migration Request:')) {
+    required('name', 'Name');
+    validEmail('email', 'Email address');
+    validWhatsApp('phone', 'Phone number');
+    validWhatsApp('whatsapp_number', 'WhatsApp number');
+    required('domain', 'Primary domain');
+    required('currentProvider', 'Current host');
+    if (!fields.websiteCount || !Number.isInteger(Number(fields.websiteCount)) || Number(fields.websiteCount) < 1) {
+      errors.push('Enter a valid number of websites.');
+    }
+    if (fields.privacy !== 'accepted') errors.push('Accept the terms to continue.');
+  } else if (subject.endsWith(' Package Request')) {
+    required('service', 'Service');
+    required('name', 'Full name');
+    validEmail('_replyto', 'Email address');
+    validWhatsApp('phone', 'Phone number');
+    validWhatsApp('whatsapp_number', 'WhatsApp number');
+    required('package', 'Package');
+    required('location', 'Coverage or delivery area');
+    required('message', 'Additional details');
+  } else if (subject === 'Domain Search Inquiry') {
+    required('query', 'Domain search');
+  } else if (subject.startsWith('New Referral from ')) {
+    required('referrer_name', 'Your name');
+    validEmail('referrer_email', 'Your email address');
+    validWhatsApp('referrer_whatsapp', 'Your WhatsApp number');
+    required('friend_name', "Friend's name");
+    validEmail('friend_email', "Friend's email address");
+    validWhatsApp('friend_whatsapp', "Friend's WhatsApp number");
+  }
+
   return errors;
 };
 
@@ -324,8 +423,11 @@ export function createFormSubmissionRouter(
       return response.status(400).json({ error: error instanceof Error ? error.message : 'Check the form details and try again.' });
     }
 
-    const validationErrors = wholesaleFormValidation(fields);
-    if (validationErrors?.length) {
+    const validationErrors = [
+      ...(wholesaleFormValidation(fields) || []),
+      ...publicFormRequiredValidation(fields),
+    ];
+    if (validationErrors.length) {
       if (request.is('application/x-www-form-urlencoded') || request.is('multipart/form-data')) {
         return response.status(400).type('html').send(nativeWholesaleValidationHtml(validationErrors, fields._subject || ''));
       }
