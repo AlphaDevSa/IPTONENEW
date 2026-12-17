@@ -976,6 +976,7 @@ test('admin application views include the latest delivery result and attempt his
             delivery_attempts: attempts,
             form_name: 'Landline order',
             submitted_email: 'customer@example.test',
+            order_fields: { total_due_now: 'R0.00', monthly_recurring: '   ' },
           }],
           rowCount: 1,
         };
@@ -1002,8 +1003,14 @@ test('admin application views include the latest delivery result and attempt his
     assert.equal(list.applications[0].latestDeliveryAt, attemptedAt);
 
     const detailResponse = await fetch(`${origin}/api/admin/customer-applications/123`);
-    const detail = await detailResponse.json() as { application: { deliveryAttempts: unknown[] } };
+    const detail = await detailResponse.json() as {
+      application: {
+        deliveryAttempts: unknown[];
+        paymentTotals: { amountDueNow: string | null; monthlyRecurring: string | null };
+      };
+    };
     assert.deepEqual(detail.application.deliveryAttempts, attempts);
+    assert.deepEqual(detail.application.paymentTotals, { amountDueNow: 'R0.00', monthlyRecurring: null });
   } finally {
     server.close();
     await once(server, 'close');
@@ -1073,9 +1080,16 @@ test('admin can list and open saved applications when delivery history has not b
 
     const detailResponse = await fetch(`${origin}/api/admin/customer-applications/456`);
     assert.equal(detailResponse.status, 200);
-    const detail = await detailResponse.json() as { application: { reference: string; deliveryAttempts: unknown[] } };
+    const detail = await detailResponse.json() as {
+      application: {
+        reference: string;
+        deliveryAttempts: unknown[];
+        paymentTotals: { amountDueNow: string | null; monthlyRecurring: string | null };
+      };
+    };
     assert.equal(detail.application.reference, 'IPT-2026-000456');
     assert.deepEqual(detail.application.deliveryAttempts, []);
+    assert.deepEqual(detail.application.paymentTotals, { amountDueNow: null, monthlyRecurring: null });
   } finally {
     server.close();
     await once(server, 'close');

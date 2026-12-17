@@ -86,6 +86,7 @@ test('admin can send a reminder from a pending application', { timeout: 45_000 }
           details: null,
           documents: {},
           deliveryAttempts: [],
+          paymentTotals: { amountDueNow: 'R0.00', monthlyRecurring: null },
         },
       });
     }
@@ -122,6 +123,8 @@ test('admin can send a reminder from a pending application', { timeout: 45_000 }
     await page.goto(`${baseUrl}/admin/customer-applications`, { waitUntil: 'networkidle' });
     await page.getByText(pendingApplication.reference).waitFor();
     await page.getByRole('button', { name: 'View', exact: true }).click();
+    await page.getByRole('alert').getByText(/Missing monthly recurring total/).waitFor();
+    await page.getByText('R0.00', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Send reminder email' }).waitFor();
     await page.getByRole('button', { name: 'Send reminder email' }).click();
     await page.getByRole('status').getByText(/A reminder email was sent/).waitFor();

@@ -84,6 +84,24 @@ const isMissingApplicationDeliveryHistory = (error: unknown) => {
     && databaseError.message.includes('customer_application_link_deliveries');
 };
 
+const orderPaymentTotal = (fields: Record<string, unknown> | null, ...keys: string[]) => {
+  if (!fields) return null;
+  const normalizedFields = new Map(Object.entries(fields).map(([key, value]) => [
+    key.toLowerCase().replace(/[_\s-]/g, ''),
+    typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '',
+  ]));
+  for (const key of keys) {
+    const value = normalizedFields.get(key.toLowerCase().replace(/[_\s-]/g, ''));
+    if (value) return value;
+  }
+  return null;
+};
+
+const paymentTotalsFromOrderFields = (fields: Record<string, unknown> | null): CustomerApplicationPaymentTotals => ({
+  amountDueNow: orderPaymentTotal(fields, 'total_due_now', 'total_signup_cost', 'upfront_payment_due'),
+  monthlyRecurring: orderPaymentTotal(fields, 'monthly_recurring', 'monthly_cost'),
+});
+
 const documentDefinitions = {
   proofOfAddress: { label: 'Proof of address', requiredFor: ['individual', 'company'] },
   idDocument: { label: 'ID document or passport', requiredFor: ['individual', 'company'] },
@@ -92,6 +110,10 @@ const documentDefinitions = {
 
 type DocumentKey = keyof typeof documentDefinitions;
 type ApplicantType = 'individual' | 'company';
+type CustomerApplicationPaymentTotals = {
+  amountDueNow: string | null;
+  monthlyRecurring: string | null;
+};
 type ApplicationDocument = {
   contentType: 'application/pdf' | 'image/jpeg' | 'image/png';
   extension: 'pdf' | 'jpg' | 'png';
@@ -659,6 +681,7 @@ export function createAdminCustomerApplicationsRouter(
         submitted_at: string | null;
         application_data_encrypted: string | null;
         documents: Partial<Record<DocumentKey, ApplicationDocument>>;
+        order_fields: Record<string, unknown> | null;
         delivery_attempts: {
           id: string;
           source: ReplacementDeliverySource;
@@ -670,7 +693,7 @@ export function createAdminCustomerApplicationsRouter(
       }>(
         `SELECT ca.id::text, ca.order_reference, ca.form_key, ca.created_at, ca.expires_at,
                 ca.submitted_at, ca.application_data_encrypted, ca.documents,
-                fs.form_name, fs.submitted_email,
+                fs.form_name, fs.submitted_email, fs.fields AS order_fields,
                 ${includeDeliveryHistory
                   ? `COALESCE(
                        (
@@ -725,6 +748,7 @@ export function createAdminCustomerApplicationsRouter(
           expiresAt: row.expires_at,
           submittedAt: row.submitted_at,
           deliveryAttempts: row.delivery_attempts,
+          paymentTotals: paymentTotalsFromOrderFields(row.order_fields),
           details,
           documents,
         },

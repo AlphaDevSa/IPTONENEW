@@ -54,6 +54,10 @@ type CustomerApplicationDetail = Omit<
   } | null;
   documents: Partial<Record<ApplicationDocumentKey, ApplicationDocument>>;
   deliveryAttempts: DeliveryAttempt[];
+  paymentTotals: {
+    amountDueNow: string | null;
+    monthlyRecurring: string | null;
+  };
 };
 
 const panelClass = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6';
@@ -75,6 +79,8 @@ const previewCustomerApplicationEmail = (template: string) => template.replace(
 const dateLabel = (value: string | null) => value
   ? new Date(value).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' })
   : '—';
+
+const hasPaymentTotal = (value: string | null | undefined) => typeof value === 'string' && value.trim().length > 0;
 
 const statusFor = (application: Pick<CustomerApplicationRow, 'submittedAt' | 'expiresAt'>) => {
   if (application.submittedAt) return { label: 'Submitted', style: 'bg-emerald-50 text-emerald-800' };
@@ -277,6 +283,11 @@ const AdminCustomerApplications: React.FC = () => {
 
   const submittedCount = applications.filter((application) => application.submittedAt).length;
   const waitingCount = applications.filter((application) => !application.submittedAt && new Date(application.expiresAt).getTime() > Date.now()).length;
+  const selectedPaymentTotals = selected?.paymentTotals;
+  const missingPaymentTotals = [
+    !hasPaymentTotal(selectedPaymentTotals?.amountDueNow) ? 'due-now' : null,
+    !hasPaymentTotal(selectedPaymentTotals?.monthlyRecurring) ? 'monthly recurring' : null,
+  ].filter((total): total is string => total !== null);
 
   return (
     <section className="mt-8 space-y-6">
@@ -474,6 +485,33 @@ const AdminCustomerApplications: React.FC = () => {
               </div>
               <button type="button" aria-label="Close application details" className={buttonClass} onClick={() => setSelected(null)}>Close</button>
             </div>
+
+            <section className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4" aria-labelledby="application-payment-totals-title">
+              <h4 id="application-payment-totals-title" className="text-base font-extrabold text-slate-950">Order payment totals</h4>
+              {missingPaymentTotals.length > 0 && (
+                <p role="alert" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-950">
+                  Missing {missingPaymentTotals.join(' and ')} total{missingPaymentTotals.length > 1 ? 's' : ''}. Confirm the amount{missingPaymentTotals.length > 1 ? 's' : ''} before sending the customer receipt.
+                </p>
+              )}
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border border-slate-200 bg-white p-3">
+                  <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Due now</p>
+                  <p className={`mt-1 text-sm font-semibold ${hasPaymentTotal(selectedPaymentTotals?.amountDueNow) ? 'text-slate-900' : 'text-amber-900'}`}>
+                    {hasPaymentTotal(selectedPaymentTotals?.amountDueNow)
+                      ? selectedPaymentTotals?.amountDueNow
+                      : 'Missing — confirm before sending receipt'}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-white p-3">
+                  <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Monthly recurring</p>
+                  <p className={`mt-1 text-sm font-semibold ${hasPaymentTotal(selectedPaymentTotals?.monthlyRecurring) ? 'text-slate-900' : 'text-amber-900'}`}>
+                    {hasPaymentTotal(selectedPaymentTotals?.monthlyRecurring)
+                      ? selectedPaymentTotals?.monthlyRecurring
+                      : 'Missing — confirm before sending receipt'}
+                  </p>
+                </div>
+              </div>
+            </section>
 
             {!selected.details ? (
               <div className="mt-6 rounded-xl bg-slate-50 p-4 text-sm leading-6 text-slate-600">
