@@ -115,7 +115,11 @@ const getOrderField = (fields: Record<string, string>, ...keys: string[]) => {
   return 'To be confirmed';
 };
 
-export const buildCustomerOrderEmailSummary = (fields: Record<string, string>) => {
+export const buildCustomerOrderEmailSummary = (
+  fields: Record<string, string>,
+  options: { includePricing?: boolean } = {},
+) => {
+  const includePricing = options.includePricing !== false;
   const onceOffFees = getOrderField(fields, 'once_off_fee', 'activation_fee', 'upfront_payment_due');
   const amountDueNow = getOrderField(fields, 'total_due_now', 'total_signup_cost', 'upfront_payment_due');
   const monthlyFees = getOrderField(fields, 'monthly_recurring', 'monthly_cost');
@@ -142,6 +146,7 @@ export const buildCustomerOrderEmailSummary = (fields: Record<string, string>) =
     ? `R${new Intl.NumberFormat('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(bundleAmount)} / month`
     : 'To be confirmed';
   const selectedRows = [
+    ['Plan / package', getOrderField(fields, 'plan_selection', 'selected_plan', 'plan', 'package', 'product', 'service')],
     ['Seats / users', getOrderField(fields, 'seats', 'users', 'seat_quantity')],
     ['Number setup', getOrderField(fields, 'number_setup')],
     ['Numbers to port', getOrderField(fields, 'ported_numbers', 'numbers_to_port')],
@@ -157,11 +162,11 @@ export const buildCustomerOrderEmailSummary = (fields: Record<string, string>) =
   ).join('');
 
   return `<div data-iptone-order-summary="true" style="margin:0 0 24px;padding:16px 18px;border:1px solid #dbeafe;border-radius:10px;background:#f8fbff">
-    <h2 style="margin:0 0 10px;font-size:16px;color:#172033">Order cost summary</h2>
+    <h2 style="margin:0 0 10px;font-size:16px;color:#172033">${includePricing ? 'Order cost summary' : 'Selected order items'}</h2>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">
-      <tr><th align="left" style="width:38%;padding:8px;border-bottom:1px solid #dbeafe;color:#475569;font-size:13px;font-weight:600">Once-off fees</th><td style="padding:8px;border-bottom:1px solid #dbeafe;color:#172033;font-size:13px;font-weight:bold">${escapeEmailHtml(onceOffFees === 'To be confirmed' ? 'No separate once-off fee' : onceOffFees)}</td></tr>
+      ${includePricing ? `<tr><th align="left" style="width:38%;padding:8px;border-bottom:1px solid #dbeafe;color:#475569;font-size:13px;font-weight:600">Once-off fees</th><td style="padding:8px;border-bottom:1px solid #dbeafe;color:#172033;font-size:13px;font-weight:bold">${escapeEmailHtml(onceOffFees === 'To be confirmed' ? 'No separate once-off fee' : onceOffFees)}</td></tr>
       <tr><th align="left" style="width:38%;padding:8px;border-bottom:1px solid #dbeafe;color:#475569;font-size:13px;font-weight:600">Amount due now</th><td style="padding:8px;border-bottom:1px solid #dbeafe;color:#172033;font-size:13px;font-weight:bold">${escapeEmailHtml(amountDueNow)}</td></tr>
-      <tr><th align="left" style="width:38%;padding:8px;border-bottom:1px solid #dbeafe;color:#475569;font-size:13px;font-weight:600">Monthly recurring fees</th><td style="padding:8px;border-bottom:1px solid #dbeafe;color:#172033;font-size:13px;font-weight:bold">${escapeEmailHtml(monthlyFees)}</td></tr>
+      <tr><th align="left" style="width:38%;padding:8px;border-bottom:1px solid #dbeafe;color:#475569;font-size:13px;font-weight:600">Monthly recurring amount</th><td style="padding:8px;border-bottom:1px solid #dbeafe;color:#172033;font-size:13px;font-weight:bold">${escapeEmailHtml(monthlyFees)}</td></tr>` : ''}
       ${selections}
     </table>
   </div>`;

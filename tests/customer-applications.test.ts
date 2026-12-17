@@ -1388,7 +1388,7 @@ test('application reminder email has reminder copy and a fresh private link', as
   }
 });
 
-test('completed application emails send internal attachments and a reference-only customer receipt', async () => {
+test('completed application emails include the order summary and bank payment details for the customer', async () => {
   const previousUrl = process.env.SMTP_URL;
   const previousFrom = process.env.SMTP_FROM;
   process.env.SMTP_URL = 'smtp://mailer@example.test:password@mail.example.test:587';
@@ -1406,6 +1406,22 @@ test('completed application emails send internal attachments and a reference-onl
   } as unknown as Pool;
   const proof = Buffer.from('%PDF-1.4\nAddress document');
   const identity = Buffer.from('%PDF-1.4\nIdentity document');
+  const orderFields = {
+    plan_selection: 'Hosted PBX Business',
+    number_setup: 'Port existing numbers',
+    number_setup_type: 'port',
+    ported_numbers: '0211234567',
+    porting_fee: 'R200.00',
+    total_due_now: 'R1,250.00',
+    monthly_recurring: 'R799.00',
+    once_off_fee: 'R200.00',
+  };
+  (pool as unknown as { query: (sql: string) => Promise<unknown> }).query = async (sql: string) => ({
+    rows: sql.includes('FROM customer_applications ca')
+      ? [{ form_name: 'Hosted PBX order', fields: orderFields }]
+      : [],
+    rowCount: sql.includes('FROM customer_applications ca') ? 1 : 0,
+  });
 
   try {
     const sent = await sendCustomerApplicationSubmissionEmail(
@@ -1460,6 +1476,17 @@ test('completed application emails send internal attachments and a reference-onl
     assert.deepEqual(messages[0].attachments?.map(({ content }) => content), [proof, identity]);
     assert.match(messages[2].text, /IPT-2026-000123/);
     assert.match(messages[2].html, /IPT-2026-000123/);
+    assert.match(messages[2].html, /Thank you for your order/);
+    assert.match(messages[2].html, /Hosted PBX Business/);
+    assert.match(messages[2].html, /Monthly Recurring Amount/);
+    assert.match(messages[2].html, /R799\.00/);
+    assert.match(messages[2].html, /Setup\/Activation may take up to 24 hours during weekdays Monday to Friday/);
+    assert.match(messages[2].html, /Account Number: 1052989314/);
+    assert.match(messages[2].html, /Account Number: 63138352024/);
+    assert.match(messages[2].html, /Account number: 2123255890/);
+    assert.match(messages[2].html, /Ref: IPT-2026-000123/g);
+    assert.match(messages[2].html, /Amount: R1,250\.00/g);
+    assert.match(messages[2].text, /Send proof of payment to admin@iptone\.co\.za or on WhatsApp 0735491101/);
     assert.equal(messages[2].attachments, undefined);
     assert.doesNotMatch(messages[2].text, /9001015009087|Example Road/);
     assert.equal(closed, true);

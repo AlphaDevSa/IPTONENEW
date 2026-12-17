@@ -17,6 +17,11 @@ type CustomerApplicationRow = {
   latestDeliveryStatus: 'sent' | 'failed' | null;
   latestDeliveryAt: string | null;
 };
+type CustomerApplicationEmailTemplate = {
+  subject: string;
+  htmlBody: string;
+  updatedAt: string | null;
+};
 type DeliveryAttempt = {
   id: string;
   source: 'customer' | 'admin';
@@ -53,6 +58,19 @@ type CustomerApplicationDetail = Omit<
 
 const panelClass = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6';
 const buttonClass = 'rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50';
+const sampleOrderSummary = `<div style="padding:16px;border:1px solid #dbeafe;border-radius:10px;background:#f8fbff;font-family:Arial,sans-serif"><h3>Selected order items</h3><p>Plan / package: Hosted PBX Business</p><p>Numbers to port: 010 555 0123</p></div>`;
+const customerApplicationEmailSamples: Record<string, string> = {
+  customer_name: 'Alex Example',
+  order_reference: 'IPT-2026-000123',
+  order_name: 'Hosted PBX order',
+  order_summary_html: sampleOrderSummary,
+  amount_due_now: 'R1,248.00',
+  monthly_recurring: 'R899.00',
+};
+const previewCustomerApplicationEmail = (template: string) => template.replace(
+  /\{\{\s*([a-z_]+)\s*\}\}/gi,
+  (_match, rawKey: string) => customerApplicationEmailSamples[rawKey.toLowerCase()] || '',
+);
 
 const dateLabel = (value: string | null) => value
   ? new Date(value).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' })
@@ -72,6 +90,12 @@ const AdminCustomerApplications: React.FC = () => {
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [emailTemplateOpen, setEmailTemplateOpen] = useState(false);
+  const [emailTemplate, setEmailTemplate] = useState<CustomerApplicationEmailTemplate | null>(null);
+  const [emailTemplateLoading, setEmailTemplateLoading] = useState(false);
+  const [emailTemplateSaving, setEmailTemplateSaving] = useState(false);
+  const [emailTemplateError, setEmailTemplateError] = useState('');
+  const [emailTemplateNotice, setEmailTemplateNotice] = useState('');
   const [resending, setResending] = useState(false);
   const [copyingId, setCopyingId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
@@ -88,6 +112,46 @@ const AdminCustomerApplications: React.FC = () => {
       setLoading(false);
     }
   }, []);
+
+  const openEmailTemplate = async () => {
+    setEmailTemplateOpen((current) => !current);
+    if (emailTemplate) return;
+    setEmailTemplateLoading(true);
+    setEmailTemplateError('');
+    try {
+      const result = await referralApi<{ template: CustomerApplicationEmailTemplate }>(
+        '/api/admin/customer-application-email/template',
+      );
+      setEmailTemplate(result.template);
+    } catch (templateError) {
+      setEmailTemplateError(templateError instanceof Error ? templateError.message : 'Unable to load the customer email template.');
+    } finally {
+      setEmailTemplateLoading(false);
+    }
+  };
+
+  const saveEmailTemplate = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!emailTemplate) return;
+    setEmailTemplateSaving(true);
+    setEmailTemplateError('');
+    setEmailTemplateNotice('');
+    try {
+      const result = await referralApi<{ template: CustomerApplicationEmailTemplate }>(
+        '/api/admin/customer-application-email/template',
+        {
+          method: 'PUT',
+          body: JSON.stringify({ subject: emailTemplate.subject, htmlBody: emailTemplate.htmlBody }),
+        },
+      );
+      setEmailTemplate(result.template);
+      setEmailTemplateNotice('Customer completion email template saved.');
+    } catch (templateError) {
+      setEmailTemplateError(templateError instanceof Error ? templateError.message : 'Unable to save the customer email template.');
+    } finally {
+      setEmailTemplateSaving(false);
+    }
+  };
 
   useEffect(() => {
     void load();
@@ -201,6 +265,9 @@ const AdminCustomerApplications: React.FC = () => {
           <p className="mt-1 text-sm text-slate-600">Review final applications, send reminders for pending forms, download documents, and delete records.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button type="button" className={buttonClass} disabled={emailTemplateLoading} onClick={() => void openEmailTemplate()}>
+            {emailTemplateOpen ? 'Hide email template' : 'Edit completion email'}
+          </button>
           <button type="button" className={buttonClass} onClick={() => setPreviewOpen(true)}>
             Preview application form
           </button>
@@ -212,6 +279,63 @@ const AdminCustomerApplications: React.FC = () => {
 
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
       {notice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
+
+      {emailTemplateOpen && (
+        <div className={`${panelClass} grid gap-5 xl:grid-cols-2`}>
+          <div>
+            <h3 className="text-lg font-extrabold text-slate-950">Completed application customer email</h3>
+            <p className="mt-1 text-sm text-slate-600">This email is sent after the customer submits the final service application. Keep the required order summary and payment placeholders in the message.</p>
+            {emailTemplateError && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{emailTemplateError}</p>}
+            {emailTemplateNotice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{emailTemplateNotice}</p>}
+            {emailTemplateLoading || !emailTemplate ? (
+              <p className="mt-5 text-sm text-slate-500">{emailTemplateLoading ? 'Loading email template…' : 'The email template could not be loaded.'}</p>
+            ) : (
+              <form onSubmit={saveEmailTemplate} className="mt-5 space-y-4">
+                <label className="block text-sm font-semibold text-slate-700">Email subject
+                  <input
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                    required
+                    maxLength={200}
+                    value={emailTemplate.subject}
+                    onChange={(event) => setEmailTemplate({ ...emailTemplate, subject: event.target.value })}
+                  />
+                </label>
+                <label className="block text-sm font-semibold text-slate-700">HTML email body
+                  <textarea
+                    className="mt-2 min-h-[520px] w-full rounded-xl border border-slate-200 px-3 py-2.5 font-mono text-xs leading-5 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                    required
+                    maxLength={30000}
+                    spellCheck={false}
+                    value={emailTemplate.htmlBody}
+                    onChange={(event) => setEmailTemplate({ ...emailTemplate, htmlBody: event.target.value })}
+                  />
+                </label>
+                <div className="rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600">
+                  <p className="font-bold text-slate-700">Required placeholders</p>
+                  <p className="mt-1">{'{{order_reference}} · {{order_summary_html}} · {{amount_due_now}} · {{monthly_recurring}}'}</p>
+                  <p className="mt-1">Also available: {'{{customer_name}} · {{order_name}}'}</p>
+                </div>
+                <button type="submit" disabled={emailTemplateSaving} className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50">
+                  {emailTemplateSaving ? 'Saving…' : 'Save customer email template'}
+                </button>
+              </form>
+            )}
+          </div>
+          <div className="min-w-0">
+            <h4 className="font-bold text-slate-900">Email preview</h4>
+            <p className="mt-1 text-xs text-slate-500">Preview uses sample customer and order details; live emails use the saved order values.</p>
+            <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
+              <span className="font-bold">Subject:</span> {previewCustomerApplicationEmail(emailTemplate?.subject || '')}
+            </p>
+            <iframe
+              title="Customer application completion email preview"
+              sandbox=""
+              srcDoc={previewCustomerApplicationEmail(emailTemplate?.htmlBody || '')}
+              className="mt-3 h-[760px] w-full rounded-xl border border-slate-200 bg-white"
+            />
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <div className={panelClass}><p className="text-xs font-bold uppercase tracking-wide text-slate-500">All links</p><p className="mt-2 text-3xl font-black">{applications.length}</p></div>

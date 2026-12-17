@@ -56,6 +56,50 @@ import {
 
 const publicSiteOrigin = 'https://iptone.co.za';
 
+export const defaultCustomerApplicationCompletionTemplate = {
+  subject: 'Order received · {{order_reference}}',
+  htmlBody: `<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+  <body style="margin:0;background:#f1f5f9;font-family:Arial,sans-serif;color:#172033">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 12px">
+      <tr><td align="center">
+        <table role="presentation" width="680" cellspacing="0" cellpadding="0" style="max-width:680px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden">
+          <tr><td style="padding:24px 28px;border-bottom:1px solid #e2e8f0"><img src="https://iptone.co.za/images/Logo2.png" width="150" alt="IPT One"></td></tr>
+          <tr><td style="padding:28px">
+            <h1 style="margin:0 0 12px;font-size:24px">Thank you for your order, {{customer_name}}</h1>
+            <p style="font-size:15px;line-height:1.6">We have received your order.</p>
+            <p style="font-size:14px;line-height:1.6">Order Reference: <strong>{{order_reference}}</strong></p>
+            <h2 style="margin:24px 0 10px;font-size:18px">Order summary · {{order_name}}</h2>
+            {{order_summary_html}}
+            <p style="font-size:15px;line-height:1.7"><strong>Amount due now: {{amount_due_now}}</strong><br><strong>Monthly Recurring Amount: {{monthly_recurring}}</strong></p>
+            <p style="margin:20px 0 0;font-size:15px;line-height:1.7"><strong>Kindly Note:</strong> Setup/Activation may take up to 24 hours during weekdays Monday to Friday once we received your payment. Send proof of payment to <a href="mailto:admin@iptone.co.za">admin@iptone.co.za</a>.</p>
+            <h2 style="margin:26px 0 12px;font-size:18px">Banking details</h2>
+            <p style="font-size:14px;line-height:1.6">Please use your Order Reference as the payment reference. The amount due now is <strong>{{amount_due_now}}</strong>.</p>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">
+              <tr><td style="padding:14px 16px;border:1px solid #dbe3ef;border-radius:8px">
+                <h3 style="margin:0 0 8px;font-size:16px">Capitec Business</h3>
+                <p style="margin:0;font-size:14px;line-height:1.7">Account Holder: IPT One Telecoms<br>Account Type: Current<br>Account Number: 1052989314<br>Branch Code: 450105<br>Ref: {{order_reference}}<br>Amount: {{amount_due_now}}<br>Send proof of payment to <a href="mailto:admin@iptone.co.za">admin@iptone.co.za</a> or on WhatsApp 0735491101.</p>
+              </td></tr>
+              <tr><td style="height:10px"></td></tr>
+              <tr><td style="padding:14px 16px;border:1px solid #dbe3ef;border-radius:8px">
+                <h3 style="margin:0 0 8px;font-size:16px">FNB Bank Ipt One Telecom</h3>
+                <p style="margin:0;font-size:14px;line-height:1.7">Account Name: Ipt One Telecom<br>Account Number: 63138352024<br>Account Type: Current<br>Branch Code: 250655<br>Ref: {{order_reference}}<br>Amount: {{amount_due_now}}<br>Send proof of payment to <a href="mailto:admin@iptone.co.za">admin@iptone.co.za</a> or on WhatsApp 0735491101.</p>
+              </td></tr>
+              <tr><td style="height:10px"></td></tr>
+              <tr><td style="padding:14px 16px;border:1px solid #dbe3ef;border-radius:8px">
+                <h3 style="margin:0 0 8px;font-size:16px">Nedbank</h3>
+                <p style="margin:0;font-size:14px;line-height:1.7">Account holder: IPT One Telecoms<br>Account number: 2123255890<br>Account type: Current<br>Branch code: 198765<br>Ref: {{order_reference}}<br>Amount: {{amount_due_now}}<br>Send proof of payment to <a href="mailto:admin@iptone.co.za">admin@iptone.co.za</a> or on WhatsApp 0735491101.</p>
+              </td></tr>
+            </table>
+          </td></tr>
+        </table>
+      </td></tr>
+    </table>
+  </body>
+</html>`,
+};
+
 type AffiliateEmailTemplate = {
   id: number;
   subject: string;
@@ -266,6 +310,46 @@ export async function sendCustomerApplicationInviteEmail(
   }
 }
 
+const normalizeOrderFieldKey = (value: string) => value.toLowerCase().replace(/[_\s-]/g, '');
+
+const customerOrderField = (fields: Record<string, string>, ...keys: string[]) => {
+  const normalizedFields = new Map(Object.entries(fields).map(([key, value]) => [
+    normalizeOrderFieldKey(key),
+    typeof value === 'string' ? value.trim() : String(value ?? '').trim(),
+  ]));
+  for (const key of keys) {
+    const value = normalizedFields.get(normalizeOrderFieldKey(key));
+    if (value) return value;
+  }
+  return 'To be confirmed';
+};
+
+const renderCustomerApplicationCompletionTemplate = (
+  source: string,
+  variables: Record<string, string>,
+  html: boolean,
+) => source.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_match, rawKey: string) => {
+  const key = rawKey.toLowerCase();
+  const value = variables[key] || '';
+  if (key === 'order_summary_html') return html ? value : htmlToPlainText(value);
+  return html ? escapeHtml(value) : value.replace(/[\r\n]+/g, ' ');
+});
+
+const htmlToPlainText = (html: string) => html
+  .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+  .replace(/<br\s*\/?>/gi, '\n')
+  .replace(/<\/(th|td)>/gi, ' ')
+  .replace(/<\/(p|h[1-6]|tr|li|div|table)>/gi, '\n')
+  .replace(/<[^>]*>/g, '')
+  .replace(/&nbsp;/gi, ' ')
+  .replace(/&amp;/gi, '&')
+  .replace(/&lt;/gi, '<')
+  .replace(/&gt;/gi, '>')
+  .replace(/&quot;/gi, '"')
+  .replace(/&#39;/gi, "'")
+  .replace(/\n{3,}/g, '\n\n')
+  .trim();
+
 export async function sendCustomerApplicationSubmissionEmail(
   pool: Pool,
   submission: CustomerApplicationSubmissionEmail,
@@ -332,25 +416,67 @@ export async function sendCustomerApplicationSubmissionEmail(
   </body>
 </html>`;
   const recipients = ['admin@iptone.co.za', 'info@iptone.co.za'];
-  const customerConfirmationHtml = `<!doctype html>
-<html lang="en">
-  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
-  <body style="margin:0;background:#f1f5f9;font-family:Arial,sans-serif;color:#172033">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 12px">
-      <tr><td align="center">
-        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border:1px solid #e2e8f0;border-radius:12px">
-          <tr><td style="padding:24px"><img src="https://iptone.co.za/images/Logo2.png" width="150" alt="IPT One">
-            <h1 style="margin:24px 0 12px;font-size:22px">Application received</h1>
-            <p style="font-size:15px;line-height:1.6">We have received your completed IPT One service application.</p>
-            <p style="font-size:15px;line-height:1.6">Your application reference number is:</p>
-            <p style="margin:18px 0;padding:14px;border-radius:8px;background:#eff6ff;color:#07539b;font-size:20px;font-weight:bold">${escapeHtml(submission.reference)}</p>
-            <p style="font-size:14px;line-height:1.6;color:#475569">Please keep this reference for any questions about your application.</p>
-          </td></tr>
-        </table>
-      </td></tr>
-    </table>
-  </body>
-</html>`;
+  let orderName = 'Service order';
+  let orderFields: Record<string, string> = {};
+  try {
+    const orderResult = await pool.query<{
+      form_name: string | null;
+      fields: Record<string, string> | null;
+    }>(
+      `SELECT fs.form_name, fs.fields
+       FROM customer_applications ca
+       LEFT JOIN form_submissions fs ON fs.id = ca.order_submission_id
+       WHERE ca.order_reference = $1
+       LIMIT 1`,
+      [submission.reference],
+    );
+    if (orderResult.rows[0]?.form_name) orderName = orderResult.rows[0].form_name;
+    if (orderResult.rows[0]?.fields && typeof orderResult.rows[0].fields === 'object') {
+      orderFields = orderResult.rows[0].fields;
+    }
+  } catch {
+    console.warn('Customer application receipt could not load its order summary.');
+  }
+
+  let customerTemplate = defaultCustomerApplicationCompletionTemplate;
+  try {
+    const templateResult = await pool.query<{ subject: string; html_body: string }>(
+      `SELECT subject, html_body
+       FROM customer_application_email_templates
+       WHERE template_key = 'completed'
+       LIMIT 1`,
+    );
+    if (templateResult.rows[0]) {
+      customerTemplate = {
+        subject: templateResult.rows[0].subject,
+        htmlBody: templateResult.rows[0].html_body,
+      };
+    }
+  } catch {
+    console.warn('Customer application completion template could not be loaded; using the built-in template.');
+  }
+
+  const amountDueNow = customerOrderField(orderFields, 'total_due_now', 'total_signup_cost', 'upfront_payment_due');
+  const monthlyRecurring = customerOrderField(orderFields, 'monthly_recurring', 'monthly_cost');
+  const customerEmailVariables = {
+    customer_name: details.fullName,
+    order_reference: submission.reference,
+    order_name: orderName,
+    order_summary_html: buildCustomerOrderEmailSummary(orderFields, { includePricing: false }),
+    amount_due_now: amountDueNow,
+    monthly_recurring: monthlyRecurring,
+  };
+  const customerConfirmationHtml = renderCustomerApplicationCompletionTemplate(
+    customerTemplate.htmlBody,
+    customerEmailVariables,
+    true,
+  );
+  const customerConfirmationText = htmlToPlainText(customerConfirmationHtml);
+  const customerConfirmationSubject = renderCustomerApplicationCompletionTemplate(
+    customerTemplate.subject,
+    customerEmailVariables,
+    false,
+  ).slice(0, 200);
 
   try {
     const deliveries = await Promise.allSettled([
@@ -369,8 +495,8 @@ export async function sendCustomerApplicationSubmissionEmail(
       transporter.sendMail({
         from: smtp.fromEmail,
         to: submission.details.email,
-        subject: `IPT One application received · ${submission.reference}`,
-        text: `We have received your completed IPT One service application. Your application reference number is ${submission.reference}. Please keep this reference for any questions about your application.`,
+        subject: customerConfirmationSubject,
+        text: customerConfirmationText,
         html: customerConfirmationHtml,
       }),
     ]);
@@ -1061,6 +1187,75 @@ const createTemplateSlug = (name: string) => {
     .slice(0, 60) || 'email-template';
   return `${base}-${crypto.randomBytes(4).toString('hex')}`;
 };
+
+export function createAdminCustomerApplicationEmailTemplateRouter(pool: Pool) {
+  const router = Router();
+  router.use(requireAdmin);
+
+  router.get('/template', async (_request, response) => {
+    try {
+      const result = await pool.query<{
+        subject: string;
+        html_body: string;
+        updated_at: string;
+      }>(
+        `SELECT subject, html_body, updated_at
+         FROM customer_application_email_templates
+         WHERE template_key = 'completed'`,
+      );
+      const row = result.rows[0];
+      response.json({
+        template: row
+          ? { subject: row.subject, htmlBody: row.html_body, updatedAt: row.updated_at }
+          : {
+            ...defaultCustomerApplicationCompletionTemplate,
+            updatedAt: null,
+          },
+      });
+    } catch {
+      response.status(500).json({ error: 'Unable to load the customer application email template.' });
+    }
+  });
+
+  router.put('/template', async (request, response) => {
+    const subject = typeof request.body?.subject === 'string'
+      ? request.body.subject.trim().replace(/[\r\n]+/g, ' ').slice(0, 200)
+      : '';
+    const htmlBody = typeof request.body?.htmlBody === 'string' ? request.body.htmlBody.trim() : '';
+    if (!subject || !htmlBody || htmlBody.length > 30000) {
+      return response.status(400).json({ error: 'Provide an email subject and HTML body under 30,000 characters.' });
+    }
+    const requiredPlaceholders = ['{{order_reference}}', '{{order_summary_html}}', '{{amount_due_now}}', '{{monthly_recurring}}'];
+    if (requiredPlaceholders.some((placeholder) => !htmlBody.includes(placeholder))) {
+      return response.status(400).json({ error: 'Keep the order reference, order summary, amount due now, and monthly recurring placeholders in the email.' });
+    }
+    try {
+      const result = await pool.query<{
+        subject: string;
+        html_body: string;
+        updated_at: string;
+      }>(
+        `INSERT INTO customer_application_email_templates
+           (template_key, subject, html_body, updated_by)
+         VALUES ('completed', $1, $2, $3)
+         ON CONFLICT (template_key)
+         DO UPDATE SET subject = EXCLUDED.subject, html_body = EXCLUDED.html_body,
+                       updated_by = EXCLUDED.updated_by, updated_at = NOW()
+         RETURNING subject, html_body, updated_at`,
+        [subject, htmlBody, (request as AuthRequest).authUser!.id],
+      );
+      const row = result.rows[0];
+      return response.json({
+        saved: true,
+        template: { subject: row.subject, htmlBody: row.html_body, updatedAt: row.updated_at },
+      });
+    } catch {
+      return response.status(500).json({ error: 'Unable to save the customer application email template.' });
+    }
+  });
+
+  return router;
+}
 
 export function createAdminEmailRouter(pool: Pool) {
   const router = Router();
