@@ -457,6 +457,7 @@ test('application submissions survive receipt delivery failure and encrypt uploa
   let used = false;
   const queries: { sql: string; values?: unknown[] }[] = [];
   const receiptUpdates: { status: unknown; attemptedAt: string }[] = [];
+  const receiptHistory: { applicationId: unknown; source: unknown; status: unknown; attemptedAt: unknown }[] = [];
   const storedDocuments: { key: string; contentType: string; extension: string; size: number; encryptedContent: Buffer }[] = [];
   let sentApplicationNotification: CustomerApplicationSubmissionEmail | undefined;
   const transaction = {
@@ -506,6 +507,15 @@ test('application submissions survive receipt delivery failure and encrypt uploa
         const attemptedAt = '2026-12-08T10:01:00.000Z';
         receiptUpdates.push({ status: values?.[0], attemptedAt });
         return { rows: [{ customer_receipt_attempted_at: attemptedAt }], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO customer_application_receipt_deliveries')) {
+        receiptHistory.push({
+          applicationId: values?.[0],
+          source: values?.[1],
+          status: values?.[2],
+          attemptedAt: values?.[3],
+        });
+        return { rows: [], rowCount: 1 };
       }
       if (sql.includes('UPDATE customer_applications')) {
         if (used) return { rows: [], rowCount: 0 };
@@ -618,6 +628,12 @@ test('application submissions survive receipt delivery failure and encrypt uploa
       customerConfirmationSent: false,
     });
     assert.deepEqual(receiptUpdates, [{
+      status: 'failed',
+      attemptedAt: '2026-12-08T10:01:00.000Z',
+    }]);
+    assert.deepEqual(receiptHistory, [{
+      applicationId: '1',
+      source: 'submission',
       status: 'failed',
       attemptedAt: '2026-12-08T10:01:00.000Z',
     }]);
@@ -927,6 +943,7 @@ test('admin receipt resend uses saved details and documents and records failed a
   const documentContents = Buffer.from('%PDF-1.4\nSaved application document');
   const statements: { sql: string; values?: unknown[] }[] = [];
   const receiptUpdates: { status: unknown; attemptedAt: string }[] = [];
+  const receiptHistory: { applicationId: unknown; source: unknown; status: unknown; attemptedAt: unknown }[] = [];
   const attempts = ['2026-12-17T10:00:00.000Z', '2026-12-17T10:05:00.000Z'];
   let shouldSend = true;
   let sendCount = 0;
@@ -954,6 +971,15 @@ test('admin receipt resend uses saved details and documents and records failed a
         const attemptedAt = attempts[receiptUpdates.length];
         receiptUpdates.push({ status: values?.[0], attemptedAt });
         return { rows: [{ customer_receipt_attempted_at: attemptedAt }], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO customer_application_receipt_deliveries')) {
+        receiptHistory.push({
+          applicationId: values?.[0],
+          source: values?.[1],
+          status: values?.[2],
+          attemptedAt: values?.[3],
+        });
+        return { rows: [], rowCount: 1 };
       }
       return { rows: [], rowCount: 0 };
     },
@@ -1009,6 +1035,10 @@ test('admin receipt resend uses saved details and documents and records failed a
     assert.deepEqual(receiptUpdates, [
       { status: 'sent', attemptedAt: attempts[0] },
       { status: 'failed', attemptedAt: attempts[1] },
+    ]);
+    assert.deepEqual(receiptHistory, [
+      { applicationId: '123', source: 'admin_resend', status: 'sent', attemptedAt: attempts[0] },
+      { applicationId: '123', source: 'admin_resend', status: 'failed', attemptedAt: attempts[1] },
     ]);
 
     const pending = await fetch(`${origin}/api/admin/customer-applications/124/receipt/resend`, { method: 'POST' });
@@ -1105,6 +1135,20 @@ test('admin application views include the latest delivery result and attempt his
     delivery_status: 'failed',
     attempted_at: attemptedAt,
   }];
+  const receiptAttempts = [
+    {
+      id: '12',
+      source: 'admin_resend',
+      delivery_status: 'failed',
+      attempted_at: '2026-12-08T10:40:00.000Z',
+    },
+    {
+      id: '11',
+      source: 'submission',
+      delivery_status: 'sent',
+      attempted_at: attemptedAt,
+    },
+  ];
   const pool = {
     query: async (sql: string) => {
       if (sql.includes('latest_delivery.delivery_status')) {
@@ -1136,6 +1180,7 @@ test('admin application views include the latest delivery result and attempt his
             application_data_encrypted: null,
             documents: {},
             delivery_attempts: attempts,
+            receipt_attempts: receiptAttempts,
             form_name: 'Landline order',
             submitted_email: 'customer@example.test',
             order_fields: { total_due_now: 'R0.00', monthly_recurring: '   ' },
@@ -1170,6 +1215,7 @@ test('admin application views include the latest delivery result and attempt his
     const detail = await detailResponse.json() as {
       application: {
         deliveryAttempts: unknown[];
+        receiptAttempts: unknown[];
         customerReceiptStatus: string | null;
         customerReceiptAttemptedAt: string | null;
         paymentTotals: { amountDueNow: string | null; monthlyRecurring: string | null };
@@ -1178,6 +1224,7 @@ test('admin application views include the latest delivery result and attempt his
     assert.equal(detail.application.customerReceiptStatus, 'sent');
     assert.equal(detail.application.customerReceiptAttemptedAt, attemptedAt);
     assert.deepEqual(detail.application.deliveryAttempts, attempts);
+    assert.deepEqual(detail.application.receiptAttempts, receiptAttempts);
     assert.deepEqual(detail.application.paymentTotals, { amountDueNow: 'R0.00', monthlyRecurring: null });
   } finally {
     server.close();
@@ -1256,6 +1303,11 @@ test('admin can list and open saved applications when delivery history has not b
         error.code = '42P01';
         throw error;
       }
+      if (sql.includes('customer_application_receipt_deliveries')) {
+        const error = new Error('relation "customer_application_receipt_deliveries" does not exist') as Error & { code: string };
+        error.code = '42P01';
+        throw error;
+      }
       if (sql.includes('COUNT(*)')) {
         return {
           rows: [{
@@ -1283,6 +1335,7 @@ test('admin can list and open saved applications when delivery history has not b
             application_data_encrypted: null,
             documents: {},
             delivery_attempts: [],
+            receipt_attempts: [],
             form_name: 'Landline order',
             submitted_email: 'customer@example.test',
           }],
@@ -1319,6 +1372,7 @@ test('admin can list and open saved applications when delivery history has not b
         customerReceiptStatus: string | null;
         customerReceiptAttemptedAt: string | null;
         deliveryAttempts: unknown[];
+        receiptAttempts: unknown[];
         paymentTotals: { amountDueNow: string | null; monthlyRecurring: string | null };
       };
     };
@@ -1326,6 +1380,7 @@ test('admin can list and open saved applications when delivery history has not b
     assert.equal(detail.application.customerReceiptStatus, null);
     assert.equal(detail.application.customerReceiptAttemptedAt, null);
     assert.deepEqual(detail.application.deliveryAttempts, []);
+    assert.deepEqual(detail.application.receiptAttempts, []);
     assert.deepEqual(detail.application.paymentTotals, { amountDueNow: null, monthlyRecurring: null });
   } finally {
     server.close();

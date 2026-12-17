@@ -30,6 +30,12 @@ type DeliveryAttempt = {
   delivery_status: 'sent' | 'failed';
   attempted_at: string;
 };
+type ReceiptAttempt = {
+  id: string;
+  source: 'submission' | 'admin_resend';
+  delivery_status: 'sent' | 'failed';
+  attempted_at: string;
+};
 type CustomerApplicationDetail = Omit<
   CustomerApplicationRow,
   'documentCount' | 'latestDeliveryStatus' | 'latestDeliveryAt'
@@ -58,6 +64,7 @@ type CustomerApplicationDetail = Omit<
   } | null;
   documents: Partial<Record<ApplicationDocumentKey, ApplicationDocument>>;
   deliveryAttempts: DeliveryAttempt[];
+  receiptAttempts: ReceiptAttempt[];
   paymentTotals: {
     amountDueNow: string | null;
     monthlyRecurring: string | null;
@@ -272,6 +279,14 @@ const AdminCustomerApplications: React.FC = () => {
         customerReceiptAttemptedAt: result.customerReceiptAttemptedAt,
       } : current);
       setNotice(`The completed-application receipt was sent to ${selected.details?.email || selected.customerEmail}.`);
+      try {
+        const refreshed = await referralApi<{ application: CustomerApplicationDetail }>(
+          `/api/admin/customer-applications/${selected.id}`,
+        );
+        setSelected(refreshed.application);
+      } catch {
+        // Keep the successful send result visible if refreshing attempt history fails.
+      }
       await load();
     } catch (resendError) {
       const message = resendError instanceof Error ? resendError.message : 'Unable to resend the completed-application receipt.';
@@ -659,6 +674,29 @@ const AdminCustomerApplications: React.FC = () => {
                 </div>
               </>
             )}
+
+            <div className="mt-6">
+              <h4 className="text-base font-extrabold">Completed-application receipt history</h4>
+              {(selected.receiptAttempts || []).length === 0 ? (
+                <p className="mt-2 text-sm text-slate-500">No completed-application receipt attempts have been recorded.</p>
+              ) : (
+                <ol className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
+                  {(selected.receiptAttempts || []).map((attempt) => (
+                    <li key={attempt.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                      <span className="text-slate-600">
+                        {attempt.source === 'admin_resend' ? 'Administrator resend' : 'Initial application submission'}
+                      </span>
+                      <span className="flex items-center gap-3">
+                        <span className={attempt.delivery_status === 'sent' ? 'font-bold text-emerald-700' : 'font-bold text-red-700'}>
+                          {attempt.delivery_status === 'sent' ? 'Sent' : 'Failed'}
+                        </span>
+                        <time className="text-xs text-slate-500">{dateLabel(attempt.attempted_at)}</time>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
 
             <div className="mt-6">
               <h4 className="text-base font-extrabold">Application link email history</h4>

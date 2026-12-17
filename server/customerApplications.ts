@@ -95,6 +95,39 @@ const isMissingCustomerReceiptTracking = (error: unknown) => {
     );
 };
 
+const isMissingCustomerReceiptHistory = (error: unknown) => {
+  if (!error || typeof error !== 'object') return false;
+  const databaseError = error as { code?: unknown; message?: unknown };
+  return databaseError.code === '42P01'
+    && typeof databaseError.message === 'string'
+    && databaseError.message.includes('customer_application_receipt_deliveries');
+};
+
+const recordCustomerReceiptAttempt = async (
+  pool: Pool,
+  applicationId: string | number,
+  source: 'submission' | 'admin_resend',
+  deliveryStatus: 'sent' | 'failed',
+  attemptedAt: string | null,
+) => {
+  try {
+    await pool.query(
+      `INSERT INTO customer_application_receipt_deliveries
+         (application_id, source, delivery_status, attempted_at)
+       VALUES ($1, $2, $3, COALESCE($4::timestamptz, NOW()))`,
+      [applicationId, source, deliveryStatus, attemptedAt],
+    );
+    return true;
+  } catch (error) {
+    console.warn(
+      isMissingCustomerReceiptHistory(error)
+        ? 'Customer application receipt history has not been deployed.'
+        : 'Customer application receipt attempt could not be recorded.',
+    );
+    return false;
+  }
+};
+
 const orderPaymentTotal = (fields: Record<string, unknown> | null, ...keys: string[]) => {
   if (!fields) return null;
   const normalizedFields = new Map(Object.entries(fields).map(([key, value]) => [
@@ -617,6 +650,7 @@ export function createCustomerApplicationRouter(
       } catch {
         console.warn('Customer application receipt delivery status could not be recorded.');
       }
+      await recordCustomerReceiptAttempt(pool, applicationId, 'submission', customerReceiptStatus, customerReceiptAttemptedAt);
       response.status(201).json({
         submitted: true,
         reference,
@@ -713,7 +747,11 @@ export function createAdminCustomerApplicationsRouter(
   router.get('/:id', async (request, response) => {
     if (!/^\d+$/.test(request.params.id)) return response.status(400).json({ error: 'Invalid application record.' });
     try {
-      const loadApplication = async (includeDeliveryHistory: boolean, includeReceiptTracking: boolean) => pool.query<{
+      const loadApplication = async (
+        includeDeliveryHistory: boolean,
+        includeReceiptTracking: boolean,
+        includeReceiptHistory: boolean,
+      ) => pool.query<{
         id: string;
         order_reference: string;
         form_key: string;
@@ -728,6 +766,12 @@ export function createAdminCustomerApplicationsRouter(
         delivery_attempts: {
           id: string;
           source: ReplacementDeliverySource;
+          delivery_status: 'sent' | 'failed';
+          attempted_at: string;
+        }[];
+        receipt_attempts: {
+          id: string;
+          source: 'submission' | 'admin_resend';
           delivery_status: 'sent' | 'failed';
           attempted_at: string;
         }[];
@@ -761,7 +805,25 @@ export function createAdminCustomerApplicationsRouter(
                        ),
                        '[]'::json
                      )`
-                  : `'[]'::json`} AS delivery_attempts
+                  : `'[]'::json`} AS delivery_attempts,
+                ${includeReceiptHistory
+                  ? `COALESCE(
+                       (
+                         SELECT json_agg(
+                           json_build_object(
+                             'id', receipt.id::text,
+                             'source', receipt.source,
+                             'delivery_status', receipt.delivery_status,
+                             'attempted_at', receipt.attempted_at
+                           )
+                           ORDER BY receipt.attempted_at DESC, receipt.id DESC
+                         )
+                         FROM customer_application_receipt_deliveries receipt
+                         WHERE receipt.application_id = ca.id
+                       ),
+                       '[]'::json
+                     )`
+                  : `'[]'::json`} AS receipt_attempts
          FROM customer_applications ca
          LEFT JOIN form_submissions fs ON fs.id = ca.order_submission_id
          WHERE ca.id = $1`,
@@ -769,10 +831,11 @@ export function createAdminCustomerApplicationsRouter(
       );
       let includeDeliveryHistory = true;
       let includeReceiptTracking = true;
+      let includeReceiptHistory = true;
       let result: Awaited<ReturnType<typeof loadApplication>>;
       while (true) {
         try {
-          result = await loadApplication(includeDeliveryHistory, includeReceiptTracking);
+          result = await loadApplication(includeDeliveryHistory, includeReceiptTracking, includeReceiptHistory);
           break;
         } catch (error) {
           if (includeDeliveryHistory && isMissingApplicationDeliveryHistory(error)) {
@@ -781,6 +844,10 @@ export function createAdminCustomerApplicationsRouter(
           }
           if (includeReceiptTracking && isMissingCustomerReceiptTracking(error)) {
             includeReceiptTracking = false;
+            continue;
+          }
+          if (includeReceiptHistory && isMissingCustomerReceiptHistory(error)) {
+            includeReceiptHistory = false;
             continue;
           }
           throw error;
@@ -812,6 +879,7 @@ export function createAdminCustomerApplicationsRouter(
           customerReceiptStatus: row.customer_receipt_status,
           customerReceiptAttemptedAt: row.customer_receipt_attempted_at,
           deliveryAttempts: row.delivery_attempts,
+          receiptAttempts: row.receipt_attempts || [],
           paymentTotals: paymentTotalsFromOrderFields(row.order_fields),
           details,
           documents,
@@ -901,6 +969,7 @@ export function createAdminCustomerApplicationsRouter(
       if (!attemptedAt) {
         return response.status(409).json({ error: 'The submitted application is no longer available to record this receipt attempt.' });
       }
+      await recordCustomerReceiptAttempt(pool, applicationId, 'admin_resend', receiptStatus, attemptedAt);
       if (!sent) {
         return response.status(502).json({
           error: 'The completed-application receipt could not be sent. The latest delivery result was recorded as failed.',

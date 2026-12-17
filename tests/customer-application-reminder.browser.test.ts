@@ -90,6 +90,7 @@ test('admin can send a reminder from a pending application', { timeout: 45_000 }
           details: null,
           documents: {},
           deliveryAttempts: [],
+          receiptAttempts: [],
           paymentTotals,
         },
       });
@@ -208,6 +209,12 @@ test('admin can retry a failed completed-application receipt without resubmittin
     },
     documents: { proofOfAddress: { label: 'Proof of address', size: 256 } },
     deliveryAttempts: [],
+    receiptAttempts: [{
+      id: 'initial-receipt',
+      source: 'submission' as const,
+      delivery_status: 'failed' as const,
+      attempted_at: '2026-12-11T08:05:00.000Z',
+    }],
     paymentTotals: { amountDueNow: 'R0.00', monthlyRecurring: 'R0.00' },
   };
 
@@ -254,6 +261,12 @@ test('admin can retry a failed completed-application receipt without resubmittin
       if (receiptPosts === 1) {
         application.customerReceiptStatus = 'failed';
         application.customerReceiptAttemptedAt = '2026-12-17T10:05:00.000Z';
+        application.receiptAttempts.unshift({
+          id: 'failed-resend',
+          source: 'admin_resend',
+          delivery_status: 'failed',
+          attempted_at: application.customerReceiptAttemptedAt,
+        });
         return json(502, {
           error: 'The completed-application receipt could not be sent. The latest delivery result was recorded as failed.',
           customerReceiptStatus: 'failed',
@@ -262,6 +275,12 @@ test('admin can retry a failed completed-application receipt without resubmittin
       }
       application.customerReceiptStatus = 'sent';
       application.customerReceiptAttemptedAt = '2026-12-17T10:10:00.000Z';
+      application.receiptAttempts.unshift({
+        id: 'successful-resend',
+        source: 'admin_resend',
+        delivery_status: 'sent',
+        attempted_at: application.customerReceiptAttemptedAt,
+      });
       return json(200, {
         sent: true,
         customerReceiptStatus: 'sent',
@@ -276,14 +295,18 @@ test('admin can retry a failed completed-application receipt without resubmittin
     await page.goto(`${baseUrl}/admin/customer-applications`, { waitUntil: 'networkidle' });
     await page.getByText(application.reference).waitFor();
     await page.getByRole('button', { name: 'View', exact: true }).click();
-    await page.getByText('Failed', { exact: true }).waitFor();
+    await page.getByRole('table').getByText('Failed', { exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Completed-application receipt history' }).waitFor();
+    await page.getByText('Initial application submission', { exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Application link email history' }).waitFor();
     await page.getByRole('button', { name: 'Retry receipt email' }).click();
     await page.getByRole('alert').getByText(/latest delivery result was recorded as failed/).waitFor();
     assert.equal(receiptPosts, 1);
+    await page.getByText('Administrator resend', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Retry receipt email' }).click();
     await page.getByRole('status').getByText(/completed-application receipt was sent/).waitFor();
     assert.equal(receiptPosts, 2);
-    await page.getByText('Sent', { exact: true }).waitFor();
+    await page.getByRole('table').getByText('Sent', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Retry receipt email' }).count(), 0);
   } finally {
     await page.close();

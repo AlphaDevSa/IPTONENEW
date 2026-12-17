@@ -81,6 +81,16 @@ test('admin settings show WhatsApp and SMTP tabs without exposing saved credenti
     await page.goto(`${baseUrl}/admin/settings?tab=whatsapp`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: 'WhatsApp Business connection' }).waitFor();
     await page.getByText(/Customers must provide a WhatsApp number with every order/).waitFor();
+    const settingsHeader = page.locator('header').filter({ hasText: 'IPT One Telecoms · Administration' });
+    assert.equal(
+      await settingsHeader.evaluate((element) => getComputedStyle(element).backgroundColor),
+      'rgb(0, 83, 155)',
+    );
+    assert.equal(
+      await page.getByRole('button', { name: 'Save WhatsApp settings' })
+        .evaluate((element) => getComputedStyle(element).backgroundColor),
+      'rgb(29, 78, 216)',
+    );
     assert.equal(await page.getByLabel('Meta access token').inputValue(), '');
     assert.match(await page.getByLabel('Meta access token').getAttribute('placeholder') || '', /Saved token is protected/);
 
