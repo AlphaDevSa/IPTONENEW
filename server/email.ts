@@ -1227,8 +1227,12 @@ const createTemplateSlug = (name: string) => {
   return `${base}-${crypto.randomBytes(4).toString('hex')}`;
 };
 
-export function createAdminCustomerApplicationEmailTemplateRouter(pool: Pool) {
+export function createAdminCustomerApplicationEmailTemplateRouter(
+  pool: Pool,
+  createTransporter: typeof createSmtpTransporter = createSmtpTransporter,
+) {
   const router = Router();
+  const limitCustomerApplicationEmailTest = createRateLimiter('admin-customer-application-email-test', 5, 10 * 60 * 1000);
   router.use(requireAdmin);
 
   router.get('/template', async (_request, response) => {
@@ -1292,6 +1296,61 @@ export function createAdminCustomerApplicationEmailTemplateRouter(pool: Pool) {
       });
     } catch {
       return response.status(500).json({ error: 'Unable to save the customer application email template.' });
+    }
+  });
+
+  router.post('/test', limitCustomerApplicationEmailTest, async (request, response) => {
+    const to = typeof request.body?.to === 'string' ? request.body.to.trim().toLowerCase() : '';
+    if (to.length > 254 || !emailPattern.test(to)) {
+      return response.status(400).json({ error: 'Enter a valid address for the test email.' });
+    }
+
+    let template: { subject: string; htmlBody: string };
+    try {
+      const result = await pool.query<{ subject: string; html_body: string }>(
+        `SELECT subject, html_body
+         FROM customer_application_email_templates
+         WHERE template_key = 'completed'
+         LIMIT 1`,
+      );
+      template = result.rows[0]
+        ? { subject: result.rows[0].subject, htmlBody: result.rows[0].html_body }
+        : defaultCustomerApplicationCompletionTemplate;
+    } catch {
+      return response.status(500).json({ error: 'Unable to load the saved customer email template.' });
+    }
+
+    let transporter: ReturnType<typeof nodemailer.createTransport> | undefined;
+    try {
+      const smtp = await resolveSmtpConfig(pool);
+      if (!smtp) return response.status(503).json({ error: 'Configure SMTP before sending a test email.' });
+
+      const sampleVariables = {
+        customer_name: 'Alex Example',
+        order_reference: 'IPT-TEST-000001',
+        order_name: 'Hosted PBX order',
+        order_summary_html: '<div style="padding:16px;border:1px solid #dbeafe;border-radius:10px;background:#f8fbff;font-family:Arial,sans-serif"><p>Plan / package: Hosted PBX Business</p><p>Numbers to port: 010 555 0123</p></div>',
+        amount_due_now: 'R1,248.00',
+        monthly_recurring: 'R899.00',
+      };
+      const normalizedHtml = normalizeCustomerApplicationCompletionEmailHtml(template.htmlBody);
+      const html = renderCustomerApplicationCompletionTemplate(normalizedHtml, sampleVariables, true);
+      const subject = renderCustomerApplicationCompletionTemplate(template.subject, sampleVariables, false).slice(0, 200);
+
+      transporter = createTransporter(smtp);
+      await transporter.sendMail({
+        from: smtp.fromEmail,
+        to,
+        subject: `[TEST] ${subject}`.slice(0, 200),
+        html,
+        text: htmlToPlainText(html),
+      });
+      return response.json({ sent: true, to });
+    } catch {
+      console.warn('Customer application email template test delivery failed.');
+      return response.status(502).json({ error: 'Unable to send the test email. Check the SMTP settings and try again.' });
+    } finally {
+      transporter?.close();
     }
   });
 

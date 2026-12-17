@@ -94,6 +94,8 @@ const AdminCustomerApplications: React.FC = () => {
   const [emailTemplate, setEmailTemplate] = useState<CustomerApplicationEmailTemplate | null>(null);
   const [emailTemplateLoading, setEmailTemplateLoading] = useState(false);
   const [emailTemplateSaving, setEmailTemplateSaving] = useState(false);
+  const [emailTemplateTestTo, setEmailTemplateTestTo] = useState('');
+  const [emailTemplateTesting, setEmailTemplateTesting] = useState(false);
   const [emailTemplateError, setEmailTemplateError] = useState('');
   const [emailTemplateNotice, setEmailTemplateNotice] = useState('');
   const [resending, setResending] = useState(false);
@@ -150,6 +152,26 @@ const AdminCustomerApplications: React.FC = () => {
       setEmailTemplateError(templateError instanceof Error ? templateError.message : 'Unable to save the customer email template.');
     } finally {
       setEmailTemplateSaving(false);
+    }
+  };
+
+  const sendCustomerEmailTest = async () => {
+    setEmailTemplateTesting(true);
+    setEmailTemplateError('');
+    setEmailTemplateNotice('');
+    try {
+      const result = await referralApi<{ sent: true; to: string }>(
+        '/api/admin/customer-application-email/test',
+        {
+          method: 'POST',
+          body: JSON.stringify({ to: emailTemplateTestTo }),
+        },
+      );
+      setEmailTemplateNotice(`Test customer email sent to ${result.to}. It used the saved template and sample order details.`);
+    } catch (testError) {
+      setEmailTemplateError(testError instanceof Error ? testError.message : 'Unable to send the test customer email.');
+    } finally {
+      setEmailTemplateTesting(false);
     }
   };
 
@@ -318,6 +340,32 @@ const AdminCustomerApplications: React.FC = () => {
                 <button type="submit" disabled={emailTemplateSaving} className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50">
                   {emailTemplateSaving ? 'Saving…' : 'Save customer email template'}
                 </button>
+                <div className="rounded-xl border border-slate-200 p-4">
+                  <h4 className="text-sm font-extrabold text-slate-900">Send a test email</h4>
+                  <p className="mt-1 text-xs leading-5 text-slate-600">This sends the currently saved template with sample order details. Save any edits first; no application is created and no customer is emailed.</p>
+                  <div className="mt-3 flex flex-wrap items-end gap-3">
+                    <label className="min-w-0 flex-1 text-sm font-semibold text-slate-700">Test recipient
+                      <input
+                        type="email"
+                        autoComplete="email"
+                        required
+                        maxLength={254}
+                        value={emailTemplateTestTo}
+                        onChange={(event) => setEmailTemplateTestTo(event.target.value)}
+                        className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                        placeholder="you@example.com"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={emailTemplateTesting || !emailTemplateTestTo.trim()}
+                      onClick={() => void sendCustomerEmailTest()}
+                      className="rounded-xl border border-blue-700 px-4 py-2.5 text-sm font-bold text-blue-800 hover:bg-blue-50 disabled:opacity-50"
+                    >
+                      {emailTemplateTesting ? 'Sending test…' : 'Send test email'}
+                    </button>
+                  </div>
+                </div>
               </form>
             )}
           </div>

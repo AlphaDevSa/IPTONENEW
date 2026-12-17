@@ -36,6 +36,8 @@ test('admin can send a reminder from a pending application', { timeout: 45_000 }
     latestDeliveryStatus: null,
     latestDeliveryAt: null,
   };
+  let customerEmailTestPosts = 0;
+  let failCustomerEmailTest = false;
 
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -95,6 +97,23 @@ test('admin can send a reminder from a pending application', { timeout: 45_000 }
         expiresAt: '2099-12-13T08:00:00.000Z',
       });
     }
+    if (path === '/api/admin/customer-application-email/template' && request.method() === 'GET') {
+      return json(200, {
+        template: {
+          subject: 'Order received {{order_reference}}',
+          htmlBody: '<p>{{order_reference}} · {{amount_due_now}} · {{monthly_recurring}}</p>',
+          updatedAt: null,
+        },
+      });
+    }
+    if (path === '/api/admin/customer-application-email/test' && request.method() === 'POST') {
+      customerEmailTestPosts += 1;
+      assert.deepEqual(request.postDataJSON(), { to: 'admin@example.test' });
+      if (failCustomerEmailTest) {
+        return json(502, { error: 'Unable to send the test email. Check the SMTP settings and try again.' });
+      }
+      return json(200, { sent: true, to: 'admin@example.test' });
+    }
     return json(404, { error: 'Not found' });
   });
 
@@ -107,6 +126,17 @@ test('admin can send a reminder from a pending application', { timeout: 45_000 }
     await page.getByRole('button', { name: 'Send reminder email' }).click();
     await page.getByRole('status').getByText(/A reminder email was sent/).waitFor();
     assert.equal(reminderPosts, 1);
+    await page.getByRole('button', { name: 'Close application details' }).click();
+    await page.getByRole('button', { name: 'Edit completion email' }).click();
+    await page.getByRole('heading', { name: 'Completed application customer email' }).waitFor();
+    await page.getByLabel('Test recipient').fill('admin@example.test');
+    await page.getByRole('button', { name: 'Send test email' }).click();
+    await page.getByRole('status').getByText(/Test customer email sent to admin@example\.test/).waitFor();
+    assert.equal(customerEmailTestPosts, 1);
+    failCustomerEmailTest = true;
+    await page.getByRole('button', { name: 'Send test email' }).click();
+    await page.getByRole('alert').getByText(/Check the SMTP settings and try again/).waitFor();
+    assert.equal(customerEmailTestPosts, 2);
     await page.getByRole('button', { name: 'Preview application form' }).click();
     const termsCheckbox = page.locator('input[name="termsAccepted"]');
     await termsCheckbox.waitFor();

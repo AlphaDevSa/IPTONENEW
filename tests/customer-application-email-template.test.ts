@@ -87,3 +87,120 @@ test('customer application email template can be read and saved by an admin', as
     await once(server, 'close');
   }
 });
+
+test('customer application email test sends the saved sample only to the selected admin address', async () => {
+  const previousSmtpUrl = process.env.SMTP_URL;
+  const previousSmtpFrom = process.env.SMTP_FROM;
+  process.env.SMTP_URL = 'smtp://test-user:test-password@mail.example.test:587';
+  process.env.SMTP_FROM = 'mailer@example.test';
+
+  const sentMessages: { from: string; to: string; subject: string; html: string; text: string }[] = [];
+  const queries: string[] = [];
+  let failDelivery = false;
+  let transporterClosed = 0;
+  const pool = {
+    query: async (sql: string) => {
+      queries.push(sql);
+      if (sql.includes('FROM customer_application_email_templates')) {
+        return {
+          rows: [{
+            subject: 'Order received {{order_reference}}',
+            html_body: '<p>Hello {{customer_name}} · {{order_reference}}</p>{{order_summary_html}}<p>{{amount_due_now}} · {{monthly_recurring}}</p>',
+          }],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+
+  const createTransporter = (() => ({
+    sendMail: async (message: typeof sentMessages[number]) => {
+      if (failDelivery) throw new Error('SMTP password and private provider response');
+      sentMessages.push(message);
+    },
+    close: () => { transporterClosed += 1; },
+  })) as never;
+
+  const app = express();
+  app.use(express.json());
+  app.use((request, _response, next) => {
+    (request as Request & { authUser?: { id: string; role: 'admin' } }).authUser = {
+      id: 'admin-test',
+      role: 'admin',
+    };
+    next();
+  });
+  app.use('/api/admin/customer-application-email', createAdminCustomerApplicationEmailTemplateRouter(pool, createTransporter));
+
+  const unauthenticatedApp = express();
+  unauthenticatedApp.use(express.json());
+  unauthenticatedApp.use('/api/admin/customer-application-email', createAdminCustomerApplicationEmailTemplateRouter(pool, createTransporter));
+
+  const server = app.listen(0, '127.0.0.1');
+  const unauthenticatedServer = unauthenticatedApp.listen(0, '127.0.0.1');
+  await Promise.all([once(server, 'listening'), once(unauthenticatedServer, 'listening')]);
+  const address = server.address();
+  const unauthenticatedAddress = unauthenticatedServer.address();
+  assert.ok(address && typeof address === 'object');
+  assert.ok(unauthenticatedAddress && typeof unauthenticatedAddress === 'object');
+  const testUrl = `http://127.0.0.1:${address.port}/api/admin/customer-application-email/test`;
+  const unauthenticatedTestUrl = `http://127.0.0.1:${unauthenticatedAddress.port}/api/admin/customer-application-email/test`;
+  const headers = { 'Content-Type': 'application/json' };
+
+  try {
+    const deniedResponse = await fetch(unauthenticatedTestUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ to: 'admin@example.test' }),
+    });
+    assert.equal(deniedResponse.status, 401);
+    assert.equal(sentMessages.length, 0);
+
+    const invalidResponse = await fetch(testUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ to: 'not-an-email' }),
+    });
+    assert.equal(invalidResponse.status, 400);
+    assert.equal(sentMessages.length, 0);
+
+    const sentResponse = await fetch(testUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ to: ' Admin@Example.test ' }),
+    });
+    assert.equal(sentResponse.status, 200);
+    assert.deepEqual(await sentResponse.json(), { sent: true, to: 'admin@example.test' });
+    assert.equal(sentMessages.length, 1);
+    assert.equal(sentMessages[0].from, 'mailer@example.test');
+    assert.equal(sentMessages[0].to, 'admin@example.test');
+    assert.match(sentMessages[0].subject, /^\[TEST\] Order received IPT-TEST-000001$/);
+    assert.match(sentMessages[0].html, /Hello Alex Example · IPT-TEST-000001/);
+    assert.match(sentMessages[0].html, /Plan \/ package: Hosted PBX Business/);
+    assert.match(sentMessages[0].html, /R1,248\.00 · R899\.00/);
+    assert.match(sentMessages[0].text, /IPT-TEST-000001/);
+    assert.equal(transporterClosed, 1);
+    assert.equal(queries.some((sql) => /INSERT\s+INTO\s+customer_applications/i.test(sql)), false);
+
+    failDelivery = true;
+    const failedResponse = await fetch(testUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ to: 'admin@example.test' }),
+    });
+    assert.equal(failedResponse.status, 502);
+    const failure = await failedResponse.json() as { error: string };
+    assert.match(failure.error, /Check the SMTP settings/);
+    assert.doesNotMatch(JSON.stringify(failure), /password|private provider response/i);
+    assert.equal(transporterClosed, 2);
+  } finally {
+    server.close();
+    unauthenticatedServer.close();
+    await Promise.all([once(server, 'close'), once(unauthenticatedServer, 'close')]);
+    if (previousSmtpUrl === undefined) delete process.env.SMTP_URL;
+    else process.env.SMTP_URL = previousSmtpUrl;
+    if (previousSmtpFrom === undefined) delete process.env.SMTP_FROM;
+    else process.env.SMTP_FROM = previousSmtpFrom;
+  }
+});
