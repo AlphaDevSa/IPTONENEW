@@ -103,7 +103,7 @@ const orderPaymentTotal = (fields: Record<string, unknown> | null, ...keys: stri
   ]));
   for (const key of keys) {
     const value = normalizedFields.get(key.toLowerCase().replace(/[_\s-]/g, ''));
-    if (value) return value;
+    if (value !== undefined && value !== '') return value;
   }
   return null;
 };

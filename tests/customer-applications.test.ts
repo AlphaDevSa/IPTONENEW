@@ -1039,6 +1039,69 @@ test('admin application views include the latest delivery result and attempt his
   }
 });
 
+test('admin application totals accept legacy and normalized order field names', async () => {
+  const fieldsById: Record<string, Record<string, unknown>> = {
+    '124': { total_signup_cost: 'R1,250.00', monthly_recurring: 0 },
+    '125': { upfront_payment_due: 'R299.00', monthly_cost: 'R799.00' },
+    '126': { 'TOTAL DUE NOW': 'R450.00', 'Monthly-Recurring': 'R99.00' },
+  };
+  const pool = {
+    query: async (_sql: string, values?: unknown[]) => {
+      const id = String(values?.[0] ?? '');
+      const orderFields = fieldsById[id];
+      return {
+        rows: orderFields ? [{
+          id,
+          order_reference: `IPT-2026-000${id}`,
+          form_key: 'test-order',
+          created_at: '2026-12-08T10:30:00.000Z',
+          expires_at: '2026-12-11T10:30:00.000Z',
+          submitted_at: null,
+          customer_receipt_status: null,
+          customer_receipt_attempted_at: null,
+          application_data_encrypted: null,
+          documents: {},
+          delivery_attempts: [],
+          form_name: 'Test order',
+          submitted_email: 'customer@example.test',
+          order_fields: orderFields,
+        }] : [],
+        rowCount: orderFields ? 1 : 0,
+      };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/admin/customer-applications', (request, _response, next) => {
+    (request as Request & { authUser?: { role: 'admin' } }).authUser = { role: 'admin' };
+    next();
+  });
+  app.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const origin = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const expectedTotals = new Map([
+      ['124', { amountDueNow: 'R1,250.00', monthlyRecurring: '0' }],
+      ['125', { amountDueNow: 'R299.00', monthlyRecurring: 'R799.00' }],
+      ['126', { amountDueNow: 'R450.00', monthlyRecurring: 'R99.00' }],
+    ]);
+    for (const [id, paymentTotals] of expectedTotals) {
+      const response = await fetch(`${origin}/api/admin/customer-applications/${id}`);
+      assert.equal(response.status, 200);
+      const detail = await response.json() as {
+        application: { paymentTotals: { amountDueNow: string | null; monthlyRecurring: string | null } };
+      };
+      assert.deepEqual(detail.application.paymentTotals, paymentTotals);
+    }
+  } finally {
+    server.close();
+    await once(server, 'close');
+  }
+});
+
 test('admin can list and open saved applications when delivery history has not been deployed', async () => {
   const pool = {
     query: async (sql: string) => {
