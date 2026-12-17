@@ -103,6 +103,28 @@ const isMissingCustomerReceiptHistory = (error: unknown) => {
     && databaseError.message.includes('customer_application_receipt_deliveries');
 };
 
+const customerApplicationReceiptLockKey = "hashtextextended('iptone:customer-application-receipt:' || $1::text, 0)";
+
+const lockCustomerApplicationReceipt = async (client: PoolClient, applicationId: string | number) => {
+  await client.query(`SELECT pg_advisory_lock(${customerApplicationReceiptLockKey})`, [applicationId]);
+};
+
+const tryLockCustomerApplicationReceipt = async (client: PoolClient, applicationId: string | number) => {
+  const result = await client.query<{ acquired: boolean }>(
+    `SELECT pg_try_advisory_lock(${customerApplicationReceiptLockKey}) AS acquired`,
+    [applicationId],
+  );
+  return Boolean(result.rows[0]?.acquired);
+};
+
+const unlockCustomerApplicationReceipt = async (client: PoolClient, applicationId: string | number) => {
+  const result = await client.query<{ released: boolean }>(
+    `SELECT pg_advisory_unlock(${customerApplicationReceiptLockKey}) AS released`,
+    [applicationId],
+  );
+  if (!result.rows[0]?.released) throw new Error('Customer application receipt lock was not released.');
+};
+
 const recordCustomerReceiptAttempt = async (
   pool: Pool,
   applicationId: string | number,
@@ -545,6 +567,8 @@ export function createCustomerApplicationRouter(
 
   router.post('/submit', submitLimiter, parseUploads, async (request, response) => {
     let client: PoolClient | undefined;
+    let receiptLockAcquired = false;
+    let receiptLockApplicationId: string | undefined;
     try {
       const token = normalizeToken(request.body?.token);
       const reference = normalizeReference(request.body?.reference);
@@ -589,6 +613,7 @@ export function createCustomerApplicationRouter(
       }
 
       const applicationId = locked.rows[0].id;
+      receiptLockApplicationId = applicationId;
       const documents: Partial<Record<DocumentKey, ApplicationDocument>> = {};
       const emailAttachments: CustomerApplicationEmailAttachment[] = [];
       for (const { key, file, contentType, extension } of filesToStore) {
@@ -625,6 +650,8 @@ export function createCustomerApplicationRouter(
         await client.query('ROLLBACK');
         return response.status(409).json({ error: 'This application link has already been used or has expired.' });
       }
+      await lockCustomerApplicationReceipt(client, applicationId);
+      receiptLockAcquired = true;
       await client.query('COMMIT');
       let emailDelivery: CustomerApplicationEmailDelivery = {
         adminNotificationsSent: false,
@@ -664,7 +691,20 @@ export function createCustomerApplicationRouter(
       console.warn('Customer application submission failed.');
       response.status(500).json({ error: 'We could not save your application. Please try again.' });
     } finally {
-      client?.release();
+      if (client) {
+        let discardClient = false;
+        if (receiptLockAcquired) {
+          if (receiptLockApplicationId) {
+            try {
+              await unlockCustomerApplicationReceipt(client, receiptLockApplicationId);
+            } catch {
+              console.warn('Customer application receipt lock could not be released; discarding its database connection.');
+              discardClient = true;
+            }
+          }
+        }
+        client.release(discardClient);
+      }
       await cleanupLocalFiles(request);
     }
   });
@@ -898,18 +938,12 @@ export function createAdminCustomerApplicationsRouter(
     let receiptLockAcquired = false;
     try {
       lockClient = await pool.connect();
-      const lockResult = await lockClient.query<{ acquired: boolean }>(
-        `SELECT pg_try_advisory_lock(
-           hashtextextended('iptone:customer-application-receipt:' || $1::text, 0)
-         ) AS acquired`,
-        [applicationId],
-      );
-      if (!lockResult.rows[0]?.acquired) {
+      receiptLockAcquired = await tryLockCustomerApplicationReceipt(lockClient, applicationId);
+      if (!receiptLockAcquired) {
         return response.status(409).json({
-          error: 'A receipt resend is already running for this application. Wait a moment and check the latest status before trying again.',
+          error: 'A customer receipt is already being sent for this application. Wait a moment and check the latest status before trying again.',
         });
       }
-      receiptLockAcquired = true;
 
       const result = await pool.query<{
         order_reference: string;
@@ -1003,15 +1037,16 @@ export function createAdminCustomerApplicationsRouter(
       return response.status(500).json({ error: 'Unable to resend the completed-application receipt.' });
     } finally {
       if (lockClient) {
+        let discardClient = false;
         if (receiptLockAcquired) {
-          await lockClient.query(
-            `SELECT pg_advisory_unlock(
-               hashtextextended('iptone:customer-application-receipt:' || $1::text, 0)
-             ) AS released`,
-            [applicationId],
-          ).catch(() => undefined);
+          try {
+            await unlockCustomerApplicationReceipt(lockClient, applicationId);
+          } catch {
+            console.warn('Customer application receipt lock could not be released; discarding its database connection.');
+            discardClient = true;
+          }
         }
-        lockClient.release();
+        lockClient.release(discardClient);
       }
     }
   });

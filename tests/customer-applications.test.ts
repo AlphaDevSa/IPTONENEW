@@ -461,11 +461,28 @@ test('application submissions survive receipt delivery failure and encrypt uploa
   const receiptHistory: { applicationId: unknown; source: unknown; status: unknown; attemptedAt: unknown }[] = [];
   const storedDocuments: { key: string; contentType: string; extension: string; size: number; encryptedContent: Buffer }[] = [];
   let sentApplicationNotification: CustomerApplicationSubmissionEmail | undefined;
+  let receiptLockOwner: object | null = null;
+  let releaseInitialReceipt: (() => void) | undefined;
+  let markInitialReceiptStarted: (() => void) | undefined;
+  const initialReceiptStarted = new Promise<void>((resolve) => { markInitialReceiptStarted = resolve; });
+  const initialReceiptCanFinish = new Promise<void>((resolve) => { releaseInitialReceipt = resolve; });
+  let releaseSuccessfulInitialReceipt: (() => void) | undefined;
+  let markSuccessfulInitialReceiptStarted: (() => void) | undefined;
+  const successfulInitialReceiptStarted = new Promise<void>((resolve) => {
+    markSuccessfulInitialReceiptStarted = resolve;
+  });
+  const successfulInitialReceiptCanFinish = new Promise<void>((resolve) => {
+    releaseSuccessfulInitialReceipt = resolve;
+  });
+  let adminRetrySendCount = 0;
+  let successfulInitialReceiptCount = 0;
+  let initialSubmissionCount = 0;
+  let activeApplicationId = '1';
   const transaction = {
     query: async (sql: string, values?: unknown[]) => {
       queries.push({ sql, values });
       if (sql.includes('SELECT id::text AS id FROM customer_applications')) {
-        return { rows: used ? [] : [{ id: '1' }], rowCount: used ? 0 : 1 };
+        return { rows: used ? [] : [{ id: activeApplicationId }], rowCount: used ? 0 : 1 };
       }
       if (sql.includes('INSERT INTO customer_application_documents')) {
         storedDocuments.push({
@@ -486,6 +503,31 @@ test('application submissions survive receipt delivery failure and encrypt uploa
     },
     release: () => undefined,
   };
+  const createClient = () => {
+    const owner = {};
+    return {
+      query: async (sql: string, values?: unknown[]) => {
+        if (sql.includes('pg_try_advisory_lock')) {
+          queries.push({ sql, values });
+          if (receiptLockOwner) return { rows: [{ acquired: false }], rowCount: 1 };
+          receiptLockOwner = owner;
+          return { rows: [{ acquired: true }], rowCount: 1 };
+        }
+        if (sql.includes('pg_advisory_lock(')) {
+          queries.push({ sql, values });
+          if (!receiptLockOwner || receiptLockOwner === owner) receiptLockOwner = owner;
+          return { rows: [], rowCount: 1 };
+        }
+        if (sql.includes('pg_advisory_unlock(')) {
+          queries.push({ sql, values });
+          if (receiptLockOwner === owner) receiptLockOwner = null;
+          return { rows: [{ released: true }], rowCount: 1 };
+        }
+        return transaction.query(sql, values);
+      },
+      release: () => undefined,
+    };
+  };
   const pool = {
     query: async (sql: string, values?: unknown[]) => {
       queries.push({ sql, values });
@@ -502,7 +544,7 @@ test('application submissions survive receipt delivery failure and encrypt uploa
         };
       }
       if (sql.includes('SELECT id FROM customer_applications')) {
-        return { rows: used ? [] : [{ id: '1' }], rowCount: used ? 0 : 1 };
+        return { rows: used ? [] : [{ id: activeApplicationId }], rowCount: used ? 0 : 1 };
       }
       if (sql.includes('customer_receipt_delivery_status')) {
         const attemptedAt = '2026-12-08T10:01:00.000Z';
@@ -525,7 +567,7 @@ test('application submissions survive receipt delivery failure and encrypt uploa
       }
       return { rows: [], rowCount: 1 };
     },
-    connect: async () => transaction,
+    connect: async () => createClient(),
   } as unknown as Pool;
 
   const invite = await createCustomerApplicationInvite(pool, 123, 'landline-numbers');
@@ -542,7 +584,28 @@ test('application submissions survive receipt delivery failure and encrypt uploa
     undefined,
     async (submission) => {
       sentApplicationNotification = submission;
-      throw new Error('Test-only SMTP delivery failure.');
+      initialSubmissionCount += 1;
+      if (initialSubmissionCount === 1) {
+        markInitialReceiptStarted?.();
+        await initialReceiptCanFinish;
+        throw new Error('Test-only SMTP delivery failure.');
+      }
+      markSuccessfulInitialReceiptStarted?.();
+      await successfulInitialReceiptCanFinish;
+      successfulInitialReceiptCount += 1;
+      return { adminNotificationsSent: true, customerConfirmationSent: true };
+    },
+  ));
+  applicationRouter.use('/api/admin/customer-applications', (request, _response, next) => {
+    (request as Request & { authUser?: { role: 'admin' } }).authUser = { role: 'admin' };
+    next();
+  });
+  applicationRouter.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(
+    pool,
+    undefined,
+    async () => {
+      adminRetrySendCount += 1;
+      return true;
     },
   ));
   const server = applicationRouter.listen(0, '127.0.0.1');
@@ -614,10 +677,22 @@ test('application submissions survive receipt delivery failure and encrypt uploa
     assert.equal(termsRejectedSubmission.status, 400);
     assert.match((await termsRejectedSubmission.json()).error, /accept the Terms and Conditions/i);
 
-    const submission = await fetch(`${origin}/api/customer-applications/submit`, {
+    const submissionPromise = fetch(`${origin}/api/customer-applications/submit`, {
       method: 'POST',
       body: form,
     });
+    await initialReceiptStarted;
+    const overlappingRetry = await fetch(
+      `${origin}/api/admin/customer-applications/1/receipt/resend`,
+      { method: 'POST' },
+    );
+    assert.equal(overlappingRetry.status, 409);
+    assert.deepEqual(await overlappingRetry.json(), {
+      error: 'A customer receipt is already being sent for this application. Wait a moment and check the latest status before trying again.',
+    });
+    assert.equal(adminRetrySendCount, 0);
+    releaseInitialReceipt?.();
+    const submission = await submissionPromise;
     assert.equal(submission.status, 201);
     assert.deepEqual(await submission.json(), {
       submitted: true,
@@ -638,6 +713,12 @@ test('application submissions survive receipt delivery failure and encrypt uploa
       status: 'failed',
       attemptedAt: '2026-12-08T10:01:00.000Z',
     }]);
+    assert.equal(receiptLockOwner, null);
+    assert.ok(
+      queries.findIndex(({ sql }) => sql.includes('pg_advisory_lock('))
+      < queries.findIndex(({ sql }) => sql === 'COMMIT'),
+      'the initial receipt lock should be acquired before the completed application is committed',
+    );
     assert.equal(sentApplicationNotification?.reference, invite.reference);
     assert.equal(sentApplicationNotification?.details.fullName, 'Morgan Example');
     assert.equal(sentApplicationNotification?.details.applicantType, 'company');
@@ -707,6 +788,46 @@ test('application submissions survive receipt delivery failure and encrypt uploa
       unauthenticatedServer.close();
       await once(unauthenticatedServer, 'close');
     }
+
+    activeApplicationId = '2';
+    used = false;
+    const successfulInvite = await createCustomerApplicationInvite(pool, 124, 'landline-numbers');
+    const successfulToken = new URLSearchParams(new URL(successfulInvite.path, 'https://iptone.co.za').hash.slice(1))
+      .get('token');
+    assert.ok(successfulToken);
+    const successfulForm = new FormData();
+    for (const [key, value] of form.entries()) {
+      successfulForm.append(
+        key,
+        key === 'token' ? successfulToken : key === 'reference' ? successfulInvite.reference : value,
+      );
+    }
+    const successfulSubmissionPromise = fetch(`${origin}/api/customer-applications/submit`, {
+      method: 'POST',
+      body: successfulForm,
+    });
+    await successfulInitialReceiptStarted;
+    const retryDuringInitialReceipt = await fetch(
+      `${origin}/api/admin/customer-applications/2/receipt/resend`,
+      { method: 'POST' },
+    );
+    assert.equal(retryDuringInitialReceipt.status, 409);
+    assert.deepEqual(await retryDuringInitialReceipt.json(), {
+      error: 'A customer receipt is already being sent for this application. Wait a moment and check the latest status before trying again.',
+    });
+    assert.equal(adminRetrySendCount, 0);
+    releaseSuccessfulInitialReceipt?.();
+    const successfulSubmission = await successfulSubmissionPromise;
+    assert.equal(successfulSubmission.status, 201);
+    const successfulSubmissionBody = await successfulSubmission.json() as {
+      customerReceiptStatus: string;
+      customerConfirmationSent: boolean;
+    };
+    assert.equal(successfulSubmissionBody.customerReceiptStatus, 'sent');
+    assert.equal(successfulSubmissionBody.customerConfirmationSent, true);
+    assert.equal(successfulInitialReceiptCount, 1);
+    assert.equal(adminRetrySendCount, 0);
+    assert.equal(receiptLockOwner, null);
   } finally {
     server.close();
     await once(server, 'close');
@@ -1000,6 +1121,7 @@ test('admin receipt resend rejects overlapping retries and records results with 
           }
           if (sql.includes('pg_advisory_unlock')) {
             if (receiptLockOwner === owner) receiptLockOwner = null;
+            return { rows: [{ released: true }], rowCount: 1 };
           }
           return { rows: [], rowCount: 0 };
         },
@@ -1037,7 +1159,7 @@ test('admin receipt resend rejects overlapping retries and records results with 
     const overlapping = await fetch(`${origin}/api/admin/customer-applications/123/receipt/resend`, { method: 'POST' });
     assert.equal(overlapping.status, 409);
     assert.deepEqual(await overlapping.json(), {
-      error: 'A receipt resend is already running for this application. Wait a moment and check the latest status before trying again.',
+      error: 'A customer receipt is already being sent for this application. Wait a moment and check the latest status before trying again.',
     });
     assert.equal(sendCount, 1);
     releaseFirstSend?.();
