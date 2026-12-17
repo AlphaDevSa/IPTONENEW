@@ -312,3 +312,121 @@ test('admin can retry a failed completed-application receipt without resubmittin
     await page.close();
   }
 });
+
+test('admin sees missing-total warnings on submitted applications before retrying receipts', { timeout: 45_000 }, async () => {
+  const page = await browser.newPage();
+  let paymentTotals: { amountDueNow: string | null; monthlyRecurring: string | null } = {
+    amountDueNow: null,
+    monthlyRecurring: 'R799.00',
+  };
+  const application = {
+    id: '610',
+    reference: 'IPT-2026-000610',
+    formKey: 'landline-numbers',
+    orderName: 'Landline number order',
+    customerEmail: 'completed@example.test',
+    createdAt: '2026-12-10T08:00:00.000Z',
+    expiresAt: '2026-12-13T08:00:00.000Z',
+    submittedAt: '2026-12-11T08:00:00.000Z',
+    customerReceiptStatus: 'failed' as const,
+    customerReceiptAttemptedAt: '2026-12-11T08:05:00.000Z',
+    documentCount: 2,
+    latestDeliveryStatus: null,
+    latestDeliveryAt: null,
+    details: {
+      applicantType: 'individual' as const,
+      fullName: 'Completed Applicant',
+      email: 'completed@example.test',
+      phone: '0836000152',
+      addressLine1: '10 Example Road',
+      addressLine2: '',
+      suburb: 'Hatfield',
+      city: 'Pretoria',
+      province: 'Gauteng',
+      postalCode: '0083',
+      country: 'South Africa',
+      idDocumentType: 'id' as const,
+      idNumber: '9001015009087',
+      companyName: '',
+      companyRegistrationNumber: '',
+      termsAccepted: true,
+      termsAcceptedAt: '2026-12-11T08:00:00.000Z',
+      termsUrl: 'https://iptone.co.za/terms-and-conditions',
+    },
+    documents: {},
+    deliveryAttempts: [],
+    receiptAttempts: [],
+    paymentTotals,
+  };
+
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === appOrigin || url.protocol === 'data:' || url.protocol === 'blob:') {
+      await route.continue();
+    } else {
+      await route.abort();
+    }
+  });
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const json = async (status: number, body: unknown) => route.fulfill({
+      status,
+      contentType: 'application/json',
+      body: JSON.stringify(body),
+    });
+
+    if (path === '/api/auth/me') {
+      return json(200, {
+        user: {
+          id: 'completed-receipt-admin',
+          email: 'admin@example.test',
+          firstName: 'Admin',
+          lastName: 'User',
+          whatsappNumber: '',
+          role: 'admin',
+          isActive: true,
+          emailVerified: true,
+          isPrimaryAdmin: true,
+        },
+      });
+    }
+    if (path === '/api/admin/referrals') return json(200, { referrals: [], commissions: [] });
+    if (path === '/api/admin/referral-service-rates') return json(200, { serviceRates: [] });
+    if (path === '/api/admin/smtp-settings') return json(200, { configured: true, source: 'admin' });
+    if (path === '/api/admin/customer-applications') return json(200, { applications: [application] });
+    if (path === '/api/admin/customer-applications/610' && route.request().method() === 'GET') {
+      return json(200, { application: { ...application, paymentTotals } });
+    }
+    return json(404, { error: 'Not found' });
+  });
+
+  try {
+    await page.goto(`${baseUrl}/admin/customer-applications`, { waitUntil: 'networkidle' });
+    await page.getByText(application.reference).waitFor();
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await page.getByRole('alert').getByText(
+      'Missing due-now total. Confirm the amount before sending the customer receipt.',
+      { exact: true },
+    ).waitFor();
+    assert.equal(
+      await page.getByText('Missing — confirm before sending receipt', { exact: true }).count(),
+      1,
+    );
+    await page.getByRole('button', { name: 'Retry receipt email' }).waitFor();
+
+    await page.getByRole('button', { name: 'Close application details' }).click();
+    paymentTotals = { amountDueNow: null, monthlyRecurring: null };
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await page.getByRole('alert').getByText(
+      'Missing due-now and monthly recurring totals. Confirm the amounts before sending the customer receipt.',
+      { exact: true },
+    ).waitFor();
+    assert.equal(
+      await page.getByText('Missing — confirm before sending receipt', { exact: true }).count(),
+      2,
+    );
+    await page.getByRole('button', { name: 'Retry receipt email' }).waitFor();
+  } finally {
+    await page.close();
+  }
+});
