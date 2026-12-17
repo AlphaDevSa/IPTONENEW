@@ -395,15 +395,25 @@ const ReferralAdminDashboardPage: React.FC = () => {
 
   const approveAffiliate = async (profile: ReferralProfile) => {
     const confirmed = window.confirm(
-      `Approve ${profile.display_name}? Their referral links will start tracking visits and enquiries.`,
+      `Approve ${profile.display_name}? Their referral links will start tracking visits and enquiries${profile.email ? `, and an approval email will be sent to ${profile.email}` : ''}.`,
     );
     if (!confirmed) return;
     setApprovingProfileId(profile.id);
     setError('');
     setNotice('');
     try {
-      await referralApi(`/api/admin/referrals/${profile.id}/approve`, { method: 'POST' });
-      setNotice(`${profile.display_name} was approved. Their referral links are now active.`);
+      const result = await referralApi<{ emailStatus: 'sent' | 'not_configured' | 'no_template' | 'failed' }>(
+        `/api/admin/referrals/${profile.id}/approve`,
+        { method: 'POST' },
+      );
+      const emailNotice = result.emailStatus === 'sent'
+        ? ' The affiliate welcome email was sent.'
+        : result.emailStatus === 'not_configured'
+          ? ' The account is active, but the email was not sent because SMTP is not configured.'
+          : result.emailStatus === 'no_template'
+            ? ' The account is active, but no active approval email template is selected.'
+            : ' The account is active, but email delivery failed. Check SMTP settings.';
+      setNotice(`${profile.display_name} was approved. Their referral links are now active.${emailNotice}`);
       await refresh();
     } catch (approvalError) {
       setError(approvalError instanceof Error ? approvalError.message : 'Unable to approve this affiliate.');

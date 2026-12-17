@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { Pool } from 'pg';
 import { affiliateCommissionServiceLabel, isAffiliateCommissionServicePath } from '../affiliateLandingPages';
 import { requireAdmin, type AuthRequest } from './auth';
+import { sendAffiliateApprovalEmail, type AffiliateApprovalEmailProfile, type AffiliateWelcomeEmailStatus } from './email';
 
 const validText = (value: unknown, max: number) =>
   typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -21,7 +22,13 @@ const commissionPercentFrom = (value: unknown): number | null => {
   return Number.isFinite(percent) && percent >= 0 && percent <= 100 ? percent : null;
 };
 
-export function createAdminReferralCommissionRouter(pool: Pool) {
+export function createAdminReferralCommissionRouter(
+  pool: Pool,
+  sendApprovalEmail: (
+    pool: Pool,
+    profile: AffiliateApprovalEmailProfile,
+  ) => Promise<AffiliateWelcomeEmailStatus> = sendAffiliateApprovalEmail,
+) {
   const router = Router();
 
   router.get('/referrals', requireAdmin, async (_req, res) => {
@@ -55,15 +62,21 @@ export function createAdminReferralCommissionRouter(pool: Pool) {
       return response.status(400).json({ error: 'Invalid referral profile.' });
     }
     try {
-      const result = await pool.query<{ id: number }>(
+      const result = await pool.query<AffiliateApprovalEmailProfile & { id: number }>(
         `UPDATE referral_profiles
          SET is_active = TRUE, updated_at = NOW()
          WHERE id = $1
-         RETURNING id`,
+         RETURNING id, email, display_name, referral_code, landing_path`,
         [Number(profileId)],
       );
       if (!result.rows[0]) return response.status(404).json({ error: 'Referral profile not found.' });
-      return response.json({ approved: true, id: result.rows[0].id });
+      let emailStatus: AffiliateWelcomeEmailStatus = 'failed';
+      try {
+        emailStatus = await sendApprovalEmail(pool, result.rows[0]);
+      } catch {
+        emailStatus = 'failed';
+      }
+      return response.json({ approved: true, id: result.rows[0].id, emailStatus });
     } catch {
       return response.status(500).json({ error: 'Unable to approve the affiliate.' });
     }

@@ -10,6 +10,7 @@ interface AffiliateEmailTemplate {
   html_body: string;
   is_active: boolean;
   send_on_signup: boolean;
+  send_on_approval: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -24,6 +25,7 @@ interface TemplateForm {
   htmlBody: string;
   isActive: boolean;
   sendOnSignup: boolean;
+  sendOnApproval: boolean;
 }
 
 const emptyTemplate: TemplateForm = {
@@ -32,6 +34,7 @@ const emptyTemplate: TemplateForm = {
   htmlBody: '',
   isActive: true,
   sendOnSignup: false,
+  sendOnApproval: false,
 };
 
 const inputStyle = 'w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
@@ -95,7 +98,11 @@ const AffiliateEmailTemplateManager: React.FC<AffiliateEmailTemplateManagerProps
   const loadTemplates = async (preferredId?: number | null) => {
     const result = await referralApi<{ templates: AffiliateEmailTemplate[] }>('/api/admin/email-templates');
     setTemplates(result.templates);
-    const nextId = preferredId ?? result.templates.find((template) => template.send_on_signup)?.id ?? result.templates[0]?.id ?? null;
+    const nextId = preferredId
+      ?? result.templates.find((template) => template.send_on_signup)?.id
+      ?? result.templates.find((template) => template.send_on_approval)?.id
+      ?? result.templates[0]?.id
+      ?? null;
     setSelectedId(nextId);
     const selected = result.templates.find((template) => template.id === nextId);
     if (selected) {
@@ -106,6 +113,7 @@ const AffiliateEmailTemplateManager: React.FC<AffiliateEmailTemplateManagerProps
         htmlBody: selected.html_body,
         isActive: selected.is_active,
         sendOnSignup: selected.send_on_signup,
+        sendOnApproval: selected.send_on_approval,
       });
     }
   };
@@ -125,6 +133,7 @@ const AffiliateEmailTemplateManager: React.FC<AffiliateEmailTemplateManagerProps
       htmlBody: template.html_body,
       isActive: template.is_active,
       sendOnSignup: template.send_on_signup,
+      sendOnApproval: template.send_on_approval,
     });
     setError('');
     setNotice('');
@@ -175,7 +184,12 @@ const AffiliateEmailTemplateManager: React.FC<AffiliateEmailTemplateManagerProps
   };
 
   const deleteTemplate = async () => {
-    if (!selectedTemplate || selectedTemplate.slug === 'welcome' || selectedTemplate.send_on_signup) return;
+    if (
+      !selectedTemplate
+      || ['welcome', 'approval-welcome'].includes(selectedTemplate.slug)
+      || selectedTemplate.send_on_signup
+      || selectedTemplate.send_on_approval
+    ) return;
     if (!window.confirm(`Delete the "${selectedTemplate.name}" email template?`)) return;
     setSaving(true);
     setError('');
@@ -228,7 +242,7 @@ const AffiliateEmailTemplateManager: React.FC<AffiliateEmailTemplateManagerProps
 
       <p className={`mt-4 rounded-xl px-4 py-3 text-sm ${smtpConfigured ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
         {smtpConfigured
-          ? 'SMTP delivery is configured. The active welcome template is sent when an affiliate signs up.'
+          ? 'SMTP delivery is configured. Active templates send on affiliate sign-up or admin approval when their trigger is enabled.'
           : 'SMTP delivery is not configured. Templates can be saved, but welcome emails will not send until SMTP settings are saved.'}
       </p>
       {error && <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
@@ -253,7 +267,7 @@ const AffiliateEmailTemplateManager: React.FC<AffiliateEmailTemplateManagerProps
               <option value="">New template</option>
               {templates.map((template) => (
                 <option key={template.id} value={template.id}>
-                  {template.name}{template.send_on_signup ? ' · Welcome on sign-up' : ''}
+                   {template.name}{template.send_on_signup ? ' · Welcome on sign-up' : ''}{template.send_on_approval ? ' · Welcome on approval' : ''}
                 </option>
               ))}
             </select>
@@ -284,6 +298,7 @@ const AffiliateEmailTemplateManager: React.FC<AffiliateEmailTemplateManagerProps
                 ...form,
                 isActive: event.target.checked,
                 sendOnSignup: event.target.checked ? form.sendOnSignup : false,
+                sendOnApproval: event.target.checked ? form.sendOnApproval : false,
               })}
             />
             Template is active
@@ -300,7 +315,19 @@ const AffiliateEmailTemplateManager: React.FC<AffiliateEmailTemplateManagerProps
             />
             Send this template on affiliate sign-up
           </label>
-          <p className="text-xs text-slate-500">Only one active welcome template can be sent on sign-up at a time.</p>
+          <label className="flex items-center gap-3 text-sm font-semibold text-slate-700">
+            <input
+              type="checkbox"
+              checked={form.sendOnApproval}
+              onChange={(event) => setForm({
+                ...form,
+                sendOnApproval: event.target.checked,
+                isActive: event.target.checked || form.isActive,
+              })}
+            />
+            Send this template when an admin approves an affiliate
+          </label>
+          <p className="text-xs text-slate-500">Only one active template can be selected for each email trigger.</p>
 
           <div className="rounded-lg bg-slate-50 p-3">
             <p className="text-xs font-bold text-slate-700">Template placeholders</p>
@@ -311,7 +338,7 @@ const AffiliateEmailTemplateManager: React.FC<AffiliateEmailTemplateManagerProps
             <button type="submit" disabled={saving || loading} className={buttonStyle}>
               {saving ? 'Saving…' : editingId ? 'Save changes' : 'Create template'}
             </button>
-            {selectedTemplate && selectedTemplate.slug !== 'welcome' && !selectedTemplate.send_on_signup && (
+            {selectedTemplate && !['welcome', 'approval-welcome'].includes(selectedTemplate.slug) && !selectedTemplate.send_on_signup && !selectedTemplate.send_on_approval && (
               <button type="button" disabled={saving} className="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50" onClick={() => void deleteTemplate()}>
                 Delete template
               </button>

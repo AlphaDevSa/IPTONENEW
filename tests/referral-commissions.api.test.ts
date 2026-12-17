@@ -260,7 +260,11 @@ const makePool = (
   return { pool: pool as unknown as Pool, serviceRates, commissions, statusHistory, queries };
 };
 
-const withApi = async (pool: Pool, run: (baseUrl: string) => Promise<void>) => {
+const withApi = async (
+  pool: Pool,
+  run: (baseUrl: string) => Promise<void>,
+  sendApprovalEmail?: Parameters<typeof createAdminReferralCommissionRouter>[1],
+) => {
   const app = express();
   app.use(express.json());
   app.use('/api/admin', (request, _response, next) => {
@@ -276,7 +280,7 @@ const withApi = async (pool: Pool, run: (baseUrl: string) => Promise<void>) => {
     };
     next();
   });
-  app.use('/api/admin', createAdminReferralCommissionRouter(pool));
+  app.use('/api/admin', createAdminReferralCommissionRouter(pool, sendApprovalEmail));
 
   const server = createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -353,11 +357,21 @@ test('legacy commission history loads with its original fields and a null reason
 
 test('admin can approve a referral profile without changing its commission details', async () => {
   const queries: { sql: string; values: unknown[] }[] = [];
+  const approvedEmails: { email: string; referral_code: string }[] = [];
   const pool = {
     query: async (sql: string, values: unknown[] = []) => {
       queries.push({ sql, values });
       if (sql.includes('UPDATE referral_profiles') && values[0] === 17) {
-        return { rows: [{ id: 17 }], rowCount: 1 };
+        return {
+          rows: [{
+            id: 17,
+            email: 'partner@example.test',
+            display_name: 'Pending Partner',
+            referral_code: 'IPT-PENDING17',
+            landing_path: '/',
+          }],
+          rowCount: 1,
+        };
       }
       if (sql.includes('UPDATE referral_profiles')) return { rows: [], rowCount: 0 };
       throw new Error(`Unexpected query: ${sql}`);
@@ -367,19 +381,23 @@ test('admin can approve a referral profile without changing its commission detai
   await withApi(pool, async (baseUrl) => {
     const approved = await fetch(`${baseUrl}/api/admin/referrals/17/approve`, { method: 'POST' });
     assert.equal(approved.status, 200);
-    assert.deepEqual(await approved.json(), { approved: true, id: 17 });
+    assert.deepEqual(await approved.json(), { approved: true, id: 17, emailStatus: 'sent' });
 
     const update = queries[0];
     assert.deepEqual(update.values, [17]);
     assert.match(update.sql, /SET is_active = TRUE, updated_at = NOW\(\)/);
-    assert.doesNotMatch(update.sql, /commission_percent|display_name|company_name/);
+    assert.doesNotMatch(update.sql, /commission_percent|company_name/);
 
     const missing = await fetch(`${baseUrl}/api/admin/referrals/99/approve`, { method: 'POST' });
     assert.equal(missing.status, 404);
     const invalid = await fetch(`${baseUrl}/api/admin/referrals/not-an-id/approve`, { method: 'POST' });
     assert.equal(invalid.status, 400);
     assert.equal(queries.length, 2);
+  }, async (_pool, profile) => {
+    approvedEmails.push({ email: profile.email, referral_code: profile.referral_code });
+    return 'sent';
   });
+  assert.deepEqual(approvedEmails, [{ email: 'partner@example.test', referral_code: 'IPT-PENDING17' }]);
 });
 
 const getAdminDashboard = async (baseUrl: string) => {

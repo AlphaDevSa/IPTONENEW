@@ -661,6 +661,7 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
       .waitFor({ state: 'visible' });
     await templateForm.getByLabel('Template is active').check();
     await templateForm.getByLabel('Send this template on affiliate sign-up').check();
+    await templateForm.getByLabel('Send this template when an admin approves an affiliate').check();
     await templateForm.getByRole('button', { name: 'Create template', exact: true }).click();
     await page.getByRole('status').getByText('Email template created.', { exact: true }).waitFor({ state: 'visible' });
 
@@ -724,6 +725,7 @@ test('admin commission, SMTP, template, profile, and password forms submit safel
     const templateRequest = requests.find((request) => request.path === '/api/admin/email-templates' && request.method === 'POST');
     assert.equal(templateRequest?.body?.htmlBody, '<p>Welcome {{first_name}}</p>');
     assert.equal(templateRequest?.body?.sendOnSignup, true);
+    assert.equal(templateRequest?.body?.sendOnApproval, true);
     const affiliateTestEmailRequest = requests.find((request) => request.path === '/api/admin/email-templates/test' && request.method === 'POST');
     assert.equal(affiliateTestEmailRequest?.body?.to, 'affiliate-test@example.test');
     assert.equal(affiliateTestEmailRequest?.body?.htmlBody, '<p>Welcome {{first_name}}</p>');
