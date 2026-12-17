@@ -38,6 +38,10 @@ test('admin can send a reminder from a pending application', { timeout: 45_000 }
   };
   let customerEmailTestPosts = 0;
   let failCustomerEmailTest = false;
+  let paymentTotals: { amountDueNow: string | null; monthlyRecurring: string | null } = {
+    amountDueNow: 'R0.00',
+    monthlyRecurring: null,
+  };
 
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -86,7 +90,7 @@ test('admin can send a reminder from a pending application', { timeout: 45_000 }
           details: null,
           documents: {},
           deliveryAttempts: [],
-          paymentTotals: { amountDueNow: 'R0.00', monthlyRecurring: null },
+          paymentTotals,
         },
       });
     }
@@ -125,6 +129,17 @@ test('admin can send a reminder from a pending application', { timeout: 45_000 }
     await page.getByRole('button', { name: 'View', exact: true }).click();
     await page.getByRole('alert').getByText(/Missing monthly recurring total/).waitFor();
     await page.getByText('R0.00', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Close application details' }).click();
+    paymentTotals = { amountDueNow: null, monthlyRecurring: null };
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await page.getByRole('alert').getByText(
+      'Missing due-now and monthly recurring totals. Confirm the amounts before sending the customer receipt.',
+      { exact: true },
+    ).waitFor();
+    assert.equal(
+      await page.getByText('Missing — confirm before sending receipt', { exact: true }).count(),
+      2,
+    );
     await page.getByRole('button', { name: 'Send reminder email' }).waitFor();
     await page.getByRole('button', { name: 'Send reminder email' }).click();
     await page.getByRole('status').getByText(/A reminder email was sent/).waitFor();
