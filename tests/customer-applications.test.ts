@@ -901,7 +901,7 @@ test('admin can send a reminder email only for a pending, unexpired application'
   }
 });
 
-test('admin receipt resend uses saved details and documents and records failed attempts without changing them', async () => {
+test('admin receipt resend rejects overlapping retries and records results with saved documents', async () => {
   const originalSecret = process.env.SESSION_SECRET;
   process.env.SESSION_SECRET = 'test-only-session-secret-for-customer-applications';
   const details = {
@@ -947,6 +947,11 @@ test('admin receipt resend uses saved details and documents and records failed a
   const attempts = ['2026-12-17T10:00:00.000Z', '2026-12-17T10:05:00.000Z'];
   let shouldSend = true;
   let sendCount = 0;
+  let receiptLockOwner: object | null = null;
+  let releaseFirstSend: (() => void) | undefined;
+  let markFirstSendStarted: (() => void) | undefined;
+  const firstSendStarted = new Promise<void>((resolve) => { markFirstSendStarted = resolve; });
+  const firstSendCanFinish = new Promise<void>((resolve) => { releaseFirstSend = resolve; });
   let sentSubmission: CustomerApplicationSubmissionEmail | undefined;
   const pool = {
     query: async (sql: string, values?: unknown[]) => {
@@ -983,6 +988,23 @@ test('admin receipt resend uses saved details and documents and records failed a
       }
       return { rows: [], rowCount: 0 };
     },
+    connect: async () => {
+      const owner = {};
+      return {
+        query: async (sql: string) => {
+          if (sql.includes('pg_try_advisory_lock')) {
+            if (receiptLockOwner) return { rows: [{ acquired: false }], rowCount: 1 };
+            receiptLockOwner = owner;
+            return { rows: [{ acquired: true }], rowCount: 1 };
+          }
+          if (sql.includes('pg_advisory_unlock')) {
+            if (receiptLockOwner === owner) receiptLockOwner = null;
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release: () => undefined,
+      };
+    },
   } as unknown as Pool;
   const app = express();
   app.use('/api/admin/customer-applications', (request, _response, next) => {
@@ -995,6 +1017,10 @@ test('admin receipt resend uses saved details and documents and records failed a
     async (submission) => {
       sendCount += 1;
       sentSubmission = submission;
+      if (sendCount === 1) {
+        markFirstSendStarted?.();
+        await firstSendCanFinish;
+      }
       return shouldSend;
     },
   ));
@@ -1005,7 +1031,16 @@ test('admin receipt resend uses saved details and documents and records failed a
   const origin = `http://127.0.0.1:${address.port}`;
 
   try {
-    const sent = await fetch(`${origin}/api/admin/customer-applications/123/receipt/resend`, { method: 'POST' });
+    const firstSend = fetch(`${origin}/api/admin/customer-applications/123/receipt/resend`, { method: 'POST' });
+    await firstSendStarted;
+    const overlapping = await fetch(`${origin}/api/admin/customer-applications/123/receipt/resend`, { method: 'POST' });
+    assert.equal(overlapping.status, 409);
+    assert.deepEqual(await overlapping.json(), {
+      error: 'A receipt resend is already running for this application. Wait a moment and check the latest status before trying again.',
+    });
+    assert.equal(sendCount, 1);
+    releaseFirstSend?.();
+    const sent = await firstSend;
     assert.equal(sent.status, 200);
     assert.deepEqual(await sent.json(), {
       sent: true,

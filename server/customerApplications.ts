@@ -894,7 +894,23 @@ export function createAdminCustomerApplicationsRouter(
     const applicationId = Array.isArray(request.params.id) ? request.params.id[0] : request.params.id;
     if (!/^\d+$/.test(applicationId)) return response.status(400).json({ error: 'Invalid application record.' });
 
+    let lockClient: PoolClient | undefined;
+    let receiptLockAcquired = false;
     try {
+      lockClient = await pool.connect();
+      const lockResult = await lockClient.query<{ acquired: boolean }>(
+        `SELECT pg_try_advisory_lock(
+           hashtextextended('iptone:customer-application-receipt:' || $1::text, 0)
+         ) AS acquired`,
+        [applicationId],
+      );
+      if (!lockResult.rows[0]?.acquired) {
+        return response.status(409).json({
+          error: 'A receipt resend is already running for this application. Wait a moment and check the latest status before trying again.',
+        });
+      }
+      receiptLockAcquired = true;
+
       const result = await pool.query<{
         order_reference: string;
         application_data_encrypted: string | null;
@@ -985,6 +1001,18 @@ export function createAdminCustomerApplicationsRouter(
     } catch {
       console.warn('Unable to resend a completed customer application receipt.');
       return response.status(500).json({ error: 'Unable to resend the completed-application receipt.' });
+    } finally {
+      if (lockClient) {
+        if (receiptLockAcquired) {
+          await lockClient.query(
+            `SELECT pg_advisory_unlock(
+               hashtextextended('iptone:customer-application-receipt:' || $1::text, 0)
+             ) AS released`,
+            [applicationId],
+          ).catch(() => undefined);
+        }
+        lockClient.release();
+      }
     }
   });
 
