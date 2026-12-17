@@ -313,7 +313,7 @@ test('admin can retry a failed completed-application receipt without resubmittin
   }
 });
 
-test('admin sees missing-total warnings on submitted applications before retrying receipts', { timeout: 45_000 }, async () => {
+test('admin sees missing-total warnings on submitted applications before retrying receipts on phones', { timeout: 45_000 }, async () => {
   const page = await browser.newPage();
   let paymentTotals: { amountDueNow: string | null; monthlyRecurring: string | null } = {
     amountDueNow: null,
@@ -416,15 +416,47 @@ test('admin sees missing-total warnings on submitted applications before retryin
 
     await page.getByRole('button', { name: 'Close application details' }).click();
     paymentTotals = { amountDueNow: null, monthlyRecurring: null };
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('button', { name: 'View', exact: true }).click();
-    await page.getByRole('alert').getByText(
+    const combinedAlert = page.getByRole('alert').getByText(
       'Missing due-now and monthly recurring totals. Confirm the amounts before sending the customer receipt.',
       { exact: true },
-    ).waitFor();
-    assert.equal(
-      await page.getByText('Missing — confirm before sending receipt', { exact: true }).count(),
-      2,
     );
+    await combinedAlert.waitFor();
+    await combinedAlert.scrollIntoViewIfNeeded();
+    const alertBounds = await combinedAlert.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      return {
+        left: bounds.left,
+        right: bounds.right,
+        viewportWidth: window.innerWidth,
+        clientWidth: element.clientWidth,
+        scrollWidth: element.scrollWidth,
+      };
+    });
+    assert.ok(alertBounds.left >= 0 && alertBounds.right <= alertBounds.viewportWidth);
+    assert.ok(alertBounds.scrollWidth <= alertBounds.clientWidth + 1);
+
+    const fieldWarnings = page.getByText('Missing — confirm before sending receipt', { exact: true });
+    assert.equal(await fieldWarnings.count(), 2);
+    for (const [index, expectedLabel] of ['Due now', 'Monthly recurring'].entries()) {
+      const warning = fieldWarnings.nth(index);
+      await warning.scrollIntoViewIfNeeded();
+      const cardText = await warning.locator('..').innerText();
+      assert.ok(cardText.toLowerCase().includes(expectedLabel.toLowerCase()));
+      const bounds = await warning.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          left: rect.left,
+          right: rect.right,
+          viewportWidth: window.innerWidth,
+          clientWidth: element.clientWidth,
+          scrollWidth: element.scrollWidth,
+        };
+      });
+      assert.ok(bounds.left >= 0 && bounds.right <= bounds.viewportWidth);
+      assert.ok(bounds.scrollWidth <= bounds.clientWidth + 1);
+    }
     await page.getByRole('button', { name: 'Retry receipt email' }).waitFor();
   } finally {
     await page.close();
