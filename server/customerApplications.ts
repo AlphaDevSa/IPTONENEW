@@ -125,6 +125,24 @@ const unlockCustomerApplicationReceipt = async (client: PoolClient, applicationI
   if (!result.rows[0]?.released) throw new Error('Customer application receipt lock was not released.');
 };
 
+const customerApplicationLinkEmailLockKey = "hashtextextended('iptone:customer-application-link-email:' || $1::text, 0)";
+
+const tryLockCustomerApplicationLinkEmail = async (client: PoolClient, applicationId: string | number) => {
+  const result = await client.query<{ acquired: boolean }>(
+    `SELECT pg_try_advisory_lock(${customerApplicationLinkEmailLockKey}) AS acquired`,
+    [applicationId],
+  );
+  return Boolean(result.rows[0]?.acquired);
+};
+
+const unlockCustomerApplicationLinkEmail = async (client: PoolClient, applicationId: string | number) => {
+  const result = await client.query<{ released: boolean }>(
+    `SELECT pg_advisory_unlock(${customerApplicationLinkEmailLockKey}) AS released`,
+    [applicationId],
+  );
+  if (!result.rows[0]?.released) throw new Error('Customer application link email lock was not released.');
+};
+
 const recordCustomerReceiptAttempt = async (
   pool: Pool,
   applicationId: string | number,
@@ -1092,9 +1110,19 @@ export function createAdminCustomerApplicationsRouter(
     const applicationId = Array.isArray(request.params.id) ? request.params.id[0] : request.params.id;
     if (!/^\d+$/.test(applicationId)) return response.status(400).json({ error: 'Invalid application record.' });
 
+    let lockClient: PoolClient | undefined;
+    let linkEmailLockAcquired = false;
     const token = crypto.randomBytes(32).toString('base64url');
     const expiresAt = addApplicationBusinessDays(new Date(), CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS);
     try {
+      lockClient = await pool.connect();
+      linkEmailLockAcquired = await tryLockCustomerApplicationLinkEmail(lockClient, applicationId);
+      if (!linkEmailLockAcquired) {
+        return response.status(409).json({
+          error: 'Another customer application link email is already being sent. Wait for it to finish before requesting another.',
+        });
+      }
+
       const result = await pool.query<{
         order_reference: string;
         submitted_email: string | null;
@@ -1150,6 +1178,19 @@ export function createAdminCustomerApplicationsRouter(
           ? 'Unable to send the customer application reminder.'
           : 'Unable to resend the customer application link.',
       });
+    } finally {
+      if (lockClient) {
+        let discardClient = false;
+        if (linkEmailLockAcquired) {
+          try {
+            await unlockCustomerApplicationLinkEmail(lockClient, applicationId);
+          } catch {
+            console.warn('Customer application link email lock could not be released; discarding its database connection.');
+            discardClient = true;
+          }
+        }
+        lockClient.release(discardClient);
+      }
     }
   };
 

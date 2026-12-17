@@ -840,6 +840,7 @@ test('admin can resend only an eligible link and the replacement keeps its order
   const statements: { sql: string; values?: unknown[] }[] = [];
   let eligible = true;
   let failDelivery = false;
+  let linkLockOwner: object | null = null;
   const initialToken = Buffer.alloc(32, 7).toString('base64url');
   let activeTokenHash = crypto.createHash('sha256').update(initialToken).digest('hex');
   let sentEmail: { email: string; reference: string; path: string; expiresAt: string; emailType?: string } | undefined;
@@ -862,6 +863,24 @@ test('admin can resend only an eligible link and the replacement keeps its order
         };
       }
       return { rows: [], rowCount: 0 };
+    },
+    connect: async () => {
+      const owner = {};
+      return {
+        query: async (sql: string) => {
+          if (sql.includes('pg_try_advisory_lock')) {
+            if (linkLockOwner) return { rows: [{ acquired: false }], rowCount: 1 };
+            linkLockOwner = owner;
+            return { rows: [{ acquired: true }], rowCount: 1 };
+          }
+          if (sql.includes('pg_advisory_unlock')) {
+            if (linkLockOwner === owner) linkLockOwner = null;
+            return { rows: [{ released: true }], rowCount: 1 };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release: () => undefined,
+      };
     },
   } as unknown as Pool;
   const app = express();
@@ -958,6 +977,13 @@ test('admin can resend only an eligible link and the replacement keeps its order
 
 test('admin can send a reminder email only for a pending, unexpired application', async () => {
   let eligible = true;
+  let activeTokenHash: string | null = null;
+  let lockOwner: object | null = null;
+  let sendCount = 0;
+  let releaseReminderEmail: (() => void) | undefined;
+  let markReminderEmailStarted: (() => void) | undefined;
+  const reminderEmailStarted = new Promise<void>((resolve) => { markReminderEmailStarted = resolve; });
+  const reminderEmailCanFinish = new Promise<void>((resolve) => { releaseReminderEmail = resolve; });
   const statements: { sql: string; values?: unknown[] }[] = [];
   let sentEmail: {
     email: string;
@@ -970,6 +996,7 @@ test('admin can send a reminder email only for a pending, unexpired application'
     query: async (sql: string, values?: unknown[]) => {
       statements.push({ sql, values });
       if (sql.includes('UPDATE customer_applications ca')) {
+        activeTokenHash = String(values?.[1]);
         return eligible
           ? { rows: [{ order_reference: 'IPT-2026-000789', submitted_email: 'customer@example.test' }], rowCount: 1 }
           : { rows: [], rowCount: 0 };
@@ -978,6 +1005,24 @@ test('admin can send a reminder email only for a pending, unexpired application'
         return { rows: [{ id: 'reminder-attempt-1' }], rowCount: 1 };
       }
       return { rows: [], rowCount: 1 };
+    },
+    connect: async () => {
+      const owner = {};
+      return {
+        query: async (sql: string) => {
+          if (sql.includes('pg_try_advisory_lock')) {
+            if (lockOwner) return { rows: [{ acquired: false }], rowCount: 1 };
+            lockOwner = owner;
+            return { rows: [{ acquired: true }], rowCount: 1 };
+          }
+          if (sql.includes('pg_advisory_unlock')) {
+            if (lockOwner === owner) lockOwner = null;
+            return { rows: [{ released: true }], rowCount: 1 };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release: () => undefined,
+      };
     },
   } as unknown as Pool;
   const app = express();
@@ -989,7 +1034,10 @@ test('admin can send a reminder email only for a pending, unexpired application'
   app.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(
     pool,
     async (email, invite) => {
+      sendCount += 1;
       sentEmail = { email, ...invite };
+      markReminderEmailStarted?.();
+      await reminderEmailCanFinish;
     },
   ));
   const server = app.listen(0, '127.0.0.1');
@@ -999,7 +1047,18 @@ test('admin can send a reminder email only for a pending, unexpired application'
   const origin = `http://127.0.0.1:${address.port}`;
 
   try {
-    const response = await fetch(`${origin}/api/admin/customer-applications/789/remind`, { method: 'POST' });
+    const reminderPromise = fetch(`${origin}/api/admin/customer-applications/789/remind`, { method: 'POST' });
+    await reminderEmailStarted;
+    const overlappingReminder = await fetch(`${origin}/api/admin/customer-applications/789/remind`, { method: 'POST' });
+    assert.equal(overlappingReminder.status, 409);
+    assert.deepEqual(await overlappingReminder.json(), {
+      error: 'Another customer application link email is already being sent. Wait for it to finish before requesting another.',
+    });
+    assert.equal(sendCount, 1);
+    assert.equal(statements.filter((statement) => statement.sql.includes('UPDATE customer_applications ca')).length, 1);
+    assert.equal(statements.filter((statement) => statement.sql.includes('INSERT INTO customer_application_link_deliveries')).length, 1);
+    releaseReminderEmail?.();
+    const response = await reminderPromise;
     assert.equal(response.status, 200);
     assert.equal(sentEmail?.email, 'customer@example.test');
     assert.equal(sentEmail?.reference, 'IPT-2026-000789');
@@ -1008,7 +1067,10 @@ test('admin can send a reminder email only for a pending, unexpired application'
     assert.ok(new Date(sentEmail!.expiresAt).getTime() > Date.now());
     const token = new URL(sentEmail!.path, 'https://iptone.co.za').hash.slice(1).replace(/^token=/, '');
     const update = statements.find((statement) => statement.sql.includes('UPDATE customer_applications ca'));
-    assert.equal(update?.values?.[1], crypto.createHash('sha256').update(token).digest('hex'));
+    const sentTokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    assert.equal(update?.values?.[1], sentTokenHash);
+    assert.equal(activeTokenHash, sentTokenHash);
+    assert.equal(lockOwner, null);
     assert.deepEqual(
       statements.find((statement) => statement.sql.includes('INSERT INTO customer_application_link_deliveries'))?.values,
       ['789', 'admin'],
