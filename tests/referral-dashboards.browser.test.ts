@@ -250,6 +250,12 @@ const installApiMocks = async (
       await sendJson(route, 200, { deleted: true });
       return;
     }
+    if (path === '/api/admin/form-submissions/bulk-delete' && request.method() === 'POST') {
+      const ids = Array.isArray(parsedBody?.ids) ? parsedBody.ids.map(Number) : [];
+      ids.forEach((id) => deletedSubmissionIds.add(id));
+      await sendJson(route, 200, { deletedIds: ids, count: ids.length });
+      return;
+    }
     if (path === '/api/admin/email-templates' && request.method() === 'GET') {
       await sendJson(route, 200, { templates: [], smtpConfigured: true });
       return;
@@ -973,6 +979,39 @@ test('admin submissions page can delete enquiries, orders, and affiliate submiss
     for (const id of [1, 2, 3]) {
       assert.ok(requests.some((request) => request.path === `/api/admin/form-submissions/${id}` && request.method === 'DELETE'));
     }
+  } finally {
+    await page.close();
+  }
+});
+
+test('admin submissions page can select and bulk delete records', { timeout: 60_000 }, async () => {
+  const page = await browser.newPage();
+  const requests: { path: string; method: string; body?: Record<string, unknown> }[] = [];
+  await installApiMocks(page, adminUser, requests);
+
+  try {
+    await page.goto(`${baseUrl}/admin/submissions`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByRole('heading', { name: 'Form Submissions', exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('checkbox', { name: 'Select submission: New Contact Enquiry (#1)' }).check();
+    await page.getByRole('checkbox', { name: 'Select submission: Number Porting Order (#2)' }).check();
+
+    const bulkDelete = page.getByRole('button', { name: 'Delete selected (2)', exact: true });
+    await bulkDelete.waitFor({ state: 'visible' });
+    let confirmationMessage = '';
+    page.once('dialog', async (dialog) => {
+      confirmationMessage = dialog.message();
+      await dialog.accept();
+    });
+    await bulkDelete.click();
+
+    await page.getByRole('status').getByText('Deleted 2 submission records.', { exact: true }).waitFor({ state: 'visible' });
+    await page.locator('tbody').getByText('New Contact Enquiry', { exact: true }).waitFor({ state: 'hidden' });
+    await page.locator('tbody').getByText('Number Porting Order', { exact: true }).waitFor({ state: 'hidden' });
+    await page.locator('tbody').getByText('Affiliate Sign-up', { exact: true }).waitFor({ state: 'visible' });
+    assert.match(confirmationMessage, /2 selected submission records/);
+    const bulkRequest = requests.find((request) => request.path === '/api/admin/form-submissions/bulk-delete');
+    assert.equal(bulkRequest?.method, 'POST');
+    assert.deepEqual(bulkRequest?.body, { ids: [1, 2] });
   } finally {
     await page.close();
   }

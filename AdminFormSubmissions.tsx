@@ -67,10 +67,13 @@ const AdminFormSubmissions: React.FC = () => {
   const [formFilter, setFormFilter] = useState('');
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<FormSubmission | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [deleteSuccess, setDeleteSuccess] = useState('');
   const [retryingFailure, setRetryingFailure] = useState<DeliveryFailure | null>(null);
   const [retryError, setRetryError] = useState('');
   const [retrySuccess, setRetrySuccess] = useState('');
@@ -101,13 +104,43 @@ const AdminFormSubmissions: React.FC = () => {
 
   const searchSubmissions = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setSelectedIds(new Set());
     setOffset(0);
     setSearch(searchInput.trim());
   };
 
   const changeFormFilter = (value: string) => {
+    setSelectedIds(new Set());
     setFormFilter(value);
     setOffset(0);
+  };
+
+  const allVisibleSelected = result.submissions.length > 0
+    && result.submissions.every((submission) => selectedIds.has(submission.id));
+
+  const toggleSubmission = (id: number) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    setDeleteError('');
+    setDeleteSuccess('');
+  };
+
+  const toggleAllVisible = () => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (allVisibleSelected) {
+        result.submissions.forEach((submission) => next.delete(submission.id));
+      } else {
+        result.submissions.forEach((submission) => next.add(submission.id));
+      }
+      return next;
+    });
+    setDeleteError('');
+    setDeleteSuccess('');
   };
 
   const deleteSubmission = async (submission: FormSubmission) => {
@@ -118,8 +151,14 @@ const AdminFormSubmissions: React.FC = () => {
 
     setDeletingId(submission.id);
     setDeleteError('');
+    setDeleteSuccess('');
     try {
       await referralApi<{ deleted: boolean }>(`/api/admin/form-submissions/${submission.id}`, { method: 'DELETE' });
+      setSelectedIds((current) => {
+        const next = new Set(current);
+        next.delete(submission.id);
+        return next;
+      });
       if (selected?.id === submission.id) setSelected(null);
       if (result.submissions.length === 1 && offset > 0) {
         setOffset(Math.max(0, offset - PAGE_SIZE));
@@ -130,6 +169,37 @@ const AdminFormSubmissions: React.FC = () => {
       setDeleteError(err instanceof Error ? err.message : 'Unable to delete this submission.');
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const deleteSelectedSubmissions = async () => {
+    const ids = Array.from(selectedIds);
+    if (!ids.length) return;
+    const confirmed = window.confirm(
+      `Permanently delete ${ids.length} selected submission record${ids.length === 1 ? '' : 's'} from IPT One? This cannot be undone. It removes only the admin log entries; it does not delete sent emails, cancel orders, or remove affiliate accounts.`,
+    );
+    if (!confirmed) return;
+
+    setBulkDeleting(true);
+    setDeleteError('');
+    setDeleteSuccess('');
+    try {
+      const response = await referralApi<{ deletedIds: number[]; count: number }>('/api/admin/form-submissions/bulk-delete', {
+        method: 'POST',
+        body: JSON.stringify({ ids }),
+      });
+      setSelectedIds(new Set());
+      if (selected && response.deletedIds.includes(selected.id)) setSelected(null);
+      setDeleteSuccess(`Deleted ${response.count} submission record${response.count === 1 ? '' : 's'}.`);
+      if (result.submissions.every((submission) => response.deletedIds.includes(submission.id)) && offset > 0) {
+        setOffset((value) => Math.max(0, value - PAGE_SIZE));
+      } else {
+        await load();
+      }
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Unable to delete the selected submissions.');
+    } finally {
+      setBulkDeleting(false);
     }
   };
 
@@ -185,10 +255,23 @@ const AdminFormSubmissions: React.FC = () => {
         </form>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-slate-500">{loading ? 'Loading submissions…' : `${result.total.toLocaleString()} submission${result.total === 1 ? '' : 's'}`}</p>
-          <button type="button" onClick={() => void load()} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">Refresh list</button>
+          <div className="flex flex-wrap items-center gap-2">
+            {selectedIds.size > 0 && (
+              <button
+                type="button"
+                onClick={() => void deleteSelectedSubmissions()}
+                disabled={bulkDeleting || deletingId !== null}
+                className="rounded-xl bg-red-700 px-4 py-2 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-50"
+              >
+                {bulkDeleting ? 'Deleting selected…' : `Delete selected (${selectedIds.size})`}
+              </button>
+            )}
+            <button type="button" onClick={() => { setSelectedIds(new Set()); void load(); }} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">Refresh list</button>
+          </div>
         </div>
         {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         {deleteError && !selected && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{deleteError}</p>}
+        {deleteSuccess && <p role="status" className="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{deleteSuccess}</p>}
         {failedWholesaleSubmissions.length > 0 && (
           <div role="alert" aria-live="polite" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
             <p className="font-bold">Wholesale email delivery needs attention</p>
@@ -209,9 +292,19 @@ const AdminFormSubmissions: React.FC = () => {
         )}
 
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-sm">
+          <table className="w-full min-w-[820px] text-left text-sm">
             <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
               <tr>
+                <th className="w-12 px-3 py-3">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all submissions on this page"
+                    checked={allVisibleSelected}
+                    disabled={loading || result.submissions.length === 0 || bulkDeleting || deletingId !== null}
+                    onChange={toggleAllVisible}
+                    className="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-500"
+                  />
+                </th>
                 <th className="px-3 py-3">Submitted</th>
                 <th className="px-3 py-3">Form</th>
                 <th className="px-3 py-3">Email</th>
@@ -221,9 +314,19 @@ const AdminFormSubmissions: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {!loading && result.submissions.length === 0 && <tr><td colSpan={6} className="px-3 py-10 text-center text-slate-500">No submissions found.</td></tr>}
+              {!loading && result.submissions.length === 0 && <tr><td colSpan={7} className="px-3 py-10 text-center text-slate-500">No submissions found.</td></tr>}
               {result.submissions.map((submission) => (
                 <tr key={submission.id} className="align-top hover:bg-slate-50">
+                  <td className="px-3 py-4">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select submission: ${submission.form_name} (#${submission.id})`}
+                      checked={selectedIds.has(submission.id)}
+                      disabled={bulkDeleting || deletingId !== null}
+                      onChange={() => toggleSubmission(submission.id)}
+                      className="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-500"
+                    />
+                  </td>
                   <td className="whitespace-nowrap px-3 py-4 text-slate-600">{new Date(submission.created_at).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' })}</td>
                   <td className="max-w-[260px] px-3 py-4 font-semibold text-slate-900">{submission.form_name}</td>
                   <td className="px-3 py-4 text-slate-600">{submission.submitted_email || '—'}</td>
@@ -249,7 +352,7 @@ const AdminFormSubmissions: React.FC = () => {
                       <button
                         type="button"
                         aria-label={`Delete submission: ${submission.form_name}`}
-                        disabled={deletingId !== null}
+                        disabled={deletingId !== null || bulkDeleting}
                         onClick={() => void deleteSubmission(submission)}
                         className="whitespace-nowrap font-bold text-red-700 hover:text-red-900 disabled:opacity-50"
                       >
@@ -266,8 +369,8 @@ const AdminFormSubmissions: React.FC = () => {
         <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
           <p className="text-xs text-slate-500">Showing {result.total === 0 ? 0 : offset + 1}–{Math.min(offset + PAGE_SIZE, result.total)} of {result.total}</p>
           <div className="flex gap-2">
-            <button type="button" disabled={offset === 0 || loading} onClick={() => setOffset((value) => Math.max(0, value - PAGE_SIZE))} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 disabled:opacity-40">Previous</button>
-            <button type="button" disabled={offset + PAGE_SIZE >= result.total || loading} onClick={() => setOffset((value) => value + PAGE_SIZE)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 disabled:opacity-40">Next</button>
+            <button type="button" disabled={offset === 0 || loading} onClick={() => { setSelectedIds(new Set()); setOffset((value) => Math.max(0, value - PAGE_SIZE)); }} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 disabled:opacity-40">Previous</button>
+            <button type="button" disabled={offset + PAGE_SIZE >= result.total || loading} onClick={() => { setSelectedIds(new Set()); setOffset((value) => value + PAGE_SIZE); }} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 disabled:opacity-40">Next</button>
           </div>
         </div>
       </div>
@@ -309,7 +412,7 @@ const AdminFormSubmissions: React.FC = () => {
               <button
                 type="button"
                 aria-label={`Delete submission: ${selected.form_name}`}
-                disabled={deletingId !== null}
+                disabled={deletingId !== null || bulkDeleting}
                 onClick={() => void deleteSubmission(selected)}
                 className="rounded-lg border border-red-200 px-3 py-1.5 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
               >

@@ -598,6 +598,27 @@ export function createAdminFormSubmissionRouter(pool: Pool) {
     }
   });
 
+  router.post('/bulk-delete', async (request, response) => {
+    const rawIds = request.body?.ids;
+    if (!Array.isArray(rawIds) || rawIds.length < 1 || rawIds.length > 100
+      || rawIds.some((id: unknown) => !Number.isSafeInteger(id) || Number(id) < 1)) {
+      return response.status(400).json({ error: 'Choose between 1 and 100 valid submission records.' });
+    }
+    const ids = Array.from(new Set(rawIds as number[]));
+    try {
+      const result = await pool.query<{ id: number }>(
+        `DELETE FROM form_submissions
+         WHERE id = ANY($1::int[])
+         RETURNING id`,
+        [ids],
+      );
+      const deletedIds = result.rows.map((row) => Number(row.id));
+      return response.json({ deletedIds, count: deletedIds.length });
+    } catch {
+      return response.status(500).json({ error: 'Unable to delete the selected submission records.' });
+    }
+  });
+
   router.delete('/:id', async (request, response) => {
     const id = Number(request.params.id);
     if (!Number.isSafeInteger(id) || id < 1) {

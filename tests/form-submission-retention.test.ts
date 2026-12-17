@@ -246,8 +246,15 @@ test('only an authorized admin can delete submission records from any channel', 
   const pool = {
     query: async (sql: string, values: unknown[] = []) => {
       assert.match(sql, /DELETE FROM form_submissions/);
-      assert.match(sql, /WHERE id = \$1/);
       assert.doesNotMatch(sql, /channel\s*=/i);
+      if (/WHERE id = ANY\(\$1::int\[\]\)/.test(sql)) {
+        const ids = values[0] as number[];
+        assert.deepEqual(ids, [42, 43, 45]);
+        const deleted = ids.filter((id) => [42, 43, 44].includes(id));
+        deletedIds.push(...deleted);
+        return { rows: deleted.map((id) => ({ id })), rowCount: deleted.length };
+      }
+      assert.match(sql, /WHERE id = \$1/);
       const id = Number(values[0]);
       if ([42, 43, 44].includes(id)) {
         deletedIds.push(id);
@@ -284,9 +291,34 @@ test('only an authorized admin can delete submission records from any channel', 
     await withServer(unauthenticatedApp, async (baseUrl) => {
       const response = await fetch(`${baseUrl}/api/admin/form-submissions/42`, { method: 'DELETE' });
       assert.equal(response.status, 401);
+      const bulkResponse = await fetch(`${baseUrl}/api/admin/form-submissions/bulk-delete`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ids: [42, 43] }),
+      });
+      assert.equal(bulkResponse.status, 401);
     });
 
     await withServer(adminApp, async (baseUrl) => {
+      const emptyBulk = await fetch(`${baseUrl}/api/admin/form-submissions/bulk-delete`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ids: [] }),
+      });
+      assert.equal(emptyBulk.status, 400);
+      const invalidBulk = await fetch(`${baseUrl}/api/admin/form-submissions/bulk-delete`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ids: [42, '43'] }),
+      });
+      assert.equal(invalidBulk.status, 400);
+      const bulkDeleted = await fetch(`${baseUrl}/api/admin/form-submissions/bulk-delete`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ids: [42, 42, 43, 45] }),
+      });
+      assert.equal(bulkDeleted.status, 200);
+      assert.deepEqual(await bulkDeleted.json(), { deletedIds: [42, 43], count: 2 });
       const invalid = await fetch(`${baseUrl}/api/admin/form-submissions/not-an-id`, { method: 'DELETE' });
       assert.equal(invalid.status, 400);
       const missing = await fetch(`${baseUrl}/api/admin/form-submissions/45`, { method: 'DELETE' });
@@ -297,7 +329,7 @@ test('only an authorized admin can delete submission records from any channel', 
         assert.deepEqual(await deleted.json(), { deleted: true });
       }
     });
-    assert.deepEqual(deletedIds, [42, 43, 44]);
+    assert.deepEqual(deletedIds, [42, 43, 42, 43, 44]);
   } finally {
     if (previousAdminEmail === undefined) delete process.env.ADMIN_EMAIL;
     else process.env.ADMIN_EMAIL = previousAdminEmail;
