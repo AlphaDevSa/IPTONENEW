@@ -389,11 +389,12 @@ const htmlToPlainText = (html: string) => html
   .replace(/\n{3,}/g, '\n\n')
   .trim();
 
-export async function sendCustomerApplicationSubmissionEmail(
+const deliverCustomerApplicationSubmissionEmail = async (
   pool: Pool,
   submission: CustomerApplicationSubmissionEmail,
-  createTransporter: typeof createSmtpTransporter = createSmtpTransporter,
-): Promise<CustomerApplicationEmailDelivery> {
+  createTransporter: typeof createSmtpTransporter,
+  includeAdminNotifications: boolean,
+): Promise<CustomerApplicationEmailDelivery> => {
   const smtp = await resolveSmtpConfig(pool);
   if (!smtp) {
     return { adminNotificationsSent: false, customerConfirmationSent: false };
@@ -518,8 +519,8 @@ export async function sendCustomerApplicationSubmissionEmail(
   ).slice(0, 200);
 
   try {
-    const deliveries = await Promise.allSettled([
-      ...recipients.map((recipient) => transporter.sendMail({
+    const adminDeliveries = includeAdminNotifications
+      ? await Promise.allSettled(recipients.map((recipient) => transporter.sendMail({
         from: smtp.fromEmail,
         to: recipient,
         subject: `Completed customer application · ${submission.reference}`,
@@ -530,22 +531,41 @@ export async function sendCustomerApplicationSubmissionEmail(
           content: attachment.content,
           contentType: attachment.contentType,
         })),
-      })),
-      transporter.sendMail({
+      })))
+      : [];
+    const customerDelivery = await Promise.allSettled([transporter.sendMail({
         from: smtp.fromEmail,
         to: submission.details.email,
         subject: customerConfirmationSubject,
         text: customerConfirmationText,
         html: customerConfirmationHtml,
-      }),
-    ]);
+      })]);
     return {
-      adminNotificationsSent: deliveries[0].status === 'fulfilled' && deliveries[1].status === 'fulfilled',
-      customerConfirmationSent: deliveries[2].status === 'fulfilled',
+      adminNotificationsSent: includeAdminNotifications
+        && adminDeliveries[0]?.status === 'fulfilled'
+        && adminDeliveries[1]?.status === 'fulfilled',
+      customerConfirmationSent: customerDelivery[0].status === 'fulfilled',
     };
   } finally {
     transporter.close();
   }
+};
+
+export async function sendCustomerApplicationSubmissionEmail(
+  pool: Pool,
+  submission: CustomerApplicationSubmissionEmail,
+  createTransporter: typeof createSmtpTransporter = createSmtpTransporter,
+): Promise<CustomerApplicationEmailDelivery> {
+  return deliverCustomerApplicationSubmissionEmail(pool, submission, createTransporter, true);
+}
+
+export async function sendCustomerApplicationReceiptEmail(
+  pool: Pool,
+  submission: CustomerApplicationSubmissionEmail,
+  createTransporter: typeof createSmtpTransporter = createSmtpTransporter,
+): Promise<boolean> {
+  const delivery = await deliverCustomerApplicationSubmissionEmail(pool, submission, createTransporter, false);
+  return delivery.customerConfirmationSent;
 }
 
 const orderFieldLabel = (key: string) => {

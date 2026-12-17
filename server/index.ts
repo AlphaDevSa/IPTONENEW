@@ -8,7 +8,7 @@ import express from 'express';
 import { Pool, type PoolClient } from 'pg';
 import { createServer as createViteServer } from 'vite';
 import { createAuthRouter, createRateLimiter, hashPassword, loadAuthUser, requireAdmin, requireUser, seedInitialAccounts, type AuthRequest, type AuthUser } from './auth';
-import { createAdminCustomerApplicationEmailTemplateRouter, createAdminEmailRouter, createAdminSmtpSettingsRouter, createOrderEmailRouter, seedDefaultAffiliateWelcomeTemplate, sendAffiliateWelcomeEmail, sendCustomerApplicationInviteEmail, sendCustomerApplicationSubmissionEmail } from './email';
+import { createAdminCustomerApplicationEmailTemplateRouter, createAdminEmailRouter, createAdminSmtpSettingsRouter, createOrderEmailRouter, seedDefaultAffiliateWelcomeTemplate, sendAffiliateWelcomeEmail, sendCustomerApplicationInviteEmail, sendCustomerApplicationReceiptEmail, sendCustomerApplicationSubmissionEmail } from './email';
 import { sendSubmissionNotification } from './submissionEmail';
 import { createAdminSubmissionEmailRouter } from './submissionEmailAdmin';
 import { createLlmsHandler, createMetadataHandler, createSeoMiddleware, createSitemapHandler } from './seo';
@@ -131,6 +131,7 @@ app.use('/api/customer-applications', createCustomerApplicationRouter(
 app.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(
   pool,
   (email, invite) => sendCustomerApplicationInviteEmail(pool, email, invite),
+  (submission) => sendCustomerApplicationReceiptEmail(pool, submission),
 ));
 const purgeExpiredEnquiries = () => {
   void purgeExpiredEnquirySubmissions(pool).catch(() => {

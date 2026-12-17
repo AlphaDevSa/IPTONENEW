@@ -643,9 +643,13 @@ export function createAdminCustomerApplicationsRouter(
   sendInvite: (email: string, invite: CustomerApplicationInvite) => Promise<void> = async () => {
     throw new Error('Customer application email delivery is not configured.');
   },
+  sendReceipt: (submission: CustomerApplicationSubmissionEmail) => Promise<boolean> = async () => {
+    throw new Error('Customer application receipt delivery is not configured.');
+  },
 ) {
   const router = Router();
   const resendLimiter = createRateLimiter('admin-customer-application-resend', 5, 15 * 60 * 1000);
+  const receiptResendLimiter = createRateLimiter('admin-customer-application-receipt-resend', 5, 15 * 60 * 1000);
   const copyLinkLimiter = createRateLimiter('admin-customer-application-copy-link', 5, 15 * 60 * 1000);
   router.use(requireAdmin);
 
@@ -815,6 +819,103 @@ export function createAdminCustomerApplicationsRouter(
       });
     } catch {
       response.status(500).json({ error: 'Unable to load customer application details.' });
+    }
+  });
+
+  router.post('/:id/receipt/resend', receiptResendLimiter, async (request, response) => {
+    const applicationId = Array.isArray(request.params.id) ? request.params.id[0] : request.params.id;
+    if (!/^\d+$/.test(applicationId)) return response.status(400).json({ error: 'Invalid application record.' });
+
+    try {
+      const result = await pool.query<{
+        order_reference: string;
+        application_data_encrypted: string | null;
+      }>(
+        `SELECT order_reference, application_data_encrypted
+         FROM customer_applications
+         WHERE id = $1 AND submitted_at IS NOT NULL`,
+        [applicationId],
+      );
+      const row = result.rows[0];
+      if (!row) {
+        return response.status(409).json({ error: 'Only submitted applications can receive a completed-application receipt.' });
+      }
+      if (!row.application_data_encrypted) {
+        return response.status(409).json({ error: 'The submitted application details are unavailable for receipt delivery.' });
+      }
+      const details = decryptDetails(row.application_data_encrypted);
+      if (!emailPattern.test(details.email)) {
+        return response.status(409).json({ error: 'The submitted application does not have a valid customer email address.' });
+      }
+
+      const documentsResult = await pool.query<{
+        document_key: string;
+        content_type: string;
+        extension: string;
+        encrypted_content: Buffer;
+      }>(
+        `SELECT document_key, content_type, extension, encrypted_content
+         FROM customer_application_documents
+         WHERE application_id = $1
+         ORDER BY document_key`,
+        [applicationId],
+      );
+      const filenamePrefixes: Record<DocumentKey, string> = {
+        proofOfAddress: 'proof-of-address',
+        idDocument: 'id-document',
+        companyRegistration: 'company-registration',
+      };
+      const attachments = documentsResult.rows.map((document) => {
+        if (!Object.prototype.hasOwnProperty.call(documentDefinitions, document.document_key)) {
+          throw new Error('Stored customer application document has an invalid key.');
+        }
+        const documentKey = document.document_key as DocumentKey;
+        if (!['application/pdf', 'image/jpeg', 'image/png'].includes(document.content_type)
+          || !['pdf', 'jpg', 'png'].includes(document.extension)) {
+          throw new Error('Stored customer application document has invalid metadata.');
+        }
+        return {
+          filename: `${filenamePrefixes[documentKey]}.${document.extension}`,
+          contentType: document.content_type as ApplicationDocument['contentType'],
+          content: decryptDocument(document.encrypted_content),
+        };
+      });
+
+      let sent = false;
+      try {
+        sent = await sendReceipt({ reference: row.order_reference, details, attachments });
+      } catch {
+        console.warn('Customer application receipt resend failed.');
+      }
+
+      const receiptStatus = sent ? 'sent' : 'failed';
+      const receiptUpdate = await pool.query<{ customer_receipt_attempted_at: string }>(
+        `UPDATE customer_applications
+         SET customer_receipt_delivery_status = $1,
+             customer_receipt_attempted_at = NOW()
+         WHERE id = $2 AND submitted_at IS NOT NULL
+         RETURNING customer_receipt_attempted_at`,
+        [receiptStatus, applicationId],
+      );
+      const attemptedAt = receiptUpdate.rows[0]?.customer_receipt_attempted_at;
+      if (!attemptedAt) {
+        return response.status(409).json({ error: 'The submitted application is no longer available to record this receipt attempt.' });
+      }
+      if (!sent) {
+        return response.status(502).json({
+          error: 'The completed-application receipt could not be sent. The latest delivery result was recorded as failed.',
+          customerReceiptStatus: receiptStatus,
+          customerReceiptAttemptedAt: attemptedAt,
+        });
+      }
+      return response.json({
+        sent: true,
+        customerReceiptStatus: receiptStatus,
+        customerReceiptAttemptedAt: attemptedAt,
+      });
+    } catch {
+      console.warn('Unable to resend a completed customer application receipt.');
+      return response.status(500).json({ error: 'Unable to resend the completed-application receipt.' });
     }
   });
 

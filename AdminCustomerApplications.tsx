@@ -109,6 +109,7 @@ const AdminCustomerApplications: React.FC = () => {
   const [emailTemplateError, setEmailTemplateError] = useState('');
   const [emailTemplateNotice, setEmailTemplateNotice] = useState('');
   const [resending, setResending] = useState(false);
+  const [resendingReceipt, setResendingReceipt] = useState(false);
   const [copyingId, setCopyingId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
 
@@ -244,6 +245,48 @@ const AdminCustomerApplications: React.FC = () => {
       setError(resendError instanceof Error ? resendError.message : 'Unable to send the reminder email.');
     } finally {
       setResending(false);
+    }
+  };
+
+  const resendCustomerReceipt = async () => {
+    if (!selected || !selected.submittedAt || selected.customerReceiptStatus === 'sent') return;
+    const confirmed = window.confirm(
+      `Resend the completed-application receipt to ${selected.details?.email || selected.customerEmail || 'the customer'}? This will not change the saved application or uploaded documents.`,
+    );
+    if (!confirmed) return;
+    setResendingReceipt(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await referralApi<{
+        sent: true;
+        customerReceiptStatus: 'sent';
+        customerReceiptAttemptedAt: string;
+      }>(
+        `/api/admin/customer-applications/${selected.id}/receipt/resend`,
+        { method: 'POST' },
+      );
+      setSelected((current) => current ? {
+        ...current,
+        customerReceiptStatus: result.customerReceiptStatus,
+        customerReceiptAttemptedAt: result.customerReceiptAttemptedAt,
+      } : current);
+      setNotice(`The completed-application receipt was sent to ${selected.details?.email || selected.customerEmail}.`);
+      await load();
+    } catch (resendError) {
+      const message = resendError instanceof Error ? resendError.message : 'Unable to resend the completed-application receipt.';
+      try {
+        const result = await referralApi<{ application: CustomerApplicationDetail }>(
+          `/api/admin/customer-applications/${selected.id}`,
+        );
+        setSelected(result.application);
+        await load();
+      } catch {
+        // Keep the original send error visible when refreshing the latest status also fails.
+      }
+      setError(message);
+    } finally {
+      setResendingReceipt(false);
     }
   };
 
@@ -544,6 +587,27 @@ const AdminCustomerApplications: React.FC = () => {
                   ) : (
                     <p className="mt-2 text-sm text-slate-600">No receipt delivery result has been recorded.</p>
                   )}
+                  {selected.submittedAt && selected.customerReceiptStatus !== 'sent' && (
+                    <div className="mt-3">
+                      <p className="mb-2 text-sm text-slate-600">
+                        {selected.customerReceiptStatus === 'failed'
+                          ? 'The last receipt attempt failed. You can retry without changing the application or its documents.'
+                          : 'No receipt attempt is recorded. Send the completed-application receipt to the customer.'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void resendCustomerReceipt()}
+                        disabled={resendingReceipt || resending || deleting || copyingId === selected.id}
+                        className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50"
+                      >
+                        {resendingReceipt
+                          ? 'Resending receipt…'
+                          : selected.customerReceiptStatus === 'failed'
+                            ? 'Retry receipt email'
+                            : 'Send receipt email'}
+                      </button>
+                    </div>
+                  )}
                 </section>
                 <div className="mt-6 grid gap-4 sm:grid-cols-2">
                   {[
@@ -623,7 +687,7 @@ const AdminCustomerApplications: React.FC = () => {
               <p className="self-center text-xs text-slate-500">Created {dateLabel(selected.createdAt)}</p>
               <div className="flex flex-wrap justify-end gap-2">
                 {selected.customerEmail && statusFor(selected).label === 'Awaiting customer' && (
-                  <button type="button" onClick={() => void sendReminderEmail()} disabled={resending || deleting || copyingId === selected.id} className={buttonClass}>
+                  <button type="button" onClick={() => void sendReminderEmail()} disabled={resending || resendingReceipt || deleting || copyingId === selected.id} className={buttonClass}>
                     {resending ? 'Sending reminder…' : 'Send reminder email'}
                   </button>
                 )}
@@ -631,13 +695,13 @@ const AdminCustomerApplications: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => void copyApplicationLink(selected)}
-                    disabled={copyingId === selected.id || deleting || resending}
+                    disabled={copyingId === selected.id || deleting || resending || resendingReceipt}
                     className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50"
                   >
                     {copyingId === selected.id ? 'Creating link…' : 'Copy activation link'}
                   </button>
                 )}
-                <button type="button" onClick={() => void deleteApplication()} disabled={deleting || resending || copyingId === selected.id} className="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                <button type="button" onClick={() => void deleteApplication()} disabled={deleting || resending || resendingReceipt || copyingId === selected.id} className="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">
                   {deleting ? 'Deleting record and files…' : 'Delete application and files'}
                 </button>
               </div>

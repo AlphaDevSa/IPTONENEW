@@ -5,7 +5,11 @@ import express from 'express';
 import type { Request } from 'express';
 import { Pool } from 'pg';
 import test from 'node:test';
-import { sendCustomerApplicationInviteEmail, sendCustomerApplicationSubmissionEmail } from '../server/email';
+import {
+  sendCustomerApplicationInviteEmail,
+  sendCustomerApplicationReceiptEmail,
+  sendCustomerApplicationSubmissionEmail,
+} from '../server/email';
 import {
   addApplicationBusinessDays,
   CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS,
@@ -881,6 +885,148 @@ test('admin can send a reminder email only for a pending, unexpired application'
   }
 });
 
+test('admin receipt resend uses saved details and documents and records failed attempts without changing them', async () => {
+  const originalSecret = process.env.SESSION_SECRET;
+  process.env.SESSION_SECRET = 'test-only-session-secret-for-customer-applications';
+  const details = {
+    applicantType: 'individual',
+    fullName: 'Receipt Customer',
+    email: 'receipt@example.test',
+    phone: '0836000152',
+    whatsappNumber: '0836000152',
+    addressLine1: '10 Example Road',
+    addressLine2: '',
+    suburb: 'Hatfield',
+    city: 'Pretoria',
+    province: 'Gauteng',
+    postalCode: '0083',
+    country: 'South Africa',
+    idDocumentType: 'id',
+    idNumber: '9001015009087',
+    companyName: '',
+    companyRegistrationNumber: '',
+    termsAccepted: true,
+    termsAcceptedAt: '2026-12-15T12:00:00.000Z',
+    termsUrl: 'https://iptone.co.za/terms-and-conditions',
+  };
+  const encryptionKey = crypto.createHash('sha256')
+    .update('iptone-customer-application-v1:test-only-session-secret-for-customer-applications')
+    .digest();
+  const encrypt = (contents: Buffer) => {
+    const iv = Buffer.alloc(12, 3);
+    const cipher = crypto.createCipheriv('aes-256-gcm', encryptionKey, iv);
+    const encrypted = Buffer.concat([cipher.update(contents), cipher.final()]);
+    return Buffer.concat([iv, cipher.getAuthTag(), encrypted]);
+  };
+  const encryptedDetails = (() => {
+    const iv = Buffer.alloc(12, 2);
+    const cipher = crypto.createCipheriv('aes-256-gcm', encryptionKey, iv);
+    const encrypted = Buffer.concat([cipher.update(JSON.stringify(details), 'utf8'), cipher.final()]);
+    return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64');
+  })();
+  const documentContents = Buffer.from('%PDF-1.4\nSaved application document');
+  const statements: { sql: string; values?: unknown[] }[] = [];
+  const receiptUpdates: { status: unknown; attemptedAt: string }[] = [];
+  const attempts = ['2026-12-17T10:00:00.000Z', '2026-12-17T10:05:00.000Z'];
+  let shouldSend = true;
+  let sendCount = 0;
+  let sentSubmission: CustomerApplicationSubmissionEmail | undefined;
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push({ sql, values });
+      if (sql.includes('FROM customer_application_documents')) {
+        return {
+          rows: [{
+            document_key: 'proofOfAddress',
+            content_type: 'application/pdf',
+            extension: 'pdf',
+            encrypted_content: encrypt(documentContents),
+          }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('FROM customer_applications') && sql.includes('submitted_at IS NOT NULL')) {
+        return values?.[0] === '123'
+          ? { rows: [{ order_reference: 'IPT-2026-000123', application_data_encrypted: encryptedDetails }], rowCount: 1 }
+          : { rows: [], rowCount: 0 };
+      }
+      if (sql.includes('SET customer_receipt_delivery_status')) {
+        const attemptedAt = attempts[receiptUpdates.length];
+        receiptUpdates.push({ status: values?.[0], attemptedAt });
+        return { rows: [{ customer_receipt_attempted_at: attemptedAt }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/admin/customer-applications', (request, _response, next) => {
+    (request as Request & { authUser?: { role: 'admin' } }).authUser = { role: 'admin' };
+    next();
+  });
+  app.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(
+    pool,
+    undefined,
+    async (submission) => {
+      sendCount += 1;
+      sentSubmission = submission;
+      return shouldSend;
+    },
+  ));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const origin = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const sent = await fetch(`${origin}/api/admin/customer-applications/123/receipt/resend`, { method: 'POST' });
+    assert.equal(sent.status, 200);
+    assert.deepEqual(await sent.json(), {
+      sent: true,
+      customerReceiptStatus: 'sent',
+      customerReceiptAttemptedAt: attempts[0],
+    });
+    assert.equal(sentSubmission?.reference, 'IPT-2026-000123');
+    assert.deepEqual(sentSubmission?.details, details);
+    assert.deepEqual(sentSubmission?.attachments.map(({ filename, contentType, content }) => ({
+      filename,
+      contentType,
+      content,
+    })), [{
+      filename: 'proof-of-address.pdf',
+      contentType: 'application/pdf',
+      content: documentContents,
+    }]);
+
+    shouldSend = false;
+    const failed = await fetch(`${origin}/api/admin/customer-applications/123/receipt/resend`, { method: 'POST' });
+    assert.equal(failed.status, 502);
+    assert.deepEqual(await failed.json(), {
+      error: 'The completed-application receipt could not be sent. The latest delivery result was recorded as failed.',
+      customerReceiptStatus: 'failed',
+      customerReceiptAttemptedAt: attempts[1],
+    });
+    assert.deepEqual(receiptUpdates, [
+      { status: 'sent', attemptedAt: attempts[0] },
+      { status: 'failed', attemptedAt: attempts[1] },
+    ]);
+
+    const pending = await fetch(`${origin}/api/admin/customer-applications/124/receipt/resend`, { method: 'POST' });
+    assert.equal(pending.status, 409);
+    assert.equal(sendCount, 2);
+    assert.equal(receiptUpdates.length, 2);
+    assert.equal(statements.filter(({ sql }) => /^(UPDATE|DELETE|INSERT) customer_application_documents/i.test(sql.trim())).length, 0);
+    const applicationUpdates = statements.filter(({ sql }) => /^\s*UPDATE customer_applications/i.test(sql));
+    assert.equal(applicationUpdates.length, 2);
+    assert.ok(applicationUpdates.every(({ sql }) => sql.includes('SET customer_receipt_delivery_status')));
+  } finally {
+    server.close();
+    await once(server, 'close');
+    if (originalSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = originalSecret;
+  }
+});
+
 test('admin can create and copy a fresh activation link for a pending application', async () => {
   let eligible = true;
   const initialToken = Buffer.alloc(32, 8).toString('base64url');
@@ -1598,6 +1744,62 @@ test('completed application emails include the order summary and bank payment de
     assert.match(messages[2].html, /href="https:\/\/wa\.me\/27836000152"/);
     assert.equal(messages[2].attachments, undefined);
     assert.doesNotMatch(messages[2].text, /9001015009087|Example Road/);
+    assert.equal(closed, true);
+  } finally {
+    if (previousUrl === undefined) delete process.env.SMTP_URL;
+    else process.env.SMTP_URL = previousUrl;
+    if (previousFrom === undefined) delete process.env.SMTP_FROM;
+    else process.env.SMTP_FROM = previousFrom;
+  }
+});
+
+test('receipt resend sends only the completed-application email to the customer', async () => {
+  const previousUrl = process.env.SMTP_URL;
+  const previousFrom = process.env.SMTP_FROM;
+  process.env.SMTP_URL = 'smtp://mailer@example.test:password@mail.example.test:587';
+  process.env.SMTP_FROM = 'mailer@example.test';
+  const recipients: string[] = [];
+  let closed = false;
+  const pool = {
+    query: async () => ({ rows: [], rowCount: 0 }),
+  } as unknown as Pool;
+
+  try {
+    const sent = await sendCustomerApplicationReceiptEmail(
+      pool,
+      {
+        reference: 'IPT-2026-000123',
+        details: {
+          applicantType: 'individual',
+          fullName: 'Receipt Customer',
+          email: 'receipt@example.test',
+          phone: '0836000152',
+          whatsappNumber: '0836000152',
+          addressLine1: '10 Example Road',
+          addressLine2: '',
+          suburb: 'Hatfield',
+          city: 'Pretoria',
+          province: 'Gauteng',
+          postalCode: '0083',
+          country: 'South Africa',
+          idDocumentType: 'id',
+          idNumber: '9001015009087',
+          companyName: '',
+          companyRegistrationNumber: '',
+          termsAccepted: true,
+          termsAcceptedAt: '2026-12-15T12:00:00.000Z',
+          termsUrl: 'https://iptone.co.za/terms-and-conditions',
+        },
+        attachments: [],
+      },
+      (() => ({
+        sendMail: async (message: { to: string }) => { recipients.push(message.to); },
+        close: () => { closed = true; },
+      })) as never,
+    );
+
+    assert.equal(sent, true);
+    assert.deepEqual(recipients, ['receipt@example.test']);
     assert.equal(closed, true);
   } finally {
     if (previousUrl === undefined) delete process.env.SMTP_URL;

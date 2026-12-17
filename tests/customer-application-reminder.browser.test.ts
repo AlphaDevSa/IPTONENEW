@@ -168,3 +168,124 @@ test('admin can send a reminder from a pending application', { timeout: 45_000 }
     await page.close();
   }
 });
+
+test('admin can retry a failed completed-application receipt without resubmitting', { timeout: 45_000 }, async () => {
+  const page = await browser.newPage();
+  let receiptPosts = 0;
+  const application = {
+    id: '456',
+    reference: 'IPT-2026-000456',
+    formKey: 'landline-numbers',
+    orderName: 'Landline number order',
+    customerEmail: 'customer@example.test',
+    createdAt: '2026-12-10T08:00:00.000Z',
+    expiresAt: '2099-12-10T08:00:00.000Z',
+    submittedAt: '2026-12-11T08:00:00.000Z',
+    customerReceiptStatus: 'failed' as 'failed' | 'sent',
+    customerReceiptAttemptedAt: '2026-12-11T08:05:00.000Z',
+    documentCount: 1,
+    latestDeliveryStatus: null,
+    latestDeliveryAt: null,
+    details: {
+      applicantType: 'individual' as const,
+      fullName: 'Receipt Customer',
+      email: 'customer@example.test',
+      phone: '0836000152',
+      addressLine1: '10 Example Road',
+      addressLine2: '',
+      suburb: 'Hatfield',
+      city: 'Pretoria',
+      province: 'Gauteng',
+      postalCode: '0083',
+      country: 'South Africa',
+      idDocumentType: 'id' as const,
+      idNumber: '9001015009087',
+      companyName: '',
+      companyRegistrationNumber: '',
+      termsAccepted: true,
+      termsAcceptedAt: '2026-12-11T08:00:00.000Z',
+      termsUrl: 'https://iptone.co.za/terms-and-conditions',
+    },
+    documents: { proofOfAddress: { label: 'Proof of address', size: 256 } },
+    deliveryAttempts: [],
+    paymentTotals: { amountDueNow: 'R0.00', monthlyRecurring: 'R0.00' },
+  };
+
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === appOrigin || url.protocol === 'data:' || url.protocol === 'blob:') {
+      await route.continue();
+    } else {
+      await route.abort();
+    }
+  });
+  await page.route('**/api/**', async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const json = async (status: number, body: unknown) => route.fulfill({
+      status,
+      contentType: 'application/json',
+      body: JSON.stringify(body),
+    });
+    if (path === '/api/auth/me') {
+      return json(200, {
+        user: {
+          id: 'receipt-admin',
+          email: 'admin@example.test',
+          firstName: 'Admin',
+          lastName: 'User',
+          whatsappNumber: '',
+          role: 'admin',
+          isActive: true,
+          emailVerified: true,
+          isPrimaryAdmin: true,
+        },
+      });
+    }
+    if (path === '/api/admin/referrals') return json(200, { referrals: [], commissions: [] });
+    if (path === '/api/admin/referral-service-rates') return json(200, { serviceRates: [] });
+    if (path === '/api/admin/smtp-settings') return json(200, { configured: false, source: 'none' });
+    if (path === '/api/admin/customer-applications') return json(200, { applications: [application] });
+    if (path === '/api/admin/customer-applications/456' && request.method() === 'GET') {
+      return json(200, { application });
+    }
+    if (path === '/api/admin/customer-applications/456/receipt/resend' && request.method() === 'POST') {
+      receiptPosts += 1;
+      if (receiptPosts === 1) {
+        application.customerReceiptStatus = 'failed';
+        application.customerReceiptAttemptedAt = '2026-12-17T10:05:00.000Z';
+        return json(502, {
+          error: 'The completed-application receipt could not be sent. The latest delivery result was recorded as failed.',
+          customerReceiptStatus: 'failed',
+          customerReceiptAttemptedAt: application.customerReceiptAttemptedAt,
+        });
+      }
+      application.customerReceiptStatus = 'sent';
+      application.customerReceiptAttemptedAt = '2026-12-17T10:10:00.000Z';
+      return json(200, {
+        sent: true,
+        customerReceiptStatus: 'sent',
+        customerReceiptAttemptedAt: application.customerReceiptAttemptedAt,
+      });
+    }
+    return json(404, { error: 'Not found' });
+  });
+
+  try {
+    page.on('dialog', (dialog) => dialog.accept());
+    await page.goto(`${baseUrl}/admin/customer-applications`, { waitUntil: 'networkidle' });
+    await page.getByText(application.reference).waitFor();
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await page.getByText('Failed', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Retry receipt email' }).click();
+    await page.getByRole('alert').getByText(/latest delivery result was recorded as failed/).waitFor();
+    assert.equal(receiptPosts, 1);
+    await page.getByRole('button', { name: 'Retry receipt email' }).click();
+    await page.getByRole('status').getByText(/completed-application receipt was sent/).waitFor();
+    assert.equal(receiptPosts, 2);
+    await page.getByText('Sent', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Retry receipt email' }).count(), 0);
+  } finally {
+    await page.close();
+  }
+});
