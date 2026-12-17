@@ -447,11 +447,12 @@ test('admin deletion after submission preserves the original order and removes p
   }
 });
 
-test('application links can be reopened before one successful submission and encrypt uploaded documents', async () => {
+test('application submissions survive receipt delivery failure and encrypt uploaded documents', async () => {
   const originalSecret = process.env.SESSION_SECRET;
   process.env.SESSION_SECRET = 'test-only-session-secret-for-customer-applications';
   let used = false;
   const queries: { sql: string; values?: unknown[] }[] = [];
+  const receiptUpdates: { status: unknown; attemptedAt: string }[] = [];
   const storedDocuments: { key: string; contentType: string; extension: string; size: number; encryptedContent: Buffer }[] = [];
   let sentApplicationNotification: CustomerApplicationSubmissionEmail | undefined;
   const transaction = {
@@ -497,6 +498,11 @@ test('application links can be reopened before one successful submission and enc
       if (sql.includes('SELECT id FROM customer_applications')) {
         return { rows: used ? [] : [{ id: '1' }], rowCount: used ? 0 : 1 };
       }
+      if (sql.includes('customer_receipt_delivery_status')) {
+        const attemptedAt = '2026-12-08T10:01:00.000Z';
+        receiptUpdates.push({ status: values?.[0], attemptedAt });
+        return { rows: [{ customer_receipt_attempted_at: attemptedAt }], rowCount: 1 };
+      }
       if (sql.includes('UPDATE customer_applications')) {
         if (used) return { rows: [], rowCount: 0 };
         used = true;
@@ -521,7 +527,7 @@ test('application links can be reopened before one successful submission and enc
     undefined,
     async (submission) => {
       sentApplicationNotification = submission;
-      return { adminNotificationsSent: true, customerConfirmationSent: true };
+      throw new Error('Test-only SMTP delivery failure.');
     },
   ));
   const server = applicationRouter.listen(0, '127.0.0.1');
@@ -602,9 +608,15 @@ test('application links can be reopened before one successful submission and enc
       submitted: true,
       reference: invite.reference,
       submittedAt: '2026-12-08T10:00:00.000Z',
-      adminNotificationsSent: true,
-      customerConfirmationSent: true,
+      customerReceiptStatus: 'failed',
+      customerReceiptAttemptedAt: '2026-12-08T10:01:00.000Z',
+      adminNotificationsSent: false,
+      customerConfirmationSent: false,
     });
+    assert.deepEqual(receiptUpdates, [{
+      status: 'failed',
+      attemptedAt: '2026-12-08T10:01:00.000Z',
+    }]);
     assert.equal(sentApplicationNotification?.reference, invite.reference);
     assert.equal(sentApplicationNotification?.details.fullName, 'Morgan Example');
     assert.equal(sentApplicationNotification?.details.applicantType, 'company');
@@ -958,6 +970,8 @@ test('admin application views include the latest delivery result and attempt his
             reference: 'IPT-2026-000123',
             latestDeliveryStatus: 'failed',
             latestDeliveryAt: attemptedAt,
+            customerReceiptStatus: 'sent',
+            customerReceiptAttemptedAt: attemptedAt,
           }],
           rowCount: 1,
         };
@@ -971,6 +985,8 @@ test('admin application views include the latest delivery result and attempt his
             created_at: attemptedAt,
             expires_at: attemptedAt,
             submitted_at: null,
+            customer_receipt_status: 'sent',
+            customer_receipt_attempted_at: attemptedAt,
             application_data_encrypted: null,
             documents: {},
             delivery_attempts: attempts,
@@ -1001,14 +1017,20 @@ test('admin application views include the latest delivery result and attempt his
     const list = await listResponse.json() as { applications: Record<string, unknown>[] };
     assert.equal(list.applications[0].latestDeliveryStatus, 'failed');
     assert.equal(list.applications[0].latestDeliveryAt, attemptedAt);
+    assert.equal(list.applications[0].customerReceiptStatus, 'sent');
+    assert.equal(list.applications[0].customerReceiptAttemptedAt, attemptedAt);
 
     const detailResponse = await fetch(`${origin}/api/admin/customer-applications/123`);
     const detail = await detailResponse.json() as {
       application: {
         deliveryAttempts: unknown[];
+        customerReceiptStatus: string | null;
+        customerReceiptAttemptedAt: string | null;
         paymentTotals: { amountDueNow: string | null; monthlyRecurring: string | null };
       };
     };
+    assert.equal(detail.application.customerReceiptStatus, 'sent');
+    assert.equal(detail.application.customerReceiptAttemptedAt, attemptedAt);
     assert.deepEqual(detail.application.deliveryAttempts, attempts);
     assert.deepEqual(detail.application.paymentTotals, { amountDueNow: 'R0.00', monthlyRecurring: null });
   } finally {
@@ -1047,6 +1069,8 @@ test('admin can list and open saved applications when delivery history has not b
             created_at: '2026-12-08T10:30:00.000Z',
             expires_at: '2026-12-11T10:30:00.000Z',
             submitted_at: '2026-12-08T11:00:00.000Z',
+            customer_receipt_status: null,
+            customer_receipt_attempted_at: null,
             application_data_encrypted: null,
             documents: {},
             delivery_attempts: [],
@@ -1083,11 +1107,15 @@ test('admin can list and open saved applications when delivery history has not b
     const detail = await detailResponse.json() as {
       application: {
         reference: string;
+        customerReceiptStatus: string | null;
+        customerReceiptAttemptedAt: string | null;
         deliveryAttempts: unknown[];
         paymentTotals: { amountDueNow: string | null; monthlyRecurring: string | null };
       };
     };
     assert.equal(detail.application.reference, 'IPT-2026-000456');
+    assert.equal(detail.application.customerReceiptStatus, null);
+    assert.equal(detail.application.customerReceiptAttemptedAt, null);
     assert.deepEqual(detail.application.deliveryAttempts, []);
     assert.deepEqual(detail.application.paymentTotals, { amountDueNow: null, monthlyRecurring: null });
   } finally {

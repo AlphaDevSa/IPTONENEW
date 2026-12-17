@@ -13,6 +13,8 @@ type CustomerApplicationRow = {
   createdAt: string;
   expiresAt: string;
   submittedAt: string | null;
+  customerReceiptStatus: 'sent' | 'failed' | null;
+  customerReceiptAttemptedAt: string | null;
   documentCount: number;
   latestDeliveryStatus: 'sent' | 'failed' | null;
   latestDeliveryAt: string | null;
@@ -32,6 +34,8 @@ type CustomerApplicationDetail = Omit<
   CustomerApplicationRow,
   'documentCount' | 'latestDeliveryStatus' | 'latestDeliveryAt'
 > & {
+  customerReceiptStatus: CustomerApplicationRow['customerReceiptStatus'];
+  customerReceiptAttemptedAt: CustomerApplicationRow['customerReceiptAttemptedAt'];
   details: {
     applicantType: 'individual' | 'company';
     fullName: string;
@@ -422,7 +426,8 @@ const AdminCustomerApplications: React.FC = () => {
                   <th className="px-3 py-3">Order</th>
                   <th className="px-3 py-3">Customer</th>
                   <th className="px-3 py-3">Status</th>
-                  <th className="px-3 py-3">Latest application email</th>
+                  <th className="px-3 py-3">Latest link email</th>
+                  <th className="px-3 py-3">Customer receipt</th>
                   <th className="px-3 py-3">Documents</th>
                   <th className="px-3 py-3">Created</th>
                   <th className="px-3 py-3"><span className="sr-only">Actions</span></th>
@@ -446,6 +451,16 @@ const AdminCustomerApplications: React.FC = () => {
                             <span className="mt-1 block text-xs text-slate-500">{dateLabel(application.latestDeliveryAt)}</span>
                           </span>
                         ) : <span className="text-slate-500">No attempts</span>}
+                      </td>
+                      <td className="px-3 py-4">
+                        {application.customerReceiptStatus ? (
+                          <span>
+                            <span className={`font-bold ${application.customerReceiptStatus === 'sent' ? 'text-emerald-700' : 'text-red-700'}`}>
+                              {application.customerReceiptStatus === 'sent' ? 'Sent' : 'Failed'}
+                            </span>
+                            <span className="mt-1 block text-xs text-slate-500">{dateLabel(application.customerReceiptAttemptedAt)}</span>
+                          </span>
+                        ) : <span className="text-slate-500">Not recorded</span>}
                       </td>
                       <td className="px-3 py-4">{application.documentCount}</td>
                       <td className="px-3 py-4">{dateLabel(application.createdAt)}</td>
@@ -519,6 +534,17 @@ const AdminCustomerApplications: React.FC = () => {
               </div>
             ) : (
               <>
+                <section className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4" aria-labelledby="customer-receipt-status-title">
+                  <h4 id="customer-receipt-status-title" className="text-base font-extrabold text-slate-950">Completed-application receipt</h4>
+                  {selected.customerReceiptStatus ? (
+                    <p className={`mt-2 text-sm font-bold ${selected.customerReceiptStatus === 'sent' ? 'text-emerald-700' : 'text-red-700'}`}>
+                      {selected.customerReceiptStatus === 'sent' ? 'Sent' : 'Failed'}
+                      <span className="ml-2 font-normal text-slate-600">{dateLabel(selected.customerReceiptAttemptedAt)}</span>
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-sm text-slate-600">No receipt delivery result has been recorded.</p>
+                  )}
+                </section>
                 <div className="mt-6 grid gap-4 sm:grid-cols-2">
                   {[
                     ['Applicant type', selected.details.applicantType === 'company' ? 'Company' : 'Individual'],

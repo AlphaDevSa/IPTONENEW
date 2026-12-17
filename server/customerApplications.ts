@@ -84,6 +84,17 @@ const isMissingApplicationDeliveryHistory = (error: unknown) => {
     && databaseError.message.includes('customer_application_link_deliveries');
 };
 
+const isMissingCustomerReceiptTracking = (error: unknown) => {
+  if (!error || typeof error !== 'object') return false;
+  const databaseError = error as { code?: unknown; message?: unknown };
+  return databaseError.code === '42703'
+    && typeof databaseError.message === 'string'
+    && (
+      databaseError.message.includes('customer_receipt_delivery_status')
+      || databaseError.message.includes('customer_receipt_attempted_at')
+    );
+};
+
 const orderPaymentTotal = (fields: Record<string, unknown> | null, ...keys: string[]) => {
   if (!fields) return null;
   const normalizedFields = new Map(Object.entries(fields).map(([key, value]) => [
@@ -591,10 +602,27 @@ export function createCustomerApplicationRouter(
       } catch {
         console.warn('Customer application email notification failed.');
       }
+      const customerReceiptStatus = emailDelivery.customerConfirmationSent ? 'sent' : 'failed';
+      let customerReceiptAttemptedAt: string | null = null;
+      try {
+        const receiptUpdate = await pool.query<{ customer_receipt_attempted_at: string }>(
+          `UPDATE customer_applications
+           SET customer_receipt_delivery_status = $1,
+               customer_receipt_attempted_at = NOW()
+           WHERE id = $2 AND submitted_at IS NOT NULL
+           RETURNING customer_receipt_attempted_at`,
+          [customerReceiptStatus, applicationId],
+        );
+        customerReceiptAttemptedAt = receiptUpdate.rows[0]?.customer_receipt_attempted_at || null;
+      } catch {
+        console.warn('Customer application receipt delivery status could not be recorded.');
+      }
       response.status(201).json({
         submitted: true,
         reference,
         submittedAt: updated.rows[0].submitted_at,
+        customerReceiptStatus,
+        customerReceiptAttemptedAt,
         ...emailDelivery,
       });
     } catch {
@@ -623,45 +651,54 @@ export function createAdminCustomerApplicationsRouter(
 
   router.get('/', async (_request, response) => {
     try {
+      let includeDeliveryHistory = true;
+      let includeReceiptTracking = true;
       let result;
-      try {
-        result = await pool.query(
-          `SELECT ca.id::text AS id, ca.order_reference AS reference, ca.form_key AS "formKey",
-                  ca.created_at AS "createdAt", ca.expires_at AS "expiresAt",
-                  ca.submitted_at AS "submittedAt", fs.form_name AS "orderName",
-                  fs.submitted_email AS "customerEmail",
-                  (SELECT COUNT(*)::int
-                   FROM jsonb_object_keys(COALESCE(ca.documents, '{}'::jsonb))) AS "documentCount",
-                  latest_delivery.delivery_status AS "latestDeliveryStatus",
-                  latest_delivery.attempted_at AS "latestDeliveryAt"
-           FROM customer_applications ca
-           LEFT JOIN form_submissions fs ON fs.id = ca.order_submission_id
-           LEFT JOIN LATERAL (
-             SELECT delivery_status, attempted_at
-             FROM customer_application_link_deliveries
-             WHERE application_id = ca.id
-             ORDER BY attempted_at DESC, id DESC
-             LIMIT 1
-           ) latest_delivery ON TRUE
-           ORDER BY ca.created_at DESC
-           LIMIT 500`,
-        );
-      } catch (error) {
-        if (!isMissingApplicationDeliveryHistory(error)) throw error;
-        result = await pool.query(
-          `SELECT ca.id::text AS id, ca.order_reference AS reference, ca.form_key AS "formKey",
-                  ca.created_at AS "createdAt", ca.expires_at AS "expiresAt",
-                  ca.submitted_at AS "submittedAt", fs.form_name AS "orderName",
-                  fs.submitted_email AS "customerEmail",
-                  (SELECT COUNT(*)::int
-                   FROM jsonb_object_keys(COALESCE(ca.documents, '{}'::jsonb))) AS "documentCount",
-                  NULL::text AS "latestDeliveryStatus",
-                  NULL::timestamptz AS "latestDeliveryAt"
-           FROM customer_applications ca
-           LEFT JOIN form_submissions fs ON fs.id = ca.order_submission_id
-           ORDER BY ca.created_at DESC
-           LIMIT 500`,
-        );
+      while (true) {
+        try {
+          result = await pool.query(
+            `SELECT ca.id::text AS id, ca.order_reference AS reference, ca.form_key AS "formKey",
+                    ca.created_at AS "createdAt", ca.expires_at AS "expiresAt",
+                    ca.submitted_at AS "submittedAt", fs.form_name AS "orderName",
+                    fs.submitted_email AS "customerEmail",
+                    ${includeReceiptTracking
+                      ? 'ca.customer_receipt_delivery_status'
+                      : 'NULL::text'} AS "customerReceiptStatus",
+                    ${includeReceiptTracking
+                      ? 'ca.customer_receipt_attempted_at'
+                      : 'NULL::timestamptz'} AS "customerReceiptAttemptedAt",
+                    (SELECT COUNT(*)::int
+                     FROM jsonb_object_keys(COALESCE(ca.documents, '{}'::jsonb))) AS "documentCount",
+                    ${includeDeliveryHistory
+                      ? 'latest_delivery.delivery_status'
+                      : 'NULL::text'} AS "latestDeliveryStatus",
+                    ${includeDeliveryHistory
+                      ? 'latest_delivery.attempted_at'
+                      : 'NULL::timestamptz'} AS "latestDeliveryAt"
+             FROM customer_applications ca
+             LEFT JOIN form_submissions fs ON fs.id = ca.order_submission_id
+             ${includeDeliveryHistory ? `LEFT JOIN LATERAL (
+               SELECT delivery_status, attempted_at
+               FROM customer_application_link_deliveries
+               WHERE application_id = ca.id
+               ORDER BY attempted_at DESC, id DESC
+               LIMIT 1
+             ) latest_delivery ON TRUE` : ''}
+             ORDER BY ca.created_at DESC
+             LIMIT 500`,
+          );
+          break;
+        } catch (error) {
+          if (includeDeliveryHistory && isMissingApplicationDeliveryHistory(error)) {
+            includeDeliveryHistory = false;
+            continue;
+          }
+          if (includeReceiptTracking && isMissingCustomerReceiptTracking(error)) {
+            includeReceiptTracking = false;
+            continue;
+          }
+          throw error;
+        }
       }
       response.json({ applications: result.rows });
     } catch {
@@ -672,13 +709,15 @@ export function createAdminCustomerApplicationsRouter(
   router.get('/:id', async (request, response) => {
     if (!/^\d+$/.test(request.params.id)) return response.status(400).json({ error: 'Invalid application record.' });
     try {
-      const loadApplication = async (includeDeliveryHistory: boolean) => pool.query<{
+      const loadApplication = async (includeDeliveryHistory: boolean, includeReceiptTracking: boolean) => pool.query<{
         id: string;
         order_reference: string;
         form_key: string;
         created_at: string;
         expires_at: string;
         submitted_at: string | null;
+        customer_receipt_status: 'sent' | 'failed' | null;
+        customer_receipt_attempted_at: string | null;
         application_data_encrypted: string | null;
         documents: Partial<Record<DocumentKey, ApplicationDocument>>;
         order_fields: Record<string, unknown> | null;
@@ -692,7 +731,14 @@ export function createAdminCustomerApplicationsRouter(
         submitted_email: string | null;
       }>(
         `SELECT ca.id::text, ca.order_reference, ca.form_key, ca.created_at, ca.expires_at,
-                ca.submitted_at, ca.application_data_encrypted, ca.documents,
+                ca.submitted_at,
+                ${includeReceiptTracking
+                  ? 'ca.customer_receipt_delivery_status'
+                  : 'NULL::text'} AS customer_receipt_status,
+                ${includeReceiptTracking
+                  ? 'ca.customer_receipt_attempted_at'
+                  : 'NULL::timestamptz'} AS customer_receipt_attempted_at,
+                ca.application_data_encrypted, ca.documents,
                 fs.form_name, fs.submitted_email, fs.fields AS order_fields,
                 ${includeDeliveryHistory
                   ? `COALESCE(
@@ -717,12 +763,24 @@ export function createAdminCustomerApplicationsRouter(
          WHERE ca.id = $1`,
         [request.params.id],
       );
+      let includeDeliveryHistory = true;
+      let includeReceiptTracking = true;
       let result: Awaited<ReturnType<typeof loadApplication>>;
-      try {
-        result = await loadApplication(true);
-      } catch (error) {
-        if (!isMissingApplicationDeliveryHistory(error)) throw error;
-        result = await loadApplication(false);
+      while (true) {
+        try {
+          result = await loadApplication(includeDeliveryHistory, includeReceiptTracking);
+          break;
+        } catch (error) {
+          if (includeDeliveryHistory && isMissingApplicationDeliveryHistory(error)) {
+            includeDeliveryHistory = false;
+            continue;
+          }
+          if (includeReceiptTracking && isMissingCustomerReceiptTracking(error)) {
+            includeReceiptTracking = false;
+            continue;
+          }
+          throw error;
+        }
       }
       const row = result.rows[0];
       if (!row) return response.status(404).json({ error: 'Customer application not found.' });
@@ -747,6 +805,8 @@ export function createAdminCustomerApplicationsRouter(
           createdAt: row.created_at,
           expiresAt: row.expires_at,
           submittedAt: row.submitted_at,
+          customerReceiptStatus: row.customer_receipt_status,
+          customerReceiptAttemptedAt: row.customer_receipt_attempted_at,
           deliveryAttempts: row.delivery_attempts,
           paymentTotals: paymentTotalsFromOrderFields(row.order_fields),
           details,
