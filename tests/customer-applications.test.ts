@@ -1501,3 +1501,132 @@ test('completed application emails include the order summary and bank payment de
     else process.env.SMTP_FROM = previousFrom;
   }
 });
+
+test('completed application receipts use the order totals for each supported service family', async () => {
+  const previousUrl = process.env.SMTP_URL;
+  const previousFrom = process.env.SMTP_FROM;
+  process.env.SMTP_URL = 'smtp://mailer@example.test:password@mail.example.test:587';
+  process.env.SMTP_FROM = 'mailer@example.test';
+
+  const cases = [
+    {
+      name: 'one-off order',
+      fields: { plan_selection: 'One-off activation', upfront_payment_due: 'R325.00' },
+      dueNow: 'R325.00',
+      monthly: 'To be confirmed',
+    },
+    {
+      name: 'recurring order',
+      fields: { plan_selection: 'Recurring service', total_due_now: 'R499.00', monthly_cost: 'R249.00' },
+      dueNow: 'R499.00',
+      monthly: 'R249.00',
+    },
+    {
+      name: 'number porting order',
+      fields: { number_setup_type: 'port', porting_fee: 'R450.00', total_due_now: 'R1,146.00', monthly_recurring: 'R99.00' },
+      dueNow: 'R1,146.00',
+      monthly: 'R99.00',
+    },
+    {
+      name: 'data SIM order',
+      fields: { plan_selection: 'Telkom Data 100 GB', total_signup_cost: 'R1,828.00', monthly_recurring: 'R1,729.00' },
+      dueNow: 'R1,828.00',
+      monthly: 'R1,729.00',
+    },
+    {
+      name: 'fiber order',
+      fields: { plan_selection: 'Home Fibre 100 Mbps', upfront_payment_due: 'R299.00', monthly_cost: 'R799.00' },
+      dueNow: 'R299.00',
+      monthly: 'R799.00',
+    },
+    {
+      name: 'hosted PBX order',
+      fields: { plan_selection: 'Hosted PBX Business', total_due_now: 'R1,250.00', monthly_recurring: 'R799.00' },
+      dueNow: 'R1,250.00',
+      monthly: 'R799.00',
+    },
+    {
+      name: 'order with incomplete totals',
+      fields: { once_off_fee: 'R200.00', monthly_cost: 'R799.00' },
+      dueNow: 'To be confirmed',
+      monthly: 'R799.00',
+    },
+    {
+      name: 'order with no totals',
+      fields: { plan_selection: 'Unpriced order' },
+      dueNow: 'To be confirmed',
+      monthly: 'To be confirmed',
+    },
+  ] as const;
+
+  try {
+    for (const [index, orderCase] of cases.entries()) {
+      const reference = `IPT-2026-${String(300 + index).padStart(6, '0')}`;
+      const messages: { to: string; subject: string; text: string; html: string }[] = [];
+      const pool = {
+        query: async (sql: string) => {
+          if (sql.includes('FROM affiliate_smtp_settings')) return { rows: [], rowCount: 0 };
+          if (sql.includes('FROM customer_applications ca')) {
+            return {
+              rows: [{ form_name: orderCase.name, fields: orderCase.fields }],
+              rowCount: 1,
+            };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+      } as unknown as Pool;
+
+      const result = await sendCustomerApplicationSubmissionEmail(
+        pool,
+        {
+          reference,
+          details: {
+            applicantType: 'individual',
+            fullName: 'Receipt Test',
+            email: 'receipt@example.test',
+            phone: '0836000152',
+            whatsappNumber: '0836000152',
+            addressLine1: '10 Example Road',
+            addressLine2: '',
+            suburb: 'Hatfield',
+            city: 'Pretoria',
+            province: 'Gauteng',
+            postalCode: '0083',
+            country: 'South Africa',
+            idDocumentType: 'id',
+            idNumber: '9001015009087',
+            companyName: '',
+            companyRegistrationNumber: '',
+            termsAccepted: true,
+            termsAcceptedAt: '2026-12-15T12:00:00.000Z',
+            termsUrl: 'https://iptone.co.za/terms-and-conditions',
+          },
+          attachments: [],
+        },
+        (() => ({
+          sendMail: async (message: typeof messages[number]) => { messages.push(message); },
+          close: () => undefined,
+        })) as never,
+      );
+
+      assert.deepEqual(result, { adminNotificationsSent: true, customerConfirmationSent: true }, orderCase.name);
+      assert.equal(messages.length, 3, orderCase.name);
+      const receipt = messages[2];
+      assert.equal(receipt.to, 'receipt@example.test', orderCase.name);
+      assert.ok(receipt.subject.includes(reference), orderCase.name);
+      assert.match(receipt.html, new RegExp(`Order Reference: <strong>${reference}</strong>`), orderCase.name);
+      assert.match(receipt.html, new RegExp(`Amount due now: ${orderCase.dueNow}`), orderCase.name);
+      assert.match(receipt.html, new RegExp(`Monthly Recurring Amount: ${orderCase.monthly}`), orderCase.name);
+      assert.equal((receipt.html.match(new RegExp(`Ref: ${reference}`, 'g')) || []).length, 3, orderCase.name);
+      assert.equal((receipt.html.match(new RegExp(`<br>Amount: ${orderCase.dueNow.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'g')) || []).length, 3, orderCase.name);
+      if (orderCase.dueNow === 'To be confirmed') {
+        assert.doesNotMatch(receipt.html, /Amount due now: R\d/);
+      }
+    }
+  } finally {
+    if (previousUrl === undefined) delete process.env.SMTP_URL;
+    else process.env.SMTP_URL = previousUrl;
+    if (previousFrom === undefined) delete process.env.SMTP_FROM;
+    else process.env.SMTP_FROM = previousFrom;
+  }
+});
