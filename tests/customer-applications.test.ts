@@ -1487,6 +1487,10 @@ test('completed application emails include the order summary and bank payment de
     assert.match(messages[2].html, /Ref: IPT-2026-000123/g);
     assert.match(messages[2].html, /Amount: R1,250\.00/g);
     assert.match(messages[2].text, /Send proof of payment to admin@iptone\.co\.za or on WhatsApp 0735491101/);
+    assert.equal((messages[2].html.match(/Send proof of payment to/g) || []).length, 1);
+    assert.ok(messages[2].html.indexOf('Send proof of payment to') > messages[2].html.lastIndexOf('Nedbank'));
+    assert.ok(messages[2].html.indexOf('If you have questions, reply to this email') > messages[2].html.indexOf('Send proof of payment to'));
+    assert.match(messages[2].html, /href="https:\/\/wa\.me\/27836000152"/);
     assert.equal(messages[2].attachments, undefined);
     assert.doesNotMatch(messages[2].text, /9001015009087|Example Road/);
     assert.equal(closed, true);

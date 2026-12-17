@@ -80,7 +80,7 @@ test('every default customer email includes an order summary placeholder', () =>
     const summary = buildCustomerOrderEmailSummary(orderEmailSampleFields[form.key]);
     assert.ok(summary.includes('Once-off fees'), form.key);
     assert.ok(summary.includes('Amount due now'), form.key);
-    assert.ok(summary.includes('Monthly recurring fees'), form.key);
+    assert.ok(summary.includes('Monthly recurring amount'), form.key);
     assert.ok(!summary.includes('To be confirmed'), form.key);
   }
 });

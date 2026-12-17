@@ -10,6 +10,7 @@ import {
   ensureCustomerOrderEmailFooter,
   ensureCustomerOrderEmailSummary,
   ensureSalesOrderEmailFields,
+  customerOrderEmailFooter,
   orderEmailCatalog,
   orderEmailSampleFields,
   type OrderEmailFormKey,
@@ -73,31 +74,69 @@ export const defaultCustomerApplicationCompletionTemplate = {
             <h2 style="margin:24px 0 10px;font-size:18px">Order summary · {{order_name}}</h2>
             {{order_summary_html}}
             <p style="font-size:15px;line-height:1.7"><strong>Amount due now: {{amount_due_now}}</strong><br><strong>Monthly Recurring Amount: {{monthly_recurring}}</strong></p>
-            <p style="margin:20px 0 0;font-size:15px;line-height:1.7"><strong>Kindly Note:</strong> Setup/Activation may take up to 24 hours during weekdays Monday to Friday once we received your payment. Send proof of payment to <a href="mailto:admin@iptone.co.za">admin@iptone.co.za</a>.</p>
+            <p style="margin:20px 0 0;font-size:15px;line-height:1.7"><strong>Kindly Note:</strong> Setup/Activation may take up to 24 hours during weekdays Monday to Friday once we received your payment.</p>
             <h2 style="margin:26px 0 12px;font-size:18px">Banking details</h2>
             <p style="font-size:14px;line-height:1.6">Please use your Order Reference as the payment reference. The amount due now is <strong>{{amount_due_now}}</strong>.</p>
-            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">
+            <table data-iptone-bank-details="true" role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">
               <tr><td style="padding:14px 16px;border:1px solid #dbe3ef;border-radius:8px">
                 <h3 style="margin:0 0 8px;font-size:16px">Capitec Business</h3>
-                <p style="margin:0;font-size:14px;line-height:1.7">Account Holder: IPT One Telecoms<br>Account Type: Current<br>Account Number: 1052989314<br>Branch Code: 450105<br>Ref: {{order_reference}}<br>Amount: {{amount_due_now}}<br>Send proof of payment to <a href="mailto:admin@iptone.co.za">admin@iptone.co.za</a> or on WhatsApp 0735491101.</p>
+                <p style="margin:0;font-size:14px;line-height:1.7">Account Holder: IPT One Telecoms<br>Account Type: Current<br>Account Number: 1052989314<br>Branch Code: 450105<br>Ref: {{order_reference}}<br>Amount: {{amount_due_now}}</p>
               </td></tr>
               <tr><td style="height:10px"></td></tr>
               <tr><td style="padding:14px 16px;border:1px solid #dbe3ef;border-radius:8px">
                 <h3 style="margin:0 0 8px;font-size:16px">FNB Bank Ipt One Telecom</h3>
-                <p style="margin:0;font-size:14px;line-height:1.7">Account Name: Ipt One Telecom<br>Account Number: 63138352024<br>Account Type: Current<br>Branch Code: 250655<br>Ref: {{order_reference}}<br>Amount: {{amount_due_now}}<br>Send proof of payment to <a href="mailto:admin@iptone.co.za">admin@iptone.co.za</a> or on WhatsApp 0735491101.</p>
+                <p style="margin:0;font-size:14px;line-height:1.7">Account Name: Ipt One Telecom<br>Account Number: 63138352024<br>Account Type: Current<br>Branch Code: 250655<br>Ref: {{order_reference}}<br>Amount: {{amount_due_now}}</p>
               </td></tr>
               <tr><td style="height:10px"></td></tr>
               <tr><td style="padding:14px 16px;border:1px solid #dbe3ef;border-radius:8px">
                 <h3 style="margin:0 0 8px;font-size:16px">Nedbank</h3>
-                <p style="margin:0;font-size:14px;line-height:1.7">Account holder: IPT One Telecoms<br>Account number: 2123255890<br>Account type: Current<br>Branch code: 198765<br>Ref: {{order_reference}}<br>Amount: {{amount_due_now}}<br>Send proof of payment to <a href="mailto:admin@iptone.co.za">admin@iptone.co.za</a> or on WhatsApp 0735491101.</p>
+                <p style="margin:0;font-size:14px;line-height:1.7">Account holder: IPT One Telecoms<br>Account number: 2123255890<br>Account type: Current<br>Branch code: 198765<br>Ref: {{order_reference}}<br>Amount: {{amount_due_now}}</p>
               </td></tr>
             </table>
+            <p data-iptone-payment-proof-instructions="true" style="margin:18px 0 0;font-size:14px;line-height:1.7">Send proof of payment to <a href="mailto:admin@iptone.co.za">admin@iptone.co.za</a> or on WhatsApp <a href="https://wa.me/27735491101">0735491101</a>.</p>
           </td></tr>
+          ${customerOrderEmailFooter}
         </table>
       </td></tr>
     </table>
   </body>
 </html>`,
+};
+
+const customerApplicationPaymentProofNote = `<p data-iptone-payment-proof-instructions="true" style="margin:18px 0 0;font-size:14px;line-height:1.7">Send proof of payment to <a href="mailto:admin@iptone.co.za">admin@iptone.co.za</a> or on WhatsApp <a href="https://wa.me/27735491101">0735491101</a>.</p>`;
+const normalizeCustomerApplicationCompletionEmailHtml = (html: string) => {
+  let normalized = html
+    .replace(/<p\b[^>]*data-iptone-payment-proof-instructions=["']true["'][\s\S]*?<\/p>/gi, '')
+    .replace(
+      /Send proof of payment to\s*(?:<a\b[^>]*>\s*)?admin@iptone\.co\.za\s*(?:<\/a>)?\s*or on WhatsApp\s*(?:<a\b[^>]*>\s*)?0735491101\s*(?:<\/a>)?\.?/gi,
+      '',
+    )
+    .replace(
+      /Send proof of payment to\s*(?:<a\b[^>]*>\s*)?admin@iptone\.co\.za\s*(?:<\/a>)?\.?/gi,
+      '',
+    );
+
+  const markedBankTable = /<table\b[^>]*data-iptone-bank-details=["']true["'][\s\S]*?<\/table>/i;
+  const bankTable = markedBankTable.exec(normalized);
+  if (bankTable?.index !== undefined) {
+    const insertAt = bankTable.index + bankTable[0].length;
+    normalized = `${normalized.slice(0, insertAt)}${customerApplicationPaymentProofNote}${normalized.slice(insertAt)}`;
+  } else {
+    const bankNameIndex = normalized.lastIndexOf('Nedbank');
+    const bankTableStart = bankNameIndex >= 0 ? normalized.lastIndexOf('<table', bankNameIndex) : -1;
+    const bankTableEnd = bankNameIndex >= 0 ? normalized.indexOf('</table>', bankNameIndex) : -1;
+    if (bankTableStart >= 0 && bankTableEnd >= 0) {
+      const insertAt = bankTableEnd + '</table>'.length;
+      normalized = `${normalized.slice(0, insertAt)}${customerApplicationPaymentProofNote}${normalized.slice(insertAt)}`;
+    } else {
+      const footerIndex = normalized.search(/<tr><td[^>]*data-iptone-customer-footer=["']true["']/i);
+      const insertAt = footerIndex >= 0 ? footerIndex : normalized.search(/<\/body>/i);
+      normalized = insertAt >= 0
+        ? `${normalized.slice(0, insertAt)}${customerApplicationPaymentProofNote}${normalized.slice(insertAt)}`
+        : `${normalized}${customerApplicationPaymentProofNote}`;
+    }
+  }
+  return ensureCustomerOrderEmailFooter(normalized);
 };
 
 type AffiliateEmailTemplate = {
@@ -467,7 +506,7 @@ export async function sendCustomerApplicationSubmissionEmail(
     monthly_recurring: monthlyRecurring,
   };
   const customerConfirmationHtml = renderCustomerApplicationCompletionTemplate(
-    customerTemplate.htmlBody,
+    normalizeCustomerApplicationCompletionEmailHtml(customerTemplate.htmlBody),
     customerEmailVariables,
     true,
   );
@@ -1206,9 +1245,10 @@ export function createAdminCustomerApplicationEmailTemplateRouter(pool: Pool) {
       const row = result.rows[0];
       response.json({
         template: row
-          ? { subject: row.subject, htmlBody: row.html_body, updatedAt: row.updated_at }
+          ? { subject: row.subject, htmlBody: normalizeCustomerApplicationCompletionEmailHtml(row.html_body), updatedAt: row.updated_at }
           : {
             ...defaultCustomerApplicationCompletionTemplate,
+            htmlBody: normalizeCustomerApplicationCompletionEmailHtml(defaultCustomerApplicationCompletionTemplate.htmlBody),
             updatedAt: null,
           },
       });
@@ -1229,6 +1269,7 @@ export function createAdminCustomerApplicationEmailTemplateRouter(pool: Pool) {
     if (requiredPlaceholders.some((placeholder) => !htmlBody.includes(placeholder))) {
       return response.status(400).json({ error: 'Keep the order reference, order summary, amount due now, and monthly recurring placeholders in the email.' });
     }
+    const normalizedHtmlBody = normalizeCustomerApplicationCompletionEmailHtml(htmlBody);
     try {
       const result = await pool.query<{
         subject: string;
@@ -1242,12 +1283,12 @@ export function createAdminCustomerApplicationEmailTemplateRouter(pool: Pool) {
          DO UPDATE SET subject = EXCLUDED.subject, html_body = EXCLUDED.html_body,
                        updated_by = EXCLUDED.updated_by, updated_at = NOW()
          RETURNING subject, html_body, updated_at`,
-        [subject, htmlBody, (request as AuthRequest).authUser!.id],
+        [subject, normalizedHtmlBody, (request as AuthRequest).authUser!.id],
       );
       const row = result.rows[0];
       return response.json({
         saved: true,
-        template: { subject: row.subject, htmlBody: row.html_body, updatedAt: row.updated_at },
+        template: { subject: row.subject, htmlBody: normalizeCustomerApplicationCompletionEmailHtml(row.html_body), updatedAt: row.updated_at },
       });
     } catch {
       return response.status(500).json({ error: 'Unable to save the customer application email template.' });

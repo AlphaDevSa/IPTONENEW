@@ -47,6 +47,11 @@ test('customer application email template can be read and saved by an admin', as
     const initial = await initialResponse.json() as { template: { subject: string; htmlBody: string } };
     assert.equal(initial.template.subject, defaultCustomerApplicationCompletionTemplate.subject);
     assert.match(initial.template.htmlBody, /1052989314/);
+    assert.match(initial.template.htmlBody, /If you have questions, reply to this email/);
+    assert.match(initial.template.htmlBody, /href="https:\/\/wa\.me\/27735491101"/);
+    assert.match(initial.template.htmlBody, /href="https:\/\/wa\.me\/27836000152"/);
+    assert.equal((initial.template.htmlBody.match(/Send proof of payment to/g) || []).length, 1);
+    assert.ok(initial.template.htmlBody.indexOf('Send proof of payment to') > initial.template.htmlBody.lastIndexOf('Nedbank'));
 
     const invalidResponse = await fetch(baseUrl, {
       method: 'PUT',
@@ -55,7 +60,8 @@ test('customer application email template can be read and saved by an admin', as
     });
     assert.equal(invalidResponse.status, 400);
 
-    const htmlBody = `<p>{{order_reference}}</p>{{order_summary_html}}<p>{{amount_due_now}} · {{monthly_recurring}}</p>`;
+    const repeatedInstruction = 'Send proof of payment to admin@iptone.co.za or on WhatsApp 0735491101.';
+    const htmlBody = `<p>{{order_reference}}</p>{{order_summary_html}}<p>{{amount_due_now}} · {{monthly_recurring}}</p><table data-iptone-bank-details="true"><tr><td>Capitec ${repeatedInstruction}</td></tr><tr><td>FNB ${repeatedInstruction}</td></tr><tr><td>Nedbank details ${repeatedInstruction}</td></tr></table>`;
     const saveResponse = await fetch(baseUrl, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -64,12 +70,18 @@ test('customer application email template can be read and saved by an admin', as
     assert.equal(saveResponse.status, 200);
     const savedResult = await saveResponse.json() as { saved: boolean; template: { htmlBody: string } };
     assert.equal(savedResult.saved, true);
-    assert.equal(savedResult.template.htmlBody, htmlBody);
+    assert.match(savedResult.template.htmlBody, /Nedbank details/);
+    assert.match(savedResult.template.htmlBody, /If you have questions, reply to this email/);
+    assert.equal((savedResult.template.htmlBody.match(/data-iptone-customer-footer="true"/g) || []).length, 1);
+    assert.equal((savedResult.template.htmlBody.match(/Send proof of payment to/g) || []).length, 1);
+    assert.ok(savedResult.template.htmlBody.indexOf('Send proof of payment to') > savedResult.template.htmlBody.lastIndexOf('Nedbank'));
 
     const reloadedResponse = await fetch(baseUrl);
     const reloaded = await reloadedResponse.json() as { template: { subject: string; htmlBody: string } };
     assert.equal(reloaded.template.subject, 'Order received {{order_reference}}');
-    assert.equal(reloaded.template.htmlBody, htmlBody);
+    assert.match(reloaded.template.htmlBody, /Nedbank details/);
+    assert.equal((reloaded.template.htmlBody.match(/data-iptone-customer-footer="true"/g) || []).length, 1);
+    assert.equal((reloaded.template.htmlBody.match(/Send proof of payment to/g) || []).length, 1);
   } finally {
     server.close();
     await once(server, 'close');
