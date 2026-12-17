@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import express from 'express';
 import type { Request } from 'express';
@@ -1087,6 +1088,193 @@ test('admin receipt resend rejects overlapping retries and records results with 
   } finally {
     server.close();
     await once(server, 'close');
+    if (originalSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = originalSecret;
+  }
+});
+
+test('receipt outcomes and attempt times persist in the database and admin views', {
+  skip: !process.env.DATABASE_URL,
+}, async () => {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const originalSecret = process.env.SESSION_SECRET;
+  process.env.SESSION_SECRET = 'test-only-session-secret-for-customer-applications';
+  const suffix = crypto.randomUUID();
+  const applications: { id: string; orderSubmissionId: string; reference: string; status: 'sent' | 'failed' }[] = [];
+  const receiptDetails = {
+    applicantType: 'individual',
+    fullName: 'Receipt Persistence Test',
+    email: `receipt-${suffix}@example.test`,
+    phone: '0836000152',
+    whatsappNumber: '0836000152',
+    addressLine1: '10 Example Road',
+    addressLine2: '',
+    suburb: 'Hatfield',
+    city: 'Pretoria',
+    province: 'Gauteng',
+    postalCode: '0083',
+    country: 'South Africa',
+    idDocumentType: 'id',
+    idNumber: '9001015009087',
+    companyName: '',
+    companyRegistrationNumber: '',
+    termsAccepted: true,
+    termsAcceptedAt: '2026-12-17T10:00:00.000Z',
+    termsUrl: 'https://iptone.co.za/terms-and-conditions',
+  };
+  const encryptionKey = crypto.createHash('sha256')
+    .update(`iptone-customer-application-v1:${process.env.SESSION_SECRET}`)
+    .digest();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', encryptionKey, iv);
+  const encryptedPayload = Buffer.concat([
+    cipher.update(JSON.stringify(receiptDetails), 'utf8'),
+    cipher.final(),
+  ]);
+  const encryptedData = Buffer.concat([
+    iv,
+    cipher.getAuthTag(),
+    encryptedPayload,
+  ]).toString('base64');
+  const app = express();
+  app.use('/api/admin/customer-applications', (request, _response, next) => {
+    (request as Request & { authUser?: { role: 'admin' } }).authUser = { role: 'admin' };
+    next();
+  });
+  app.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(
+    pool,
+    undefined,
+    async (submission) => submission.reference.endsWith('-sent'),
+  ));
+  const server = app.listen(0, '127.0.0.1');
+  const serverReady = once(server, 'listening');
+
+  try {
+    await serverReady;
+    const migrationSql = await readFile(
+      new URL('../db/migrations/20261217_customer_application_receipt_delivery.sql', import.meta.url),
+      'utf8',
+    );
+    const existingReceiptColumns = await pool.query<{ column_name: string }>(
+      `SELECT column_name
+       FROM information_schema.columns
+       WHERE table_schema = current_schema()
+         AND table_name = 'customer_applications'
+         AND column_name = ANY($1::text[])`,
+      [['customer_receipt_delivery_status', 'customer_receipt_attempted_at']],
+    );
+    if (existingReceiptColumns.rowCount === 0) await pool.query(migrationSql);
+    const migratedReceiptColumns = await pool.query<{ column_name: string }>(
+      `SELECT column_name
+       FROM information_schema.columns
+       WHERE table_schema = current_schema()
+         AND table_name = 'customer_applications'
+         AND column_name = ANY($1::text[])
+       ORDER BY column_name`,
+      [['customer_receipt_attempted_at', 'customer_receipt_delivery_status']],
+    );
+    assert.deepEqual(migratedReceiptColumns.rows.map(({ column_name }) => column_name), [
+      'customer_receipt_attempted_at',
+      'customer_receipt_delivery_status',
+    ]);
+
+    for (const status of ['sent', 'failed'] as const) {
+      const reference = `TEST-${suffix}-${status}`;
+      const order = await pool.query<{ id: string }>(
+        `INSERT INTO form_submissions
+           (capture_token, form_name, source_path, submitted_email, fields, channel, delivery_status)
+         VALUES ($1, 'Customer receipt persistence test', '/test/customer-application', $2, '{}'::jsonb, 'order_email', 'sent')
+         RETURNING id::text AS id`,
+        [crypto.randomUUID(), receiptDetails.email],
+      );
+      const orderSubmissionId = order.rows[0].id;
+      const inserted = await pool.query<{ id: string }>(
+        `INSERT INTO customer_applications
+           (order_submission_id, order_reference, form_key, token_hash, expires_at,
+            application_data_encrypted, submitted_at)
+         VALUES ($1, $2, 'test-customer-application', $3, NOW() + INTERVAL '1 day', $4, NOW())
+         RETURNING id::text AS id`,
+        [
+          orderSubmissionId,
+          reference,
+          crypto.createHash('sha256').update(`${reference}-${suffix}`).digest('hex'),
+          encryptedData,
+        ],
+      );
+      applications.push({ id: inserted.rows[0].id, orderSubmissionId, reference, status });
+    }
+
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const origin = `http://127.0.0.1:${address.port}`;
+    const attemptStartedAt = Date.now();
+    const persistedAttemptTimes = new Map<string, string>();
+    for (const application of applications) {
+      const response = await fetch(
+        `${origin}/api/admin/customer-applications/${application.id}/receipt/resend`,
+        { method: 'POST' },
+      );
+      assert.equal(response.status, application.status === 'sent' ? 200 : 502);
+      const body = await response.json() as {
+        customerReceiptStatus: string;
+        customerReceiptAttemptedAt: string;
+      };
+      assert.equal(body.customerReceiptStatus, application.status);
+      assert.ok(Date.parse(body.customerReceiptAttemptedAt) >= attemptStartedAt);
+
+      const stored = await pool.query<{
+        customer_receipt_delivery_status: string;
+        customer_receipt_attempted_at: Date;
+      }>(
+        `SELECT customer_receipt_delivery_status, customer_receipt_attempted_at
+         FROM customer_applications
+         WHERE id = $1`,
+        [application.id],
+      );
+      assert.equal(stored.rowCount, 1);
+      assert.equal(stored.rows[0].customer_receipt_delivery_status, application.status);
+      assert.equal(stored.rows[0].customer_receipt_attempted_at.toISOString(), body.customerReceiptAttemptedAt);
+      persistedAttemptTimes.set(application.id, stored.rows[0].customer_receipt_attempted_at.toISOString());
+    }
+
+    const listResponse = await fetch(`${origin}/api/admin/customer-applications`);
+    assert.equal(listResponse.status, 200);
+    const list = await listResponse.json() as {
+      applications: {
+        id: string;
+        customerReceiptStatus: string | null;
+        customerReceiptAttemptedAt: string | null;
+      }[];
+    };
+    for (const application of applications) {
+      const listed = list.applications.find(({ id }) => id === application.id);
+      assert.ok(listed);
+      assert.equal(listed.customerReceiptStatus, application.status);
+      assert.equal(listed.customerReceiptAttemptedAt, persistedAttemptTimes.get(application.id));
+
+      const detailResponse = await fetch(
+        `${origin}/api/admin/customer-applications/${application.id}`,
+      );
+      assert.equal(detailResponse.status, 200);
+      const detail = await detailResponse.json() as {
+        application: {
+          customerReceiptStatus: string | null;
+          customerReceiptAttemptedAt: string | null;
+        };
+      };
+      assert.equal(detail.application.customerReceiptStatus, application.status);
+      assert.equal(detail.application.customerReceiptAttemptedAt, listed.customerReceiptAttemptedAt);
+    }
+  } finally {
+    if (server.listening) {
+      server.close();
+      await once(server, 'close');
+    }
+    for (const application of applications) {
+      await pool.query('DELETE FROM customer_applications WHERE id = $1', [application.id]).catch(() => undefined);
+      await pool.query('DELETE FROM form_submissions WHERE id = $1', [application.orderSubmissionId]).catch(() => undefined);
+    }
+    await pool.end();
     if (originalSecret === undefined) delete process.env.SESSION_SECRET;
     else process.env.SESSION_SECRET = originalSecret;
   }
