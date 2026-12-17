@@ -533,9 +533,29 @@ export function createCustomerApplicationRouter(
       return response.status(202).json(acknowledgement);
     }
 
-    const token = crypto.randomBytes(32).toString('base64url');
-    const expiresAt = addApplicationBusinessDays(new Date(), CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS);
+    let lockClient: PoolClient | undefined;
+    let linkEmailLockAcquired = false;
+    let applicationId: string | undefined;
     try {
+      const application = await pool.query<{ id: string }>(
+        `SELECT ca.id::text AS id
+         FROM customer_applications ca
+         JOIN form_submissions fs ON fs.id = ca.order_submission_id
+         WHERE ca.order_reference = $1
+           AND LOWER(TRIM(fs.submitted_email)) = $2
+           AND ca.expires_at > NOW() AND ca.submitted_at IS NULL
+         LIMIT 1`,
+        [reference, email],
+      );
+      applicationId = application.rows[0]?.id;
+      if (!applicationId) return response.status(202).json(acknowledgement);
+
+      lockClient = await pool.connect();
+      linkEmailLockAcquired = await tryLockCustomerApplicationLinkEmail(lockClient, applicationId);
+      if (!linkEmailLockAcquired) return response.status(202).json(acknowledgement);
+
+      const token = crypto.randomBytes(32).toString('base64url');
+      const expiresAt = addApplicationBusinessDays(new Date(), CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS);
       const result = await pool.query<{
         id: string;
         order_reference: string;
@@ -545,11 +565,12 @@ export function createCustomerApplicationRouter(
          SET token_hash = $3, expires_at = $4
          FROM form_submissions fs
          WHERE fs.id = ca.order_submission_id
+           AND ca.id = $5
            AND ca.order_reference = $1
            AND LOWER(TRIM(fs.submitted_email)) = $2
            AND ca.expires_at > NOW() AND ca.submitted_at IS NULL
          RETURNING ca.id::text AS id, ca.order_reference, LOWER(TRIM(fs.submitted_email)) AS submitted_email`,
-        [reference, email, hashAccessToken(token), expiresAt],
+        [reference, email, hashAccessToken(token), expiresAt, applicationId],
       );
       const row = result.rows[0];
       if (row?.submitted_email && emailPattern.test(row.submitted_email)) {
@@ -569,6 +590,19 @@ export function createCustomerApplicationRouter(
     } catch {
       console.warn('Unable to process a customer application replacement request.');
       return response.status(202).json(acknowledgement);
+    } finally {
+      if (lockClient) {
+        let discardClient = false;
+        if (linkEmailLockAcquired && applicationId) {
+          try {
+            await unlockCustomerApplicationLinkEmail(lockClient, applicationId);
+          } catch {
+            console.warn('Customer application link email lock could not be released; discarding its database connection.');
+            discardClient = true;
+          }
+        }
+        lockClient.release(discardClient);
+      }
     }
   });
 

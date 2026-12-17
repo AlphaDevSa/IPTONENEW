@@ -1085,6 +1085,116 @@ test('admin can send a reminder email only for a pending, unexpired application'
   }
 });
 
+test('customer replacement and admin reminder cannot invalidate each other while email delivery is delayed', async () => {
+  const statements: { sql: string; values?: unknown[] }[] = [];
+  let lockOwner: object | null = null;
+  let activeTokenHash: string | null = null;
+  let sendCount = 0;
+  let releaseEmail: (() => void) | undefined;
+  let markEmailStarted: (() => void) | undefined;
+  const emailStarted = new Promise<void>((resolve) => { markEmailStarted = resolve; });
+  const emailCanFinish = new Promise<void>((resolve) => { releaseEmail = resolve; });
+  let sentEmail: { email: string; reference: string; path: string; expiresAt: string } | undefined;
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push({ sql, values });
+      if (sql.includes('SELECT ca.id::text AS id')) {
+        return { rows: [{ id: '789' }], rowCount: 1 };
+      }
+      if (sql.includes('UPDATE customer_applications ca')) {
+        const isCustomerReplacement = sql.includes('SET token_hash = $3');
+        activeTokenHash = String(values?.[isCustomerReplacement ? 2 : 1]);
+        return {
+          rows: [{
+            id: '789',
+            order_reference: 'IPT-2026-000789',
+            submitted_email: 'customer@example.test',
+          }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('INSERT INTO customer_application_link_deliveries')) {
+        return { rows: [{ id: 'replacement-attempt-1' }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    connect: async () => {
+      const owner = {};
+      return {
+        query: async (sql: string) => {
+          if (sql.includes('pg_try_advisory_lock')) {
+            if (lockOwner) return { rows: [{ acquired: false }], rowCount: 1 };
+            lockOwner = owner;
+            return { rows: [{ acquired: true }], rowCount: 1 };
+          }
+          if (sql.includes('pg_advisory_unlock')) {
+            if (lockOwner === owner) lockOwner = null;
+            return { rows: [{ released: true }], rowCount: 1 };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release: () => undefined,
+      };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/customer-applications', createCustomerApplicationRouter(
+    pool,
+    async (email, invite) => {
+      sendCount += 1;
+      sentEmail = { email, ...invite };
+      markEmailStarted?.();
+      await emailCanFinish;
+    },
+  ));
+  app.use('/api/admin/customer-applications', (request, _response, next) => {
+    (request as Request & { authUser?: { role: 'admin' } }).authUser = { role: 'admin' };
+    next();
+  });
+  app.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const origin = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const customerReplacement = fetch(`${origin}/api/customer-applications/replacement`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reference: 'IPT-2026-000789', email: 'customer@example.test' }),
+    });
+    await emailStarted;
+
+    const overlappingReminder = await fetch(`${origin}/api/admin/customer-applications/789/remind`, {
+      method: 'POST',
+    });
+    assert.equal(overlappingReminder.status, 409);
+    assert.deepEqual(await overlappingReminder.json(), {
+      error: 'Another customer application link email is already being sent. Wait for it to finish before requesting another.',
+    });
+    assert.equal(sendCount, 1);
+    assert.equal(statements.filter((statement) => statement.sql.includes('UPDATE customer_applications ca')).length, 1);
+    assert.equal(statements.filter((statement) => statement.sql.includes('INSERT INTO customer_application_link_deliveries')).length, 1);
+
+    releaseEmail?.();
+    const replacementResponse = await customerReplacement;
+    assert.equal(replacementResponse.status, 202);
+    assert.equal(sentEmail?.email, 'customer@example.test');
+    assert.equal(sentEmail?.reference, 'IPT-2026-000789');
+    assert.match(sentEmail?.path || '', /^\/customer-application#token=[A-Za-z0-9_-]{43}$/);
+    const sentToken = new URL(sentEmail!.path, 'https://iptone.co.za').hash.slice(1).replace(/^token=/, '');
+    assert.equal(activeTokenHash, crypto.createHash('sha256').update(sentToken).digest('hex'));
+    assert.equal(lockOwner, null);
+    assert.equal(sendCount, 1);
+  } finally {
+    releaseEmail?.();
+    server.close();
+    await once(server, 'close');
+  }
+});
+
 test('admin receipt resend rejects overlapping retries and records results with saved documents', async () => {
   const originalSecret = process.env.SESSION_SECRET;
   process.env.SESSION_SECRET = 'test-only-session-secret-for-customer-applications';
@@ -1801,6 +1911,7 @@ test('customers can request replacements without learning whether their details 
   let failDelivery = false;
   let failDatabaseOperation = false;
   let activeTokenHash = crypto.createHash('sha256').update('initial active token').digest('hex');
+  let lockOwner: object | null = null;
   let sentEmailCount = 0;
   let sentEmail: { email: string; reference: string; path: string; expiresAt: string } | undefined;
   const savedEmail = 'customer@example.test';
@@ -1809,6 +1920,12 @@ test('customers can request replacements without learning whether their details 
       statements.push({ sql, values });
       if (failDatabaseOperation && sql.includes('UPDATE customer_applications ca')) {
         throw new Error('Test-only database failure.');
+      }
+      if (sql.includes('SELECT ca.id::text AS id')) {
+        const matchesSavedOrder = eligible
+          && values?.[0] === 'IPT-2026-000123'
+          && values?.[1] === savedEmail;
+        return matchesSavedOrder ? { rows: [{ id: '123' }], rowCount: 1 } : { rows: [], rowCount: 0 };
       }
       if (sql.includes('INSERT INTO customer_application_link_deliveries')) {
         return { rows: [{ id: String(statements.length) }], rowCount: 1 };
@@ -1822,6 +1939,24 @@ test('customers can request replacements without learning whether their details 
         rows: [{ id: '123', order_reference: 'IPT-2026-000123', submitted_email: 'customer@example.test' }],
         rowCount: 1,
       } : { rows: [], rowCount: 0 };
+    },
+    connect: async () => {
+      const owner = {};
+      return {
+        query: async (sql: string) => {
+          if (sql.includes('pg_try_advisory_lock')) {
+            if (lockOwner) return { rows: [{ acquired: false }], rowCount: 1 };
+            lockOwner = owner;
+            return { rows: [{ acquired: true }], rowCount: 1 };
+          }
+          if (sql.includes('pg_advisory_unlock')) {
+            if (lockOwner === owner) lockOwner = null;
+            return { rows: [{ released: true }], rowCount: 1 };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release: () => undefined,
+      };
     },
   } as unknown as Pool;
   const app = express();
@@ -1860,7 +1995,7 @@ test('customers can request replacements without learning whether their details 
     assert.equal(sentEmail?.reference, 'IPT-2026-000123');
     assert.match(sentEmail?.path || '', /^\/customer-application#token=[A-Za-z0-9_-]{43}$/);
 
-    const update = statements[0];
+    const update = statements.find((statement) => statement.sql.includes('UPDATE customer_applications ca'))!;
     assert.match(update.sql, /LOWER\(TRIM\(fs\.submitted_email\)\) = \$2/);
     assert.match(update.sql, /ca\.expires_at > NOW\(\) AND ca\.submitted_at IS NULL/);
     assert.deepEqual(update.values?.slice(0, 2), ['IPT-2026-000123', 'customer@example.test']);
@@ -1868,6 +2003,7 @@ test('customers can request replacements without learning whether their details 
     assert.equal(update.values?.[2], crypto.createHash('sha256').update(token).digest('hex'));
     assert.ok((update.values?.[3] as Date).getTime() > Date.now());
     assert.equal(activeTokenHash, update.values?.[2]);
+    assert.equal(lockOwner, null);
     assert.deepEqual(
       statements.find((statement) => statement.sql.includes('INSERT INTO customer_application_link_deliveries'))?.values,
       ['123', 'customer'],
