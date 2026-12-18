@@ -135,6 +135,10 @@ const tryLockCustomerApplicationLinkEmail = async (client: PoolClient, applicati
   return Boolean(result.rows[0]?.acquired);
 };
 
+const lockCustomerApplicationLinkEmail = async (client: PoolClient, applicationId: string | number) => {
+  await client.query(`SELECT pg_advisory_lock(${customerApplicationLinkEmailLockKey})`, [applicationId]);
+};
+
 const unlockCustomerApplicationLinkEmail = async (client: PoolClient, applicationId: string | number) => {
   const result = await client.query<{ released: boolean }>(
     `SELECT pg_advisory_unlock(${customerApplicationLinkEmailLockKey}) AS released`,
@@ -551,12 +555,12 @@ export function createCustomerApplicationRouter(
       if (!applicationId) return response.status(202).json(acknowledgement);
 
       lockClient = await pool.connect();
-      linkEmailLockAcquired = await tryLockCustomerApplicationLinkEmail(lockClient, applicationId);
-      if (!linkEmailLockAcquired) return response.status(202).json(acknowledgement);
+      await lockCustomerApplicationLinkEmail(lockClient, applicationId);
+      linkEmailLockAcquired = true;
 
       const token = crypto.randomBytes(32).toString('base64url');
       const expiresAt = addApplicationBusinessDays(new Date(), CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS);
-      const result = await pool.query<{
+      const result = await lockClient.query<{
         id: string;
         order_reference: string;
         submitted_email: string;
@@ -574,14 +578,26 @@ export function createCustomerApplicationRouter(
       );
       const row = result.rows[0];
       if (row?.submitted_email && emailPattern.test(row.submitted_email)) {
-        const attemptId = await createReplacementDeliveryAttempt(pool, result.rows[0].id, 'customer');
+        const attemptResult = await lockClient.query<{ id: string }>(
+          `INSERT INTO customer_application_link_deliveries (application_id, source)
+           VALUES ($1, $2)
+           RETURNING id::text AS id`,
+          [result.rows[0].id, 'customer'],
+        );
+        const attemptId = attemptResult.rows[0]?.id;
+        if (!attemptId) throw new Error('Unable to record customer application link delivery.');
         try {
           await sendInvite(row.submitted_email, {
             reference: row.order_reference,
             path: makeApplicationPath(token),
             expiresAt: expiresAt.toISOString(),
           });
-          await markReplacementDeliverySent(pool, attemptId);
+          await lockClient.query(
+            `UPDATE customer_application_link_deliveries
+             SET delivery_status = 'sent'
+             WHERE id = $1`,
+            [attemptId],
+          );
         } catch {
           console.warn('Customer application replacement email delivery failed.');
         }

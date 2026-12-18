@@ -1147,7 +1147,11 @@ test('customer replacement and admin reminder cannot invalidate each other while
     connect: async () => {
       const owner = {};
       return {
-        query: async (sql: string) => {
+        query: async (sql: string, values?: unknown[]) => {
+          if (sql.includes('pg_advisory_lock(')) {
+            lockOwner = owner;
+            return { rows: [], rowCount: 1 };
+          }
           if (sql.includes('pg_try_advisory_lock')) {
             if (lockOwner) return { rows: [{ acquired: false }], rowCount: 1 };
             lockOwner = owner;
@@ -1157,7 +1161,7 @@ test('customer replacement and admin reminder cannot invalidate each other while
             if (lockOwner === owner) lockOwner = null;
             return { rows: [{ released: true }], rowCount: 1 };
           }
-          return { rows: [], rowCount: 0 };
+          return pool.query(sql, values);
         },
         release: () => undefined,
       };
@@ -1216,6 +1220,204 @@ test('customer replacement and admin reminder cannot invalidate each other while
     assert.equal(sendCount, 1);
   } finally {
     releaseEmail?.();
+    server.close();
+    await once(server, 'close');
+  }
+});
+
+test('customer replacement requests wait for the active email and deliver the final active link', async () => {
+  const statements: { sql: string; values?: unknown[] }[] = [];
+  let lockOwner: object | null = null;
+  const queuedLockWaiters: (() => void)[] = [];
+  let activeTokenHash: string | null = crypto.createHash('sha256').update('previous active token').digest('hex');
+  const sentEmails: {
+    email: string;
+    reference: string;
+    path: string;
+    expiresAt: string;
+    emailType?: 'initial' | 'replacement' | 'reminder';
+  }[] = [];
+  const deliveryStatuses: string[] = [];
+  let firstEmailStarted: (() => void) | undefined;
+  let secondEmailStarted: (() => void) | undefined;
+  let secondRequestQueued: (() => void) | undefined;
+  let releaseFirstEmail: (() => void) | undefined;
+  let releaseSecondEmail: (() => void) | undefined;
+  const firstEmailHasStarted = new Promise<void>((resolve) => { firstEmailStarted = resolve; });
+  const secondEmailHasStarted = new Promise<void>((resolve) => { secondEmailStarted = resolve; });
+  const secondRequestIsQueued = new Promise<void>((resolve) => { secondRequestQueued = resolve; });
+  const firstEmailCanFinish = new Promise<void>((resolve) => { releaseFirstEmail = resolve; });
+  const secondEmailCanFinish = new Promise<void>((resolve) => { releaseSecondEmail = resolve; });
+  let deliveryAttempt = 0;
+
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push({ sql, values });
+      if (sql.includes('SELECT ca.id::text AS id')) {
+        return { rows: [{ id: '789' }], rowCount: 1 };
+      }
+      if (sql.includes('SELECT ca.token_hash, ca.expires_at')) {
+        return { rows: [{ token_hash: activeTokenHash, expires_at: new Date(Date.now() + 60_000) }], rowCount: 1 };
+      }
+      if (sql.includes('UPDATE customer_applications ca')) {
+        activeTokenHash = String(values?.[1]);
+        return {
+          rows: [{ order_reference: 'IPT-2026-000789', submitted_email: 'customer@example.test' }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('INSERT INTO customer_application_link_deliveries')) {
+        deliveryAttempt += 1;
+        return { rows: [{ id: `replacement-attempt-${deliveryAttempt}` }], rowCount: 1 };
+      }
+      if (sql.includes("SET delivery_status = 'sent'")) {
+        deliveryStatuses.push('sent');
+        return { rows: [], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+    connect: async () => {
+      const owner = {};
+      return {
+        query: async (sql: string, values?: unknown[]) => {
+          statements.push({ sql, values });
+          if (sql.includes('pg_advisory_lock(')) {
+            if (lockOwner) {
+              secondRequestQueued?.();
+              await new Promise<void>((resolve) => {
+                queuedLockWaiters.push(() => {
+                  lockOwner = owner;
+                  resolve();
+                });
+              });
+            } else {
+              lockOwner = owner;
+            }
+            return { rows: [], rowCount: 1 };
+          }
+          if (sql.includes('pg_try_advisory_lock')) {
+            if (lockOwner) return { rows: [{ acquired: false }], rowCount: 1 };
+            lockOwner = owner;
+            return { rows: [{ acquired: true }], rowCount: 1 };
+          }
+          if (sql.includes('pg_advisory_unlock')) {
+            const released = lockOwner === owner;
+            if (released) {
+              const nextWaiter = queuedLockWaiters.shift();
+              if (nextWaiter) nextWaiter();
+              else lockOwner = null;
+            }
+            return { rows: [{ released }], rowCount: 1 };
+          }
+          if (sql.includes('UPDATE customer_applications ca')) {
+            activeTokenHash = String(values?.[2]);
+            return {
+              rows: [{
+                id: '789',
+                order_reference: 'IPT-2026-000789',
+                submitted_email: 'customer@example.test',
+              }],
+              rowCount: 1,
+            };
+          }
+          if (sql.includes('INSERT INTO customer_application_link_deliveries')) {
+            deliveryAttempt += 1;
+            return { rows: [{ id: `replacement-attempt-${deliveryAttempt}` }], rowCount: 1 };
+          }
+          if (sql.includes("SET delivery_status = 'sent'")) {
+            deliveryStatuses.push('sent');
+            return { rows: [], rowCount: 1 };
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release: () => undefined,
+      };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/customer-applications', createCustomerApplicationRouter(
+    pool,
+    async (email, invite) => {
+      sentEmails.push({ email, ...invite });
+      if (sentEmails.length === 1) {
+        firstEmailStarted?.();
+        await firstEmailCanFinish;
+      } else {
+        secondEmailStarted?.();
+        await secondEmailCanFinish;
+      }
+    },
+  ));
+  app.use('/api/admin/customer-applications', (request, _response, next) => {
+    (request as Request & { authUser?: { role: 'admin' } }).authUser = { role: 'admin' };
+    next();
+  });
+  app.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(
+    pool,
+    async (email, invite) => {
+      sentEmails.push({ email, ...invite });
+      firstEmailStarted?.();
+      await firstEmailCanFinish;
+    },
+  ));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const origin = `http://127.0.0.1:${address.port}`;
+  const request = () => fetch(`${origin}/api/customer-applications/replacement`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reference: 'IPT-2026-000789', email: 'customer@example.test' }),
+  });
+  const adminRequest = () => fetch(`${origin}/api/admin/customer-applications/789/remind`, { method: 'POST' });
+
+  try {
+    const firstRequest = adminRequest();
+    await firstEmailHasStarted;
+    const secondRequest = request();
+    await secondRequestIsQueued;
+    assert.equal(sentEmails.length, 1);
+    assert.equal(sentEmails[0].emailType, 'reminder');
+    assert.equal(statements.filter((statement) =>
+      statement.sql.includes('UPDATE customer_applications ca'),
+    ).length, 1);
+
+    releaseFirstEmail?.();
+    const firstResponse = await firstRequest;
+    await secondEmailHasStarted;
+    let secondResponseReceived = false;
+    void secondRequest.then(() => { secondResponseReceived = true; });
+    assert.equal(secondResponseReceived, false);
+
+    releaseSecondEmail?.();
+    const secondResponse = await secondRequest;
+    const acknowledgement = {
+      message: 'If the details match a pending application, we’ll email a replacement link. If it does not arrive, contact IPT One.',
+    };
+    assert.equal(firstResponse.status, 200);
+    const adminBody = await firstResponse.json();
+    assert.equal(adminBody.sent, true);
+    assert.equal(adminBody.reference, 'IPT-2026-000789');
+    assert.ok(Number.isFinite(Date.parse(adminBody.expiresAt)));
+    assert.equal(secondResponse.status, 202);
+    assert.deepEqual(await secondResponse.json(), acknowledgement);
+    assert.equal(sentEmails.length, 2);
+    assert.deepEqual(sentEmails.map(({ email, reference, emailType }) => ({ email, reference, emailType })), [
+      { email: 'customer@example.test', reference: 'IPT-2026-000789', emailType: 'reminder' },
+      { email: 'customer@example.test', reference: 'IPT-2026-000789', emailType: undefined },
+    ]);
+
+    const finalToken = new URL(sentEmails[1].path, 'https://iptone.co.za').hash
+      .slice(1)
+      .replace(/^token=/, '');
+    assert.equal(activeTokenHash, crypto.createHash('sha256').update(finalToken).digest('hex'));
+    assert.equal(deliveryStatuses.length, 2);
+    assert.equal(lockOwner, null);
+  } finally {
+    releaseFirstEmail?.();
+    releaseSecondEmail?.();
     server.close();
     await once(server, 'close');
   }
@@ -1969,7 +2171,11 @@ test('customers can request replacements without learning whether their details 
     connect: async () => {
       const owner = {};
       return {
-        query: async (sql: string) => {
+        query: async (sql: string, values?: unknown[]) => {
+          if (sql.includes('pg_advisory_lock(')) {
+            lockOwner = owner;
+            return { rows: [], rowCount: 1 };
+          }
           if (sql.includes('pg_try_advisory_lock')) {
             if (lockOwner) return { rows: [{ acquired: false }], rowCount: 1 };
             lockOwner = owner;
@@ -1979,7 +2185,7 @@ test('customers can request replacements without learning whether their details 
             if (lockOwner === owner) lockOwner = null;
             return { rows: [{ released: true }], rowCount: 1 };
           }
-          return { rows: [], rowCount: 0 };
+          return pool.query(sql, values);
         },
         release: () => undefined,
       };
