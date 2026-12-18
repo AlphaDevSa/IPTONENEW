@@ -1114,6 +1114,7 @@ test('admin can send a reminder email only for a pending, unexpired application'
 test('customer replacement and admin reminder cannot invalidate each other while email delivery is delayed', async () => {
   const statements: { sql: string; values?: unknown[] }[] = [];
   let lockOwner: object | null = null;
+  let customerQueueLockOwner: object | null = null;
   let activeTokenHash: string | null = null;
   let sendCount = 0;
   let releaseEmail: (() => void) | undefined;
@@ -1149,7 +1150,8 @@ test('customer replacement and admin reminder cannot invalidate each other while
       return {
         query: async (sql: string, values?: unknown[]) => {
           if (sql.includes('pg_advisory_lock(')) {
-            lockOwner = owner;
+            if (sql.includes('customer-queue')) customerQueueLockOwner = owner;
+            else lockOwner = owner;
             return { rows: [], rowCount: 1 };
           }
           if (sql.includes('pg_try_advisory_lock')) {
@@ -1158,7 +1160,9 @@ test('customer replacement and admin reminder cannot invalidate each other while
             return { rows: [{ acquired: true }], rowCount: 1 };
           }
           if (sql.includes('pg_advisory_unlock')) {
-            if (lockOwner === owner) lockOwner = null;
+            if (sql.includes('customer-queue')) {
+              if (customerQueueLockOwner === owner) customerQueueLockOwner = null;
+            } else if (lockOwner === owner) lockOwner = null;
             return { rows: [{ released: true }], rowCount: 1 };
           }
           return pool.query(sql, values);
@@ -1225,10 +1229,129 @@ test('customer replacement and admin reminder cannot invalidate each other while
   }
 });
 
-test('customer replacement requests wait for the active email and deliver the final active link', async () => {
+test('customer replacement does not invalidate a delayed admin reminder that started first', async () => {
   const statements: { sql: string; values?: unknown[] }[] = [];
   let lockOwner: object | null = null;
-  const queuedLockWaiters: (() => void)[] = [];
+  let customerQueueLockOwner: object | null = null;
+  let activeTokenHash = crypto.createHash('sha256').update('previous active token').digest('hex');
+  let sentEmail: { email: string; reference: string; path: string; expiresAt: string; emailType?: string } | undefined;
+  let customerEmailAttempts = 0;
+  let markEmailStarted: (() => void) | undefined;
+  let releaseEmail: (() => void) | undefined;
+  const emailStarted = new Promise<void>((resolve) => { markEmailStarted = resolve; });
+  const emailCanFinish = new Promise<void>((resolve) => { releaseEmail = resolve; });
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push({ sql, values });
+      if (sql.includes('SELECT ca.id::text AS id')) {
+        return { rows: [{ id: '789' }], rowCount: 1 };
+      }
+      if (sql.includes('SELECT ca.token_hash, ca.expires_at')) {
+        return { rows: [{ token_hash: activeTokenHash, expires_at: new Date(Date.now() + 60_000) }], rowCount: 1 };
+      }
+      if (sql.includes('UPDATE customer_applications ca')) {
+        activeTokenHash = String(values?.[1]);
+        return {
+          rows: [{ order_reference: 'IPT-2026-000789', submitted_email: 'customer@example.test' }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('INSERT INTO customer_application_link_deliveries')) {
+        return { rows: [{ id: 'admin-reminder-attempt-1' }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    connect: async () => {
+      const owner = {};
+      return {
+        query: async (sql: string, values?: unknown[]) => {
+          statements.push({ sql, values });
+          if (sql.includes('pg_advisory_lock(')) {
+            if (sql.includes('customer-queue')) customerQueueLockOwner = owner;
+            else lockOwner = owner;
+            return { rows: [], rowCount: 1 };
+          }
+          if (sql.includes('pg_try_advisory_lock')) {
+            if (lockOwner) return { rows: [{ acquired: false }], rowCount: 1 };
+            lockOwner = owner;
+            return { rows: [{ acquired: true }], rowCount: 1 };
+          }
+          if (sql.includes('pg_advisory_unlock')) {
+            if (sql.includes('customer-queue')) {
+              if (customerQueueLockOwner === owner) customerQueueLockOwner = null;
+            } else if (lockOwner === owner) lockOwner = null;
+            return { rows: [{ released: true }], rowCount: 1 };
+          }
+          return pool.query(sql, values);
+        },
+        release: () => undefined,
+      };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/customer-applications', createCustomerApplicationRouter(pool, async () => {
+    customerEmailAttempts += 1;
+    throw new Error('The customer replacement must not send while the admin reminder is active.');
+  }));
+  app.use('/api/admin/customer-applications', (request, _response, next) => {
+    (request as Request & { authUser?: { role: 'admin' } }).authUser = { role: 'admin' };
+    next();
+  });
+  app.use('/api/admin/customer-applications', createAdminCustomerApplicationsRouter(
+    pool,
+    async (email, invite) => {
+      sentEmail = { email, ...invite };
+      markEmailStarted?.();
+      await emailCanFinish;
+    },
+  ));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const origin = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const reminderRequest = fetch(`${origin}/api/admin/customer-applications/789/remind`, { method: 'POST' });
+    await emailStarted;
+
+    const replacementResponse = await fetch(`${origin}/api/customer-applications/replacement`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reference: 'IPT-2026-000789', email: 'customer@example.test' }),
+    });
+    assert.equal(replacementResponse.status, 202);
+    assert.equal(sentEmail?.emailType, 'reminder');
+    assert.equal(sentEmail?.email, 'customer@example.test');
+    assert.equal(customerEmailAttempts, 0);
+    assert.equal(statements.filter((statement) => statement.sql.includes('UPDATE customer_applications ca')).length, 1);
+    assert.equal(statements.filter((statement) =>
+      statement.sql.includes('INSERT INTO customer_application_link_deliveries'),
+    ).length, 1);
+
+    releaseEmail?.();
+    const reminderResponse = await reminderRequest;
+    assert.equal(reminderResponse.status, 200);
+    assert.equal((await reminderResponse.json()).sent, true);
+    const reminderToken = new URL(sentEmail!.path, 'https://iptone.co.za').hash
+      .slice(1)
+      .replace(/^token=/, '');
+    assert.equal(activeTokenHash, crypto.createHash('sha256').update(reminderToken).digest('hex'));
+    assert.equal(lockOwner, null);
+    assert.equal(customerQueueLockOwner, null);
+  } finally {
+    releaseEmail?.();
+    server.close();
+    await once(server, 'close');
+  }
+});
+
+test('customer replacement requests queue behind each other and deliver the final active link', async () => {
+  const statements: { sql: string; values?: unknown[] }[] = [];
+  let lockOwner: object | null = null;
+  let customerQueueLockOwner: object | null = null;
+  const queuedCustomerLockWaiters: (() => void)[] = [];
   let activeTokenHash: string | null = crypto.createHash('sha256').update('previous active token').digest('hex');
   const sentEmails: {
     email: string;
@@ -1282,14 +1405,16 @@ test('customer replacement requests wait for the active email and deliver the fi
         query: async (sql: string, values?: unknown[]) => {
           statements.push({ sql, values });
           if (sql.includes('pg_advisory_lock(')) {
-            if (lockOwner) {
+            if (sql.includes('customer-queue') && customerQueueLockOwner) {
               secondRequestQueued?.();
               await new Promise<void>((resolve) => {
-                queuedLockWaiters.push(() => {
-                  lockOwner = owner;
+                queuedCustomerLockWaiters.push(() => {
+                  customerQueueLockOwner = owner;
                   resolve();
                 });
               });
+            } else if (sql.includes('customer-queue')) {
+              customerQueueLockOwner = owner;
             } else {
               lockOwner = owner;
             }
@@ -1301,12 +1426,17 @@ test('customer replacement requests wait for the active email and deliver the fi
             return { rows: [{ acquired: true }], rowCount: 1 };
           }
           if (sql.includes('pg_advisory_unlock')) {
-            const released = lockOwner === owner;
-            if (released) {
-              const nextWaiter = queuedLockWaiters.shift();
-              if (nextWaiter) nextWaiter();
-              else lockOwner = null;
+            if (sql.includes('customer-queue')) {
+              const released = customerQueueLockOwner === owner;
+              if (released) {
+                const nextWaiter = queuedCustomerLockWaiters.shift();
+                if (nextWaiter) nextWaiter();
+                else customerQueueLockOwner = null;
+              }
+              return { rows: [{ released }], rowCount: 1 };
             }
+            const released = lockOwner === owner;
+            if (released) lockOwner = null;
             return { rows: [{ released }], rowCount: 1 };
           }
           if (sql.includes('UPDATE customer_applications ca')) {
@@ -1371,15 +1501,13 @@ test('customer replacement requests wait for the active email and deliver the fi
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ reference: 'IPT-2026-000789', email: 'customer@example.test' }),
   });
-  const adminRequest = () => fetch(`${origin}/api/admin/customer-applications/789/remind`, { method: 'POST' });
-
   try {
-    const firstRequest = adminRequest();
+    const firstRequest = request();
     await firstEmailHasStarted;
     const secondRequest = request();
     await secondRequestIsQueued;
     assert.equal(sentEmails.length, 1);
-    assert.equal(sentEmails[0].emailType, 'reminder');
+    assert.equal(sentEmails[0].emailType, undefined);
     assert.equal(statements.filter((statement) =>
       statement.sql.includes('UPDATE customer_applications ca'),
     ).length, 1);
@@ -1396,16 +1524,13 @@ test('customer replacement requests wait for the active email and deliver the fi
     const acknowledgement = {
       message: 'If the details match a pending application, we’ll email a replacement link. If it does not arrive, contact IPT One.',
     };
-    assert.equal(firstResponse.status, 200);
-    const adminBody = await firstResponse.json();
-    assert.equal(adminBody.sent, true);
-    assert.equal(adminBody.reference, 'IPT-2026-000789');
-    assert.ok(Number.isFinite(Date.parse(adminBody.expiresAt)));
+    assert.equal(firstResponse.status, 202);
+    assert.deepEqual(await firstResponse.json(), acknowledgement);
     assert.equal(secondResponse.status, 202);
     assert.deepEqual(await secondResponse.json(), acknowledgement);
     assert.equal(sentEmails.length, 2);
     assert.deepEqual(sentEmails.map(({ email, reference, emailType }) => ({ email, reference, emailType })), [
-      { email: 'customer@example.test', reference: 'IPT-2026-000789', emailType: 'reminder' },
+      { email: 'customer@example.test', reference: 'IPT-2026-000789', emailType: undefined },
       { email: 'customer@example.test', reference: 'IPT-2026-000789', emailType: undefined },
     ]);
 
@@ -1415,6 +1540,7 @@ test('customer replacement requests wait for the active email and deliver the fi
     assert.equal(activeTokenHash, crypto.createHash('sha256').update(finalToken).digest('hex'));
     assert.equal(deliveryStatuses.length, 2);
     assert.equal(lockOwner, null);
+    assert.equal(customerQueueLockOwner, null);
   } finally {
     releaseFirstEmail?.();
     releaseSecondEmail?.();
@@ -2140,6 +2266,7 @@ test('customers can request replacements without learning whether their details 
   let failDatabaseOperation = false;
   let activeTokenHash = crypto.createHash('sha256').update('initial active token').digest('hex');
   let lockOwner: object | null = null;
+  let customerQueueLockOwner: object | null = null;
   let sentEmailCount = 0;
   let sentEmail: { email: string; reference: string; path: string; expiresAt: string } | undefined;
   const savedEmail = 'customer@example.test';
@@ -2173,7 +2300,8 @@ test('customers can request replacements without learning whether their details 
       return {
         query: async (sql: string, values?: unknown[]) => {
           if (sql.includes('pg_advisory_lock(')) {
-            lockOwner = owner;
+            if (sql.includes('customer-queue')) customerQueueLockOwner = owner;
+            else lockOwner = owner;
             return { rows: [], rowCount: 1 };
           }
           if (sql.includes('pg_try_advisory_lock')) {
@@ -2182,7 +2310,9 @@ test('customers can request replacements without learning whether their details 
             return { rows: [{ acquired: true }], rowCount: 1 };
           }
           if (sql.includes('pg_advisory_unlock')) {
-            if (lockOwner === owner) lockOwner = null;
+            if (sql.includes('customer-queue')) {
+              if (customerQueueLockOwner === owner) customerQueueLockOwner = null;
+            } else if (lockOwner === owner) lockOwner = null;
             return { rows: [{ released: true }], rowCount: 1 };
           }
           return pool.query(sql, values);

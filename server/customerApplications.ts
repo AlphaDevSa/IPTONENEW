@@ -126,6 +126,7 @@ const unlockCustomerApplicationReceipt = async (client: PoolClient, applicationI
 };
 
 const customerApplicationLinkEmailLockKey = "hashtextextended('iptone:customer-application-link-email:' || $1::text, 0)";
+const customerApplicationLinkEmailCustomerQueueLockKey = "hashtextextended('iptone:customer-application-link-email-customer-queue:' || $1::text, 0)";
 
 const tryLockCustomerApplicationLinkEmail = async (client: PoolClient, applicationId: string | number) => {
   const result = await client.query<{ acquired: boolean }>(
@@ -135,8 +136,22 @@ const tryLockCustomerApplicationLinkEmail = async (client: PoolClient, applicati
   return Boolean(result.rows[0]?.acquired);
 };
 
-const lockCustomerApplicationLinkEmail = async (client: PoolClient, applicationId: string | number) => {
-  await client.query(`SELECT pg_advisory_lock(${customerApplicationLinkEmailLockKey})`, [applicationId]);
+const lockCustomerApplicationLinkEmailCustomerQueue = async (
+  client: PoolClient,
+  applicationId: string | number,
+) => {
+  await client.query(`SELECT pg_advisory_lock(${customerApplicationLinkEmailCustomerQueueLockKey})`, [applicationId]);
+};
+
+const unlockCustomerApplicationLinkEmailCustomerQueue = async (
+  client: PoolClient,
+  applicationId: string | number,
+) => {
+  const result = await client.query<{ released: boolean }>(
+    `SELECT pg_advisory_unlock(${customerApplicationLinkEmailCustomerQueueLockKey}) AS released`,
+    [applicationId],
+  );
+  if (!result.rows[0]?.released) throw new Error('Customer application link email customer queue lock was not released.');
 };
 
 const unlockCustomerApplicationLinkEmail = async (client: PoolClient, applicationId: string | number) => {
@@ -538,6 +553,7 @@ export function createCustomerApplicationRouter(
     }
 
     let lockClient: PoolClient | undefined;
+    let customerQueueLockAcquired = false;
     let linkEmailLockAcquired = false;
     let applicationId: string | undefined;
     try {
@@ -555,8 +571,10 @@ export function createCustomerApplicationRouter(
       if (!applicationId) return response.status(202).json(acknowledgement);
 
       lockClient = await pool.connect();
-      await lockCustomerApplicationLinkEmail(lockClient, applicationId);
-      linkEmailLockAcquired = true;
+      await lockCustomerApplicationLinkEmailCustomerQueue(lockClient, applicationId);
+      customerQueueLockAcquired = true;
+      linkEmailLockAcquired = await tryLockCustomerApplicationLinkEmail(lockClient, applicationId);
+      if (!linkEmailLockAcquired) return response.status(202).json(acknowledgement);
 
       const token = crypto.randomBytes(32).toString('base64url');
       const expiresAt = addApplicationBusinessDays(new Date(), CUSTOMER_APPLICATION_INVITE_BUSINESS_DAYS);
@@ -614,6 +632,14 @@ export function createCustomerApplicationRouter(
             await unlockCustomerApplicationLinkEmail(lockClient, applicationId);
           } catch {
             console.warn('Customer application link email lock could not be released; discarding its database connection.');
+            discardClient = true;
+          }
+        }
+        if (customerQueueLockAcquired && applicationId) {
+          try {
+            await unlockCustomerApplicationLinkEmailCustomerQueue(lockClient, applicationId);
+          } catch {
+            console.warn('Customer application link email queue lock could not be released; discarding its database connection.');
             discardClient = true;
           }
         }
