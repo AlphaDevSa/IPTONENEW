@@ -44,7 +44,6 @@ const SIPTrunksPage: React.FC = () => {
   ];
 
   const minuteBundles = [
-    { name: "100 Minutes", price: "R49", per: "pm" },
     { name: "250 Minutes", price: "R99", per: "pm" },
     { name: "500 Minutes", price: "R199", per: "pm" },
     { name: "750 Minutes", price: "R289", per: "pm" },

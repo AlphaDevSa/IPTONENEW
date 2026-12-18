@@ -531,7 +531,6 @@ const YeastarPBXPage: React.FC = () => {
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                         {[
-                            { minutes: '100 minutes', price: 'R49' },
                             { minutes: '250 minutes', price: 'R99' },
                             { minutes: '500 minutes', price: 'R199' },
                             { minutes: '750 minutes', price: 'R289' },

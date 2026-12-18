@@ -24,21 +24,7 @@ test('MobiContact monthly order estimate includes seats, line rental, and one bu
   assert.equal(estimate.dueNow, 798);
 });
 
-test('MobiContact supports the 100-minute monthly bundle at R49', () => {
-  const estimate = calculateMobiContactEstimate({
-    seats: 1,
-    numberCount: 1,
-    rentalFrequency: 'monthly',
-    numberSetup: 'new',
-    minuteBundle: 100,
-  });
-
-  assert.equal(estimate.bundleTotal, 49);
-  assert.equal(estimate.monthlyRecurring, 373);
-  assert.equal(estimate.dueNow, 373);
-});
-
-test('server accepts and recalculates the MobiContact 100-minute R49 bundle', () => {
+test('MobiContact no longer offers or accepts a 100-minute bundle', () => {
   const result = orderEmailInput({
     formKey: 'mobicontact',
     fields: {
@@ -55,10 +41,7 @@ test('server accepts and recalculates the MobiContact 100-minute R49 bundle', ()
     },
   });
 
-  assert.ok(result);
-  assert.equal(result.fields.minute_bundle, '100 minutes - R49.00 per month');
-  assert.equal(result.fields.total_due_now, 'R373.00');
-  assert.equal(result.fields.monthly_recurring, 'R373.00');
+  assert.equal(result, null);
 });
 
 test('MobiContact porting estimate separates annual rental and port fees from monthly charges', () => {
@@ -99,7 +82,6 @@ test('MobiContact order uses the published area codes and minute bundle price po
   assert.equal(MOBICONTACT_AREA_CODES[0], '010');
   assert.ok(MOBICONTACT_AREA_CODES.includes('087'));
   assert.deepEqual(MOBICONTACT_MINUTE_BUNDLES, [
-    { minutes: 100, price: 49 },
     { minutes: 250, price: 99 },
     { minutes: 500, price: 199 },
     { minutes: 750, price: 289 },

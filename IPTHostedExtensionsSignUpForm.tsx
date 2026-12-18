@@ -45,7 +45,6 @@ interface FormErrors {
 }
 
 const minuteBundleOptions = [
-    "100 minutes - R49 pm",
     "250 minutes - R99 pm", "500 minutes - R199 pm", "750 minutes - R289 pm", "1000 minutes - R395 pm",
     "2000 minutes - R790 pm", "2500 minutes - R980 pm", "5000 minutes - R1750 pm", "10 000 minutes - R2950 pm"
 ];

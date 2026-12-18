@@ -85,7 +85,7 @@ test('server recomputes a three-number port order with yearly rental', () => {
   assert.equal(result.fields.monthly_recurring, 'R99.00');
 });
 
-test('server accepts the new 100-minute R49 bundle for number porting', () => {
+test('server rejects the removed 100-minute bundle for number porting', () => {
   const result = orderEmailInput({
     formKey: 'number-porting',
     fields: {
@@ -103,8 +103,5 @@ test('server accepts the new 100-minute R49 bundle for number porting', () => {
     },
   });
 
-  assert.ok(result);
-  assert.equal(result.fields.porting_fee, 'R200.00');
-  assert.equal(result.fields.total_due_now, 'R298.00');
-  assert.equal(result.fields.monthly_recurring, 'R98.00');
+  assert.equal(result, null);
 });

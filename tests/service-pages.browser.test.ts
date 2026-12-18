@@ -642,19 +642,14 @@ test('MobiContact order captures seats, porting, rental, and the selected minute
   }
 });
 
-test('MobiContact order prices the 100-minute monthly bundle at R49', { timeout: 60_000 }, async () => {
+test('MobiContact order no longer offers the 100-minute bundle', { timeout: 60_000 }, async () => {
   const page = await openPage('/services/call-center-solutions');
   try {
     await page.getByRole('button', { name: 'Build your MobiContact order' }).click();
     const modal = page.getByRole('dialog', { name: 'Build your MobiContact order' });
     await modal.waitFor({ state: 'visible' });
-    await modal.locator('#mobi-bundle').selectOption('100');
-
-    const estimate = modal.locator('section[aria-labelledby="mobi-estimate"]');
-    const estimateText = await estimate.innerText();
-    assert.match(estimateText, /Minute bundle\s+R49 \/ month/);
-    assert.match(estimateText, /Due now estimate\s+R373/);
-    assert.match(estimateText, /Monthly recurring after upfront charges\s+R373/);
+    const bundleOptions = await modal.locator('#mobi-bundle option').allTextContents();
+    assert.equal(bundleOptions.some((option) => /100\s+minutes?/i.test(option)), false);
   } finally {
     await page.close();
   }
@@ -1424,18 +1419,14 @@ test('number porting order supports multiple numbers, annual rental, and order-l
   }
 });
 
-test('number porting order includes the 100-minute R49 bundle in its estimate', { timeout: 60_000 }, async () => {
+test('number porting order no longer offers the 100-minute bundle', { timeout: 60_000 }, async () => {
   const page = await openPage('/services/number-porting');
   try {
     await page.getByRole('button', { name: 'Build Your Port Order', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Number Setup Order' });
     await dialog.waitFor({ state: 'visible' });
-    await dialog.locator('#minuteBundle').selectOption('100 minutes');
-
-    const summary = await dialog.locator('#porting-summary-heading').locator('..').innerText();
-    assert.match(summary, /Minute bundle \(once per order\)\s+R49\.00 \/ month/);
-    assert.match(summary, /R298\.00/);
-    assert.match(summary, /Monthly recurring\s+R98\.00/);
+    const bundleOptions = await dialog.locator('#minuteBundle option').allTextContents();
+    assert.equal(bundleOptions.some((option) => /100\s+minutes?/i.test(option)), false);
   } finally {
     await page.close();
   }

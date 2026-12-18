@@ -52,7 +52,6 @@ const getPriceFromOption = (option: string | undefined): number => {
 };
 
 const minuteBundleOptions = [
-    "100 minutes - R49 per month",
     "250 minutes - R99 per month",
     "500 minutes - R199 per month",
     "750 minutes - R289 per month",

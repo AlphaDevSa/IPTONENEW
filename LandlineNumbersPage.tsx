@@ -30,7 +30,6 @@ interface FormErrors {
 
 const LandlineNumbersPage: React.FC = () => {
     const minuteBundles = [
-        { name: "100 minutes", price: "49" },
         { name: "250 minutes", price: "99" },
         { name: "500 minutes", price: "199" },
         { name: "750 minutes", price: "289" },
