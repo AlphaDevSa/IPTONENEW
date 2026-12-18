@@ -836,20 +836,36 @@ test('application submissions survive receipt delivery failure and encrypt uploa
   }
 });
 
-test('admin can resend only an eligible link and the replacement keeps its order reference private', async () => {
+test('admin reminder failure keeps a previously emailed application link valid', async () => {
   const statements: { sql: string; values?: unknown[] }[] = [];
   let eligible = true;
   let failDelivery = false;
   let linkLockOwner: object | null = null;
   const initialToken = Buffer.alloc(32, 7).toString('base64url');
   let activeTokenHash = crypto.createHash('sha256').update(initialToken).digest('hex');
+  const initialExpiresAt = new Date(Date.now() + 60 * 60 * 1000);
+  let activeExpiresAt = initialExpiresAt;
   let sentEmail: { email: string; reference: string; path: string; expiresAt: string; emailType?: string } | undefined;
   const pool = {
     query: async (sql: string, values?: unknown[]) => {
       statements.push({ sql, values });
+      if (sql.includes('SELECT ca.token_hash, ca.expires_at')) {
+        return {
+          rows: [{ token_hash: activeTokenHash, expires_at: activeExpiresAt }],
+          rowCount: 1,
+        };
+      }
       if (sql.includes('SELECT id FROM customer_applications')) {
         const isValid = values?.[0] === activeTokenHash && values?.[1] === 'IPT-2026-000123';
         return { rows: isValid ? [{ id: '123' }] : [], rowCount: isValid ? 1 : 0 };
+      }
+      if (values?.length === 4 && sql.includes('UPDATE customer_applications') && sql.includes('SET token_hash = $2, expires_at = $3')) {
+        const canRestore = activeTokenHash === values?.[3];
+        if (canRestore) {
+          activeTokenHash = String(values?.[1]);
+          activeExpiresAt = values?.[2] as Date;
+        }
+        return { rows: canRestore ? [{ id: '123' }] : [], rowCount: canRestore ? 1 : 0 };
       }
       if (sql.includes('INSERT INTO customer_application_link_deliveries')) {
         return { rows: [{ id: String(statements.length) }], rowCount: 1 };
@@ -857,6 +873,7 @@ test('admin can resend only an eligible link and the replacement keeps its order
       if (sql.includes('UPDATE customer_applications ca')) {
         if (!eligible) return { rows: [], rowCount: 0 };
         activeTokenHash = String(values?.[1]);
+        activeExpiresAt = values?.[2] as Date;
         return {
           rows: [{ id: '123', order_reference: 'IPT-2026-000123', submitted_email: 'customer@example.test' }],
           rowCount: 1,
@@ -947,16 +964,20 @@ test('admin can resend only an eligible link and the replacement keeps its order
     eligible = true;
     failDelivery = true;
     const priorToken = new URL(sentEmail!.path, 'https://iptone.co.za').hash.slice(1).replace(/^token=/, '');
+    const priorExpiresAt = activeExpiresAt;
     assert.equal(await verifyToken(priorToken), true);
-    const failedDelivery = await fetch(`${origin}/api/admin/customer-applications/123/resend`, { method: 'POST' });
+    const failedDelivery = await fetch(`${origin}/api/admin/customer-applications/123/remind`, { method: 'POST' });
     assert.equal(failedDelivery.status, 502);
     const failureBody = await failedDelivery.text();
-    assert.match(failureBody, /previous link is no longer valid/i);
+    assert.match(failureBody, /email could not be delivered/i);
+    assert.match(failureBody, /previous link remains valid/i);
     const failedToken = new URL(sentEmail!.path, 'https://iptone.co.za').hash.slice(1).replace(/^token=/, '');
     assert.doesNotMatch(failureBody, new RegExp(failedToken));
-    assert.equal(await verifyToken(priorToken), false);
-    assert.equal(await verifyToken(failedToken), true);
-    assert.equal(activeTokenHash, crypto.createHash('sha256').update(failedToken).digest('hex'));
+    assert.equal(sentEmail?.emailType, 'reminder');
+    assert.equal(await verifyToken(priorToken), true);
+    assert.equal(await verifyToken(failedToken), false);
+    assert.equal(activeTokenHash, crypto.createHash('sha256').update(priorToken).digest('hex'));
+    assert.equal(activeExpiresAt, priorExpiresAt);
     assert.equal(statements.filter((statement) => statement.sql.includes('UPDATE customer_applications ca')).length, 3);
     assert.equal(statements.filter((statement) => statement.sql.includes('INSERT INTO customer_application_link_deliveries')).length, 2);
     assert.equal(statements.filter((statement) =>
@@ -977,7 +998,8 @@ test('admin can resend only an eligible link and the replacement keeps its order
 
 test('admin can send a reminder email only for a pending, unexpired application', async () => {
   let eligible = true;
-  let activeTokenHash: string | null = null;
+  let activeTokenHash: string | null = crypto.createHash('sha256').update('previous-reminder-token').digest('hex');
+  let activeExpiresAt = new Date(Date.now() + 60 * 60 * 1000);
   let lockOwner: object | null = null;
   let sendCount = 0;
   let releaseReminderEmail: (() => void) | undefined;
@@ -995,8 +1017,12 @@ test('admin can send a reminder email only for a pending, unexpired application'
   const pool = {
     query: async (sql: string, values?: unknown[]) => {
       statements.push({ sql, values });
+      if (sql.includes('SELECT ca.token_hash, ca.expires_at')) {
+        return { rows: [{ token_hash: activeTokenHash, expires_at: activeExpiresAt }], rowCount: 1 };
+      }
       if (sql.includes('UPDATE customer_applications ca')) {
         activeTokenHash = String(values?.[1]);
+        activeExpiresAt = values?.[2] as Date;
         return eligible
           ? { rows: [{ order_reference: 'IPT-2026-000789', submitted_email: 'customer@example.test' }], rowCount: 1 }
           : { rows: [], rowCount: 0 };

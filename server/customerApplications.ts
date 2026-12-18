@@ -1157,6 +1157,24 @@ export function createAdminCustomerApplicationsRouter(
         });
       }
 
+      const previousLinkResult = await pool.query<{
+        token_hash: string;
+        expires_at: Date;
+      }>(
+        `SELECT ca.token_hash, ca.expires_at
+         FROM customer_applications ca
+         WHERE ca.id = $1 AND ca.expires_at > NOW() AND ca.submitted_at IS NULL`,
+        [applicationId],
+      );
+      const previousLink = previousLinkResult.rows[0];
+      if (!previousLink) {
+        return response.status(409).json({
+          error: emailType === 'reminder'
+            ? 'Only pending, unexpired applications can receive a reminder email.'
+            : 'Only pending, unexpired applications can receive a replacement link.',
+        });
+      }
+
       const result = await pool.query<{
         order_reference: string;
         submitted_email: string | null;
@@ -1177,13 +1195,32 @@ export function createAdminCustomerApplicationsRouter(
             : 'Only pending, unexpired applications can receive a replacement link.',
         });
       }
+      const restorePreviousLink = async () => {
+        const restored = await pool.query(
+          `UPDATE customer_applications
+           SET token_hash = $2, expires_at = $3
+           WHERE id = $1 AND token_hash = $4 AND submitted_at IS NULL`,
+          [applicationId, previousLink.token_hash, previousLink.expires_at, hashAccessToken(token)],
+        );
+        return restored.rowCount === 1;
+      };
       const attemptId = await createReplacementDeliveryAttempt(pool, applicationId, 'admin');
       if (!row.submitted_email || !emailPattern.test(row.submitted_email)) {
         console.warn('Customer application replacement link has no valid customer email.');
+        let previousLinkRestored = false;
+        try {
+          previousLinkRestored = await restorePreviousLink();
+        } catch {
+          console.warn('Unable to restore the customer application link after finding no valid email address.');
+        }
         return response.status(502).json({
-          error: emailType === 'reminder'
-            ? 'The reminder link was created, but the customer email address is unavailable. The previous link is no longer valid.'
-            : 'The replacement link was created, but the customer email address is unavailable. The previous link is no longer valid.',
+          error: previousLinkRestored
+            ? emailType === 'reminder'
+              ? 'The reminder email could not be delivered because the customer email address is unavailable. The previous link remains valid.'
+              : 'The replacement email could not be delivered because the customer email address is unavailable. The previous link remains valid.'
+            : emailType === 'reminder'
+              ? 'The reminder email could not be delivered because the customer email address is unavailable, and the previous link could not be confirmed as active. Contact the customer before sending another link.'
+              : 'The replacement email could not be delivered because the customer email address is unavailable, and the previous link could not be confirmed as active. Contact the customer before sending another link.',
         });
       }
 
@@ -1197,10 +1234,20 @@ export function createAdminCustomerApplicationsRouter(
         await sendInvite(row.submitted_email, invite);
       } catch {
         console.warn('Customer application replacement email delivery failed.');
+        let previousLinkRestored = false;
+        try {
+          previousLinkRestored = await restorePreviousLink();
+        } catch {
+          console.warn('Unable to restore the customer application link after email delivery failed.');
+        }
         return response.status(502).json({
           error: emailType === 'reminder'
-            ? 'The reminder link was created, but email delivery failed. The previous link is no longer valid. Try sending the reminder again.'
-            : 'The replacement link was created, but email delivery failed. The previous link is no longer valid. Try resending again.',
+            ? previousLinkRestored
+              ? 'The reminder email could not be delivered. The previous link remains valid. Try sending the reminder again.'
+              : 'The reminder email could not be delivered, and the previous link could not be confirmed as active. Contact the customer before sending another link.'
+            : previousLinkRestored
+              ? 'The replacement email could not be delivered. The previous link remains valid. Try resending again.'
+              : 'The replacement email could not be delivered, and the previous link could not be confirmed as active. Contact the customer before sending another link.',
         });
       }
       await markReplacementDeliverySent(pool, attemptId);
