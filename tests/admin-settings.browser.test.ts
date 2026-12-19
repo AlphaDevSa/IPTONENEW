@@ -68,6 +68,14 @@ test('admin settings show WhatsApp and SMTP tabs without exposing saved credenti
         apiVersion: 'v23.0',
         accessTokenSaved: true,
       },
+      '/api/admin/payfast-settings': {
+        configured: true,
+        source: 'admin',
+        merchantId: '10000100',
+        mode: 'sandbox',
+        merchantKeySaved: true,
+        passphraseSaved: true,
+      },
     };
     const body = responses[path];
     await route.fulfill({
@@ -102,6 +110,15 @@ test('admin settings show WhatsApp and SMTP tabs without exposing saved credenti
     await page.getByRole('tab', { name: 'WhatsApp Business' }).click();
     await page.getByRole('heading', { name: 'WhatsApp Business connection' }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('tab'), 'whatsapp');
+
+    await page.getByRole('tab', { name: 'PayFast' }).click();
+    await page.getByRole('heading', { name: 'PayFast payment settings' }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('tab'), 'payfast');
+    assert.match(await page.getByLabel('Merchant key').getAttribute('placeholder') || '', /Saved key is protected/);
+    assert.equal(await page.getByLabel('Merchant key').inputValue(), '');
+    assert.match(await page.getByText(/does not connect to PayFast, accept payments, or start recurring billing/).textContent() || '', /Settings only/);
+    assert.equal(await page.getByRole('button', { name: 'Test saved connection' }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: /Pay now|Start recurring billing|Checkout/i }).count(), 0);
   } finally {
     await page.close();
   }

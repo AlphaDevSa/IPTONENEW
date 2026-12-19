@@ -26,6 +26,15 @@ type WhatsAppSettings = {
   accessTokenSaved: boolean;
 };
 
+type PayFastSettings = {
+  configured: boolean;
+  source: SettingsSource;
+  merchantId: string;
+  mode: 'sandbox' | 'live';
+  merchantKeySaved: boolean;
+  passphraseSaved: boolean;
+};
+
 type SmtpForm = {
   host: string;
   port: string;
@@ -42,6 +51,14 @@ type WhatsAppForm = {
   templateLanguage: string;
   apiVersion: string;
   accessToken: string;
+};
+
+type PayFastForm = {
+  merchantId: string;
+  merchantKey: string;
+  passphrase: string;
+  mode: 'sandbox' | 'live';
+  clearPassphrase: boolean;
 };
 
 type ProviderState = {
@@ -69,6 +86,14 @@ const emptyWhatsApp: WhatsAppForm = {
   templateLanguage: 'en_US',
   apiVersion: 'v23.0',
   accessToken: '',
+};
+
+const emptyPayFast: PayFastForm = {
+  merchantId: '',
+  merchantKey: '',
+  passphrase: '',
+  mode: 'sandbox',
+  clearPassphrase: false,
 };
 
 const initialProviderState: ProviderState = {
@@ -148,16 +173,20 @@ function LoadingPanel() {
 export default function AdminSettingsPanel() {
   const location = useLocation();
   const navigate = useNavigate();
-  const activeTab = new URLSearchParams(location.search).get('tab') === 'smtp' ? 'smtp' : 'whatsapp';
-  const setActiveTab = (tab: 'whatsapp' | 'smtp') => {
+  const requestedTab = new URLSearchParams(location.search).get('tab');
+  const activeTab = requestedTab === 'smtp' || requestedTab === 'payfast' ? requestedTab : 'whatsapp';
+  const setActiveTab = (tab: 'whatsapp' | 'smtp' | 'payfast') => {
     navigate({ pathname: '/admin/settings', search: `?tab=${tab}` });
   };
   const [smtpSettings, setSmtpSettings] = useState<SmtpSettings | null>(null);
   const [whatsAppSettings, setWhatsAppSettings] = useState<WhatsAppSettings | null>(null);
+  const [payFastSettings, setPayFastSettings] = useState<PayFastSettings | null>(null);
   const [smtpForm, setSmtpForm] = useState<SmtpForm>(emptySmtp);
   const [whatsAppForm, setWhatsAppForm] = useState<WhatsAppForm>(emptyWhatsApp);
+  const [payFastForm, setPayFastForm] = useState<PayFastForm>(emptyPayFast);
   const [smtpState, setSmtpState] = useState<ProviderState>(initialProviderState);
   const [whatsAppState, setWhatsAppState] = useState<ProviderState>(initialProviderState);
+  const [payFastState, setPayFastState] = useState<ProviderState>(initialProviderState);
 
   const loadSmtp = useCallback(async () => {
     setSmtpState((current) => ({ ...current, loading: true, error: '', notice: '', testResult: '' }));
@@ -205,10 +234,33 @@ export default function AdminSettingsPanel() {
     }
   }, []);
 
+  const loadPayFast = useCallback(async () => {
+    setPayFastState((current) => ({ ...current, loading: true, error: '', notice: '', testResult: '' }));
+    try {
+      const settings = await referralApi<PayFastSettings>('/api/admin/payfast-settings');
+      setPayFastSettings(settings);
+      setPayFastForm({
+        merchantId: settings.merchantId ?? '',
+        merchantKey: '',
+        passphrase: '',
+        mode: settings.mode ?? 'sandbox',
+        clearPassphrase: false,
+      });
+      setPayFastState((current) => ({ ...current, loading: false }));
+    } catch (error) {
+      setPayFastState((current) => ({
+        ...current,
+        loading: false,
+        error: error instanceof Error ? error.message : 'PayFast settings could not be loaded.',
+      }));
+    }
+  }, []);
+
   useEffect(() => {
     void loadSmtp();
     void loadWhatsApp();
-  }, [loadSmtp, loadWhatsApp]);
+    void loadPayFast();
+  }, [loadSmtp, loadWhatsApp, loadPayFast]);
 
   const saveSmtp = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -265,6 +317,30 @@ export default function AdminSettingsPanel() {
     }
   };
 
+  const savePayFast = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPayFastState((current) => ({ ...current, saving: true, error: '', notice: '', testResult: '' }));
+    try {
+      const saved = await referralApi<PayFastSettings>('/api/admin/payfast-settings', {
+        method: 'PUT',
+        body: JSON.stringify(payFastForm),
+      });
+      setPayFastSettings(saved);
+      setPayFastForm((current) => ({ ...current, merchantKey: '', passphrase: '', clearPassphrase: false }));
+      setPayFastState((current) => ({
+        ...current,
+        saving: false,
+        notice: 'PayFast settings saved. Credentials remain encrypted and are never shown.',
+      }));
+    } catch (error) {
+      setPayFastState((current) => ({
+        ...current,
+        saving: false,
+        error: error instanceof Error ? error.message : 'PayFast settings could not be saved.',
+      }));
+    }
+  };
+
   const testSmtp = async () => {
     setSmtpState((current) => ({ ...current, testing: true, error: '', notice: '', testResult: '' }));
     try {
@@ -309,6 +385,7 @@ export default function AdminSettingsPanel() {
   };
 
   const isWhatsApp = activeTab === 'whatsapp';
+  const isSmtp = activeTab === 'smtp';
 
   return (
     <div className="mx-auto mt-8 max-w-5xl space-y-6 text-slate-900">
@@ -319,7 +396,7 @@ export default function AdminSettingsPanel() {
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-100">IPT One Telecoms · Administration</p>
             <h1 className="mt-3 font-[Georgia,serif] text-3xl font-semibold tracking-tight sm:text-4xl">Connection settings</h1>
             <p className="mt-3 max-w-xl text-sm leading-6 text-blue-100 sm:text-base">
-              Manage the services that deliver your email and one-time passcodes. Credentials are stored securely and never displayed again.
+              Manage email delivery, WhatsApp verification, and future payment settings. Credentials are stored securely and never displayed again.
             </p>
           </div>
           <div className="relative mt-6 flex items-center gap-2 text-xs font-medium text-blue-100">
@@ -335,7 +412,7 @@ export default function AdminSettingsPanel() {
                 <p className="text-xs font-bold uppercase tracking-[0.15em] text-slate-500">Providers</p>
                 <h2 className="mt-1 text-xl font-bold text-slate-900">Choose a connection</h2>
               </div>
-              <div className="flex gap-2" role="tablist" aria-label="Provider settings">
+              <div className="flex flex-wrap gap-2" role="tablist" aria-label="Provider settings">
                 <button
                   id="whatsapp-tab"
                   type="button"
@@ -366,11 +443,26 @@ export default function AdminSettingsPanel() {
                 >
                   SMTP
                 </button>
+                <button
+                  id="payfast-tab"
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'payfast'}
+                  aria-controls="provider-panel"
+                  onClick={() => setActiveTab('payfast')}
+                  className={`rounded-t-lg border-b-[3px] px-4 py-3 text-sm font-bold transition-colors ${
+                    activeTab === 'payfast'
+                      ? 'border-blue-700 bg-blue-50 text-blue-900'
+                      : 'border-transparent text-slate-600 hover:bg-slate-50 hover:text-blue-800'
+                  }`}
+                >
+                  PayFast
+                </button>
               </div>
             </div>
           </div>
 
-          <div id="provider-panel" role="tabpanel" aria-labelledby={isWhatsApp ? 'whatsapp-tab' : 'smtp-tab'} className="px-5 py-6 sm:px-8 sm:py-8">
+          <div id="provider-panel" role="tabpanel" aria-labelledby={isWhatsApp ? 'whatsapp-tab' : isSmtp ? 'smtp-tab' : 'payfast-tab'} className="px-5 py-6 sm:px-8 sm:py-8">
             {isWhatsApp ? (
               <div>
                 <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
@@ -440,7 +532,7 @@ export default function AdminSettingsPanel() {
                   </form>
                 )}
               </div>
-            ) : (
+            ) : isSmtp ? (
               <div>
                 <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                   <div>
@@ -508,12 +600,114 @@ export default function AdminSettingsPanel() {
                   </form>
                 )}
               </div>
+            ) : (
+              <div>
+                <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-900">PayFast payment settings</h3>
+                    <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">
+                      Save the merchant credentials and choose the PayFast environment for the future payment integration.
+                    </p>
+                  </div>
+                  <ProviderStatus settings={payFastSettings} />
+                </div>
+                <div className="mb-5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm leading-6 text-blue-900">
+                  Settings only: this saves credentials securely but does not connect to PayFast, accept payments, or start recurring billing.
+                </div>
+                <Feedback state={payFastState} />
+                {payFastState.loading ? (
+                  <div className="mt-7"><LoadingPanel /></div>
+                ) : payFastState.error && !payFastSettings ? (
+                  <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5">
+                    <p className="text-sm text-slate-600">Your saved configuration was not changed. Try loading the settings again.</p>
+                    <button type="button" onClick={() => void loadPayFast()} className="mt-4 rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold text-blue-800 hover:bg-blue-50">Retry loading</button>
+                  </div>
+                ) : (
+                  <form onSubmit={savePayFast} className="mt-6 grid gap-x-5 gap-y-5 sm:grid-cols-2">
+                    <label className="block text-sm font-semibold text-slate-700">
+                      Merchant ID
+                      <input
+                        className={fieldClass}
+                        required
+                        inputMode="numeric"
+                        autoComplete="off"
+                        maxLength={20}
+                        pattern="[0-9]{1,20}"
+                        placeholder="PayFast merchant ID"
+                        value={payFastForm.merchantId}
+                        onChange={(event) => setPayFastForm({ ...payFastForm, merchantId: event.target.value })}
+                      />
+                    </label>
+                    <label className="block text-sm font-semibold text-slate-700">
+                      Environment
+                      <select
+                        className={fieldClass}
+                        value={payFastForm.mode}
+                        onChange={(event) => setPayFastForm({ ...payFastForm, mode: event.target.value as PayFastForm['mode'] })}
+                      >
+                        <option value="sandbox">Sandbox</option>
+                        <option value="live">Live</option>
+                      </select>
+                    </label>
+                    <label className="block text-sm font-semibold text-slate-700">
+                      Merchant key
+                      <input
+                        className={fieldClass}
+                        type="password"
+                        autoComplete="new-password"
+                        required={!payFastSettings?.merchantKeySaved}
+                        maxLength={512}
+                        placeholder={payFastSettings?.merchantKeySaved ? 'Saved key is protected' : 'Enter the PayFast merchant key'}
+                        value={payFastForm.merchantKey}
+                        onChange={(event) => setPayFastForm({ ...payFastForm, merchantKey: event.target.value })}
+                        aria-describedby="payfast-key-help"
+                      />
+                      <span id="payfast-key-help" className="mt-1.5 block text-xs font-normal leading-5 text-slate-500">
+                        {payFastSettings?.merchantKeySaved ? 'Leave blank to keep the saved key. It will not be displayed again.' : 'Required for the first save; encrypted at rest and never shown again.'}
+                      </span>
+                    </label>
+                    <label className="block text-sm font-semibold text-slate-700">
+                      Passphrase
+                      <input
+                        className={fieldClass}
+                        type="password"
+                        autoComplete="new-password"
+                        maxLength={512}
+                        placeholder={payFastSettings?.passphraseSaved ? 'Saved passphrase is protected' : 'Enter if configured in PayFast'}
+                        value={payFastForm.passphrase}
+                        onChange={(event) => setPayFastForm({ ...payFastForm, passphrase: event.target.value, clearPassphrase: false })}
+                        aria-describedby="payfast-passphrase-help"
+                      />
+                      <span id="payfast-passphrase-help" className="mt-1.5 block text-xs font-normal leading-5 text-slate-500">
+                        Optional when no passphrase is configured in your PayFast account. A saved value is kept when this field is blank.
+                      </span>
+                    </label>
+                    {payFastSettings?.passphraseSaved && (
+                      <label className="flex items-start gap-2 text-sm font-medium text-slate-700 sm:col-span-2">
+                        <input
+                          type="checkbox"
+                          className="mt-1 h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                          checked={payFastForm.clearPassphrase}
+                          onChange={(event) => setPayFastForm({ ...payFastForm, clearPassphrase: event.target.checked, passphrase: '' })}
+                        />
+                        Clear the saved PayFast passphrase
+                      </label>
+                    )}
+                    <div className="mt-1 flex flex-wrap gap-3 border-t border-slate-200 pt-5 sm:col-span-2">
+                      <button type="submit" disabled={payFastState.saving || payFastState.loading} className="rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60">
+                        {payFastState.saving ? 'Saving settings…' : 'Save PayFast settings'}
+                      </button>
+                      <p className="self-center text-xs text-slate-500">The selected environment is saved for the future integration only.</p>
+                    </div>
+                  </form>
+                )}
+              </div>
             )}
           </div>
         </section>
 
         <footer className="mt-5 flex flex-col gap-2 px-1 text-xs leading-5 text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-          <span>Changes are applied to future deliveries.</span>
+          <span>Changes are saved for future provider use.</span>
           <span>Secrets are never returned to this page after saving.</span>
         </footer>
     </div>
