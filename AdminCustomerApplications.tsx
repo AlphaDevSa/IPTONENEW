@@ -44,6 +44,14 @@ type PayFastTransaction = {
   receivedAt: string;
 };
 
+type PayFastCancellationRecord = {
+  id: string;
+  status: 'pending' | 'cancelled' | 'failed';
+  requestedAt: string;
+  completedAt: string | null;
+  message: string | null;
+};
+
 type PayFastPaymentRecord = {
   id: string;
   reference: string;
@@ -55,6 +63,8 @@ type PayFastPaymentRecord = {
   monthlyRecurring: string;
   status: 'pending' | 'complete' | 'failed' | 'cancelled';
   subscriptionActive: boolean;
+  cancellationStatus: 'pending' | 'cancelled' | 'failed' | null;
+  cancellationHistory: PayFastCancellationRecord[];
   lastPaymentAt: string | null;
   createdAt: string;
   transactions: PayFastTransaction[];
@@ -129,6 +139,9 @@ const AdminCustomerApplications: React.FC = () => {
   const [payfastPayments, setPayfastPayments] = useState<PayFastPaymentRecord[]>([]);
   const [payfastPaymentsLoading, setPayfastPaymentsLoading] = useState(false);
   const [payfastPaymentsError, setPayfastPaymentsError] = useState('');
+  const [payfastActionId, setPayfastActionId] = useState<string | null>(null);
+  const [payfastActionNotice, setPayfastActionNotice] = useState('');
+  const [payfastActionError, setPayfastActionError] = useState('');
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState('');
@@ -229,6 +242,8 @@ const AdminCustomerApplications: React.FC = () => {
     setError('');
     setPayfastPayments([]);
     setPayfastPaymentsError('');
+    setPayfastActionNotice('');
+    setPayfastActionError('');
     setPayfastPaymentsLoading(true);
     try {
       const result = await referralApi<{ application: CustomerApplicationDetail }>(
@@ -248,6 +263,45 @@ const AdminCustomerApplications: React.FC = () => {
     } finally {
       setDetailLoading(false);
       setPayfastPaymentsLoading(false);
+    }
+  };
+
+  const cancelPayFastSubscription = async (payment: PayFastPaymentRecord) => {
+    if (!selected) return;
+    const confirmed = window.confirm(
+      `Cancel automatic monthly PayFast charges for ${payment.reference}? This stops future recurring payments and does not refund past payments. PayFast will notify the customer.`,
+    );
+    if (!confirmed) return;
+
+    setPayfastActionId(payment.id);
+    setPayfastActionNotice('');
+    setPayfastActionError('');
+    try {
+      const result = await referralApi<{
+        status: 'cancelled';
+        alreadyCancelled: boolean;
+        message: string;
+        completedAt: string | null;
+      }>(
+        `/api/admin/payfast-payments/${encodeURIComponent(payment.reference)}/${encodeURIComponent(payment.id)}/cancel`,
+        { method: 'POST' },
+      );
+      setPayfastActionNotice(result.message);
+    } catch (cancelError) {
+      setPayfastActionError(cancelError instanceof Error
+        ? cancelError.message
+        : 'PayFast cancellation could not be confirmed. Check the subscription status before retrying.');
+    } finally {
+      try {
+        const refreshed = await referralApi<{ payments: PayFastPaymentRecord[] }>(
+          `/api/admin/payfast-payments/${encodeURIComponent(payment.reference)}`,
+        );
+        setPayfastPayments(refreshed.payments);
+        setPayfastPaymentsError('');
+      } catch {
+        setPayfastPaymentsError('The latest PayFast history could not be refreshed. Reload the application details to check the result.');
+      }
+      setPayfastActionId(null);
     }
   };
 
@@ -627,6 +681,8 @@ const AdminCustomerApplications: React.FC = () => {
 
             <section className="mt-4 rounded-xl border border-slate-200 bg-white p-4" aria-labelledby="payfast-payments-title">
               <h4 id="payfast-payments-title" className="text-base font-extrabold text-slate-950">PayFast payments</h4>
+              {payfastActionNotice && <p role="status" className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">{payfastActionNotice}</p>}
+              {payfastActionError && <p role="alert" className="mt-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-800">{payfastActionError}</p>}
               {payfastPaymentsLoading ? (
                 <p className="mt-2 text-sm text-slate-600">Loading payment records…</p>
               ) : payfastPaymentsError ? (
@@ -646,8 +702,43 @@ const AdminCustomerApplications: React.FC = () => {
                       </div>
                       <p className="mt-2 text-slate-700">Due now: <strong>{payment.amountDueNow}</strong></p>
                       <p className="mt-1 text-slate-700">Monthly recurring: <strong>{payment.monthlyRecurring}</strong></p>
-                      {payment.subscriptionActive && <p className="mt-1 text-xs font-semibold text-blue-800">PayFast recurring token received.</p>}
+                      {payment.subscriptionActive && <p className="mt-1 text-xs font-semibold text-blue-800">PayFast recurring token is on file; status is checked with PayFast before cancellation.</p>}
                       {payment.lastPaymentAt && <p className="mt-1 text-xs text-slate-500">Last confirmed payment: {dateLabel(payment.lastPaymentAt)}</p>}
+                      {payment.cancellationHistory.length > 0 && (
+                        <ol aria-label="PayFast cancellation history" className="mt-3 space-y-2">
+                          {payment.cancellationHistory.map((cancellation) => (
+                            <li
+                              key={cancellation.id}
+                              className={`rounded-lg border p-3 text-xs ${cancellation.status === 'cancelled' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : cancellation.status === 'failed' ? 'border-amber-200 bg-amber-50 text-amber-950' : 'border-blue-200 bg-blue-50 text-blue-950'}`}
+                            >
+                              <p className="font-bold">
+                                {cancellation.status === 'cancelled'
+                                  ? 'Recurring billing cancelled'
+                                  : cancellation.status === 'failed'
+                                    ? 'Cancellation not confirmed'
+                                    : 'Cancellation request processing'}
+                              </p>
+                              <p className="mt-1">Requested: {dateLabel(cancellation.requestedAt)}</p>
+                              {cancellation.completedAt && <p className="mt-1">Result recorded: {dateLabel(cancellation.completedAt)}</p>}
+                              {cancellation.message && <p className="mt-1 leading-5">{cancellation.message}</p>}
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                      {payment.subscriptionActive && payment.cancellationStatus !== 'pending' && (
+                        <button
+                          type="button"
+                          className="mt-3 rounded-lg border border-red-300 px-3 py-2 text-xs font-bold text-red-800 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                          onClick={() => void cancelPayFastSubscription(payment)}
+                          disabled={payfastActionId === payment.id}
+                        >
+                          {payfastActionId === payment.id
+                            ? 'Contacting PayFast…'
+                            : payment.cancellationStatus === 'failed'
+                              ? 'Retry cancellation'
+                              : 'Cancel recurring payments'}
+                        </button>
+                      )}
                       {payment.transactions.length > 0 && (
                         <ul className="mt-2 space-y-1 border-l-2 border-slate-200 pl-3 text-xs text-slate-600">
                           {payment.transactions.map((transaction) => (

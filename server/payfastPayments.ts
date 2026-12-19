@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import type { Pool, PoolClient } from 'pg';
-import { createRateLimiter, requireAdmin } from './auth';
+import { createRateLimiter, requireAdmin, type AuthRequest } from './auth';
 import { calculateAuthoritativeOrderPrice } from './orderPricing';
 import { getStoredPayFastConfig, type PayFastConfig } from './payfastSettings';
 
@@ -63,6 +63,53 @@ const safeHtml = (value: string) => value
   .replace(/'/g, '&#39;');
 
 const formatRand = (cents: number) => `R${moneyFromCents(cents)}`;
+
+const createPayFastApiSignature = (
+  values: Record<string, string>,
+  passphrase: string,
+) => {
+  const pairs = Object.entries({ ...values, passphrase })
+    .filter(([, value]) => value !== '')
+    .sort(([first], [second]) => first.localeCompare(second))
+    .map(([key, value]) => `${key}=${encodePayFastValue(value)}`);
+  return crypto.createHash('md5').update(pairs.join('&')).digest('hex');
+};
+
+type PayFastSubscriptionApiPayload = {
+  code?: number;
+  status?: string;
+  data?: { response?: boolean | { status_text?: string } };
+};
+
+const requestPayFastSubscriptionApi = async (
+  fetcher: typeof fetch,
+  config: PayFastConfig,
+  mode: 'sandbox' | 'live',
+  token: string,
+  action: 'fetch' | 'cancel',
+) => {
+  const timestamp = new Date().toISOString().replace(/\.\d{3}Z$/, '+00:00');
+  const headers = {
+    'merchant-id': config.merchantId,
+    timestamp,
+    version: 'v1',
+  };
+  const signature = createPayFastApiSignature(headers, config.passphrase);
+  const testingQuery = mode === 'sandbox' ? '?testing=true' : '';
+  const url = `https://api.payfast.co.za/subscriptions/${encodeURIComponent(token)}/${action}${testingQuery}`;
+  const response = await fetcher(url, {
+    method: action === 'cancel' ? 'PUT' : 'GET',
+    headers: { ...headers, signature, accept: 'application/json' },
+    signal: AbortSignal.timeout(15_000),
+  });
+  let payload: PayFastSubscriptionApiPayload | null = null;
+  try {
+    payload = await response.json() as PayFastSubscriptionApiPayload;
+  } catch {
+    // A malformed response is treated as an unconfirmed provider result.
+  }
+  return { response, payload };
+};
 
 const getServerPrice = (
   formKey: string,
@@ -487,7 +534,7 @@ export function createPayFastPaymentsRouter(
   return router;
 }
 
-export function createAdminPayFastPaymentsRouter(pool: Pool) {
+export function createAdminPayFastPaymentsRouter(pool: Pool, fetcher: typeof fetch = fetch) {
   const router = Router();
   router.use(requireAdmin);
   router.get('/:reference', async (request: Request, response: Response) => {
@@ -503,11 +550,19 @@ export function createAdminPayFastPaymentsRouter(pool: Pool) {
            attempt.amount_due_now_cents AS "amountDueNowCents",
            attempt.monthly_recurring_cents AS "monthlyRecurringCents",
            attempt.status,
-           attempt.subscription_token IS NOT NULL AS "subscriptionActive",
+            (
+              attempt.subscription_token IS NOT NULL
+              AND cancellation.latest_status IS DISTINCT FROM 'cancelled'
+            ) AS "subscriptionActive",
+            cancellation.latest_status AS "cancellationStatus",
+            cancellation.history AS "cancellationHistory",
            attempt.last_payment_at AS "lastPaymentAt",
            attempt.created_at AS "createdAt",
-           COALESCE(
-             json_agg(
+            transaction_history.transactions
+          FROM payfast_payment_attempts attempt
+          LEFT JOIN LATERAL (
+            SELECT COALESCE(
+              json_agg(
                json_build_object(
                  'paymentId', transaction.payfast_payment_id,
                  'status', transaction.payment_status,
@@ -515,13 +570,32 @@ export function createAdminPayFastPaymentsRouter(pool: Pool) {
                  'receivedAt', transaction.received_at
                )
                ORDER BY transaction.received_at DESC
-             ) FILTER (WHERE transaction.id IS NOT NULL),
-             '[]'::json
-           ) AS transactions
-         FROM payfast_payment_attempts attempt
-         LEFT JOIN payfast_payment_transactions transaction ON transaction.attempt_id = attempt.id
+              ),
+              '[]'::json
+            ) AS transactions
+            FROM payfast_payment_transactions transaction
+            WHERE transaction.attempt_id = attempt.id
+          ) transaction_history ON TRUE
+          LEFT JOIN LATERAL (
+            SELECT
+              (array_agg(cancellation_event.status ORDER BY cancellation_event.id DESC))[1] AS latest_status,
+              COALESCE(
+                jsonb_agg(
+                  jsonb_build_object(
+                    'id', cancellation_event.id,
+                    'status', cancellation_event.status,
+                    'requestedAt', cancellation_event.requested_at,
+                    'completedAt', cancellation_event.completed_at,
+                    'message', cancellation_event.result_message
+                  )
+                  ORDER BY cancellation_event.id DESC
+                ),
+                '[]'::jsonb
+              ) AS history
+            FROM payfast_subscription_cancellations cancellation_event
+            WHERE cancellation_event.attempt_id = attempt.id
+          ) cancellation ON TRUE
          WHERE attempt.order_reference = $1
-         GROUP BY attempt.id
          ORDER BY attempt.created_at DESC`,
         [reference],
       );
@@ -534,6 +608,201 @@ export function createAdminPayFastPaymentsRouter(pool: Pool) {
       });
     } catch {
       return response.status(500).json({ error: 'Unable to load PayFast payment records.' });
+    }
+  });
+
+  router.post('/:reference/:attemptId/cancel', async (request: Request, response: Response) => {
+    const reference = typeof request.params.reference === 'string' ? request.params.reference : '';
+    const attemptId = typeof request.params.attemptId === 'string' ? request.params.attemptId : '';
+    if (!/^IPT-\d{4}-\d{6,}$/.test(reference) || !/^[0-9a-f-]{36}$/i.test(attemptId)) {
+      return response.status(400).json({ error: 'Invalid order reference or payment attempt.' });
+    }
+
+    let config: PayFastConfig | null;
+    try {
+      config = await getStoredPayFastConfig(pool);
+    } catch {
+      return response.status(503).json({ error: 'PayFast settings are unavailable. No cancellation was requested.' });
+    }
+    if (!config?.passphrase) {
+      return response.status(503).json({ error: 'Save PayFast credentials and a passphrase in Admin Settings before cancelling subscriptions.' });
+    }
+
+    const client = await pool.connect();
+    let transactionOpen = false;
+    let subscriptionToken = '';
+    let merchantMode: 'sandbox' | 'live' = 'sandbox';
+    let cancellationId: string | null = null;
+    try {
+      await client.query('BEGIN');
+      transactionOpen = true;
+      const attemptResult = await client.query<{
+        subscription_token: string | null;
+        merchant_mode: 'sandbox' | 'live';
+        payment_frequency: string;
+        monthly_recurring_cents: number;
+      }>(
+        `SELECT subscription_token, merchant_mode, payment_frequency, monthly_recurring_cents
+         FROM payfast_payment_attempts
+         WHERE id = $1 AND order_reference = $2
+         FOR UPDATE`,
+        [attemptId, reference],
+      );
+      const attempt = attemptResult.rows[0];
+      if (!attempt) {
+        await client.query('ROLLBACK');
+        transactionOpen = false;
+        return response.status(404).json({ error: 'PayFast payment attempt not found.' });
+      }
+      if (!attempt.subscription_token
+        || attempt.payment_frequency !== 'monthly'
+        || Number(attempt.monthly_recurring_cents) <= 0) {
+        await client.query('ROLLBACK');
+        transactionOpen = false;
+        return response.status(409).json({ error: 'This payment has no active monthly PayFast subscription to cancel.' });
+      }
+
+      const latestCancellation = await client.query<{
+        id: string;
+        status: 'pending' | 'cancelled' | 'failed';
+        requested_at: string;
+        completed_at: string | null;
+      }>(
+        `SELECT id, status, requested_at, completed_at
+         FROM payfast_subscription_cancellations
+         WHERE attempt_id = $1
+         ORDER BY id DESC
+         LIMIT 1`,
+        [attemptId],
+      );
+      const latest = latestCancellation.rows[0];
+      if (latest?.status === 'cancelled') {
+        await client.query('COMMIT');
+        transactionOpen = false;
+        return response.json({
+          status: 'cancelled',
+          alreadyCancelled: true,
+          message: 'This subscription is already recorded as cancelled.',
+          completedAt: latest.completed_at || latest.requested_at,
+        });
+      }
+      if (latest?.status === 'pending') {
+        const requestedAt = new Date(latest.requested_at).getTime();
+        const isStale = Number.isFinite(requestedAt) && Date.now() - requestedAt > 120_000;
+        if (!isStale) {
+          await client.query('COMMIT');
+          transactionOpen = false;
+          return response.status(409).json({ error: 'A cancellation request is already being processed. Refresh the payment history shortly.' });
+        }
+        await client.query(
+          `UPDATE payfast_subscription_cancellations
+           SET status = 'failed',
+               completed_at = NOW(),
+               result_message = 'The previous request did not finish. Check PayFast before retrying.'
+           WHERE id = $1 AND status = 'pending'`,
+          [latest.id],
+        );
+      }
+
+      subscriptionToken = attempt.subscription_token;
+      merchantMode = attempt.merchant_mode;
+      const adminId = (request as AuthRequest).authUser?.id || null;
+      const inserted = await client.query<{ id: string }>(
+        `INSERT INTO payfast_subscription_cancellations (attempt_id, requested_by)
+         VALUES ($1, $2)
+         RETURNING id`,
+        [attemptId, adminId],
+      );
+      cancellationId = inserted.rows[0]?.id || null;
+      if (!cancellationId) throw new Error('Cancellation audit row was not created.');
+      await client.query('COMMIT');
+      transactionOpen = false;
+    } catch {
+      if (transactionOpen) {
+        try {
+          await client.query('ROLLBACK');
+        } catch {
+          // Preserve the safe route response if the transaction already closed.
+        }
+      }
+      return response.status(500).json({ error: 'Unable to start the PayFast cancellation request.' });
+    } finally {
+      client.release();
+    }
+
+    if (!cancellationId) {
+      return response.status(500).json({ error: 'Unable to start the PayFast cancellation request.' });
+    }
+
+    const finishCancellation = async (
+      status: 'cancelled' | 'failed',
+      message: string,
+      providerStatusCode: number | null,
+    ) => {
+      const result = await pool.query(
+        `UPDATE payfast_subscription_cancellations
+         SET status = $2,
+             completed_at = NOW(),
+             result_message = $3,
+             provider_status_code = $4
+         WHERE id = $1
+         RETURNING completed_at`,
+        [cancellationId, status, message, providerStatusCode],
+      );
+      return result.rows[0]?.completed_at || null;
+    };
+
+    try {
+      const lookup = await requestPayFastSubscriptionApi(
+        fetcher,
+        config,
+        merchantMode,
+        subscriptionToken,
+        'fetch',
+      );
+      const subscriptionResponse = lookup.payload?.data?.response;
+      const subscription = subscriptionResponse && typeof subscriptionResponse === 'object'
+        ? subscriptionResponse
+        : null;
+      if (!lookup.response.ok || lookup.payload?.status !== 'success' || !subscription) {
+        const message = 'PayFast could not confirm the subscription status. No cancellation was requested.';
+        const completedAt = await finishCancellation('failed', message, lookup.response.status);
+        return response.status(502).json({ error: message, status: 'failed', completedAt });
+      }
+
+      if (subscription.status_text?.toUpperCase() === 'CANCELLED') {
+        const message = 'PayFast already lists this subscription as cancelled; the payment history is now updated.';
+        const completedAt = await finishCancellation('cancelled', message, lookup.response.status);
+        return response.json({ status: 'cancelled', alreadyCancelled: true, message, completedAt });
+      }
+
+      const cancellation = await requestPayFastSubscriptionApi(
+        fetcher,
+        config,
+        merchantMode,
+        subscriptionToken,
+        'cancel',
+      );
+      const providerConfirmed = cancellation.response.ok
+        && cancellation.payload?.status === 'success'
+        && cancellation.payload.data?.response === true;
+      if (!providerConfirmed) {
+        const message = `PayFast did not confirm cancellation (HTTP ${cancellation.response.status}). Check the subscription in PayFast before retrying.`;
+        const completedAt = await finishCancellation('failed', message, cancellation.response.status);
+        return response.status(502).json({ error: message, status: 'failed', completedAt });
+      }
+
+      const message = 'PayFast confirmed that recurring billing was cancelled.';
+      const completedAt = await finishCancellation('cancelled', message, cancellation.response.status);
+      return response.json({ status: 'cancelled', alreadyCancelled: false, message, completedAt });
+    } catch {
+      const message = 'PayFast did not confirm the cancellation outcome. Check the subscription in PayFast before retrying.';
+      try {
+        const completedAt = await finishCancellation('failed', message, null);
+        return response.status(502).json({ error: message, status: 'failed', completedAt });
+      } catch {
+        return response.status(500).json({ error: 'The cancellation outcome could not be recorded. Check PayFast before retrying.' });
+      }
     }
   });
   return router;

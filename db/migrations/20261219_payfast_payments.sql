@@ -27,3 +27,22 @@ CREATE TABLE IF NOT EXISTS payfast_payment_transactions (
 
 CREATE INDEX IF NOT EXISTS payfast_payment_transactions_attempt_id_idx
   ON payfast_payment_transactions (attempt_id, received_at DESC);
+
+CREATE TABLE IF NOT EXISTS payfast_subscription_cancellations (
+  id bigserial PRIMARY KEY,
+  attempt_id uuid NOT NULL REFERENCES payfast_payment_attempts(id) ON DELETE CASCADE,
+  requested_by text REFERENCES app_users(id) ON DELETE SET NULL,
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'cancelled', 'failed')),
+  requested_at timestamptz NOT NULL DEFAULT NOW(),
+  completed_at timestamptz,
+  result_message text,
+  provider_status_code smallint
+);
+
+CREATE INDEX IF NOT EXISTS payfast_subscription_cancellations_attempt_id_idx
+  ON payfast_subscription_cancellations (attempt_id, id DESC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS payfast_subscription_cancellations_one_pending_idx
+  ON payfast_subscription_cancellations (attempt_id)
+  WHERE status = 'pending';
