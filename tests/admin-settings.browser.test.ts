@@ -116,7 +116,14 @@ test('admin settings show WhatsApp and SMTP tabs without exposing saved credenti
     assert.equal(new URL(page.url()).searchParams.get('tab'), 'payfast');
     assert.match(await page.getByLabel('Merchant key').getAttribute('placeholder') || '', /Saved key is protected/);
     assert.equal(await page.getByLabel('Merchant key').inputValue(), '');
-    assert.match(await page.getByText(/does not connect to PayFast, accept payments, or start recurring billing/).textContent() || '', /Settings only/);
+    assert.match(
+      await page.getByText(/Customer completion emails can offer PayFast/).textContent() || '',
+      /Recurring billing requires your PayFast passphrase/,
+    );
+    assert.match(
+      await page.getByText(/Required for recurring subscriptions/).textContent() || '',
+      /one-time payments can work without it/i,
+    );
     assert.equal(await page.getByRole('button', { name: 'Test saved connection' }).count(), 0);
     assert.equal(await page.getByRole('button', { name: /Pay now|Start recurring billing|Checkout/i }).count(), 0);
   } finally {

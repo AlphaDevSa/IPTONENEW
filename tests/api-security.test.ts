@@ -70,10 +70,31 @@ test('public API allowlist preserves required website and sign-in endpoints', ()
     ['GET', '/api/whatsapp-otp/status'],
     ['POST', '/api/customer-applications/verify'],
     ['POST', '/api/customer-applications/submit'],
+    ['GET', '/api/payfast/checkout'],
+    ['POST', '/api/payfast/itn'],
+    ['GET', '/api/payfast/return'],
   ]) {
     const result = invoke(protectApiAccess, { method, originalUrl: path });
     assert.equal(result.next, true, `${method} ${path} should remain public`);
   }
+});
+
+test('PayFast server callbacks bypass browser-origin checks but remain explicitly allowlisted', () => {
+  const callback = invoke(blockCrossOriginApiMutations, {
+    method: 'POST',
+    originalUrl: '/api/payfast/itn',
+    origin: 'https://payfast.example',
+    host: 'iptone.example',
+  });
+  assert.equal(callback.next, true);
+  assert.equal(invoke(protectApiAccess, {
+    method: 'POST',
+    originalUrl: '/api/payfast/itn',
+  }).next, true);
+  assert.equal(invoke(protectApiAccess, {
+    method: 'GET',
+    originalUrl: '/api/admin/payfast-payments/IPT-2026-000123',
+  }).status, 401);
 });
 
 test('unknown and admin APIs reject unauthenticated visitors', () => {

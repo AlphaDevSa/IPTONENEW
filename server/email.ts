@@ -37,6 +37,7 @@ import {
   type SmtpSettingsPayload,
 } from './smtpSettings';
 import { isValidTenDigitTelephone } from '../telephoneValidation';
+import { calculateAuthoritativeOrderPrice } from './orderPricing';
 import {
   calculateNumberPortingFee,
   formatNumberPortingFee,
@@ -54,6 +55,7 @@ import {
   type CustomerApplicationInvite,
   type CustomerApplicationSubmissionEmail,
 } from './customerApplications';
+import { buildPayFastEmailOptionHtml } from './payfastPayments';
 
 const publicSiteOrigin = 'https://iptone.co.za';
 
@@ -75,6 +77,9 @@ export const defaultCustomerApplicationCompletionTemplate = {
             {{order_summary_html}}
             <p style="font-size:15px;line-height:1.7"><strong>Amount due now: {{amount_due_now}}</strong><br><strong>Monthly Recurring Amount: {{monthly_recurring}}</strong></p>
             <p style="margin:20px 0 0;font-size:15px;line-height:1.7"><strong>Kindly Note:</strong> Setup/Activation may take up to 24 hours during weekdays Monday to Friday once we received your payment.</p>
+            <!-- iptone-payfast-option:start -->
+            {{payfast_payment_option_html}}
+            <!-- iptone-payfast-option:end -->
             <h2 style="margin:26px 0 12px;font-size:18px">Banking details</h2>
             <p style="font-size:14px;line-height:1.6">Please use your Order Reference as the payment reference. The amount due now is <strong>{{amount_due_now}}</strong>.</p>
             <table data-iptone-bank-details="true" role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">
@@ -104,6 +109,7 @@ export const defaultCustomerApplicationCompletionTemplate = {
 };
 
 const customerApplicationPaymentProofNote = `<p data-iptone-payment-proof-instructions="true" style="margin:18px 0 0;font-size:14px;line-height:1.7">Send proof of payment to <a href="mailto:admin@iptone.co.za">admin@iptone.co.za</a> or on WhatsApp <a href="https://wa.me/27735491101">0735491101</a>.</p>`;
+const customerApplicationPayFastOption = `<!-- iptone-payfast-option:start -->{{payfast_payment_option_html}}<!-- iptone-payfast-option:end -->`;
 const normalizeCustomerApplicationCompletionEmailHtml = (html: string) => {
   let normalized = html
     .replace(/<p\b[^>]*data-iptone-payment-proof-instructions=["']true["'][\s\S]*?<\/p>/gi, '')
@@ -115,6 +121,20 @@ const normalizeCustomerApplicationCompletionEmailHtml = (html: string) => {
       /Send proof of payment to\s*(?:<a\b[^>]*>\s*)?admin@iptone\.co\.za\s*(?:<\/a>)?\.?/gi,
       '',
     );
+
+  const payFastSection = /<!--\s*iptone-payfast-option:start\s*-->[\s\S]*?<!--\s*iptone-payfast-option:end\s*-->/i;
+  if (payFastSection.test(normalized)) {
+    normalized = normalized.replace(payFastSection, customerApplicationPayFastOption);
+  } else {
+    const bankHeading = /<h[1-6]\b[^>]*>\s*Banking details\s*<\/h[1-6]>/i;
+    if (bankHeading.test(normalized)) {
+      normalized = normalized.replace(bankHeading, `${customerApplicationPayFastOption}$&`);
+    } else {
+      const bankTable = /<table\b[^>]*data-iptone-bank-details=["']true["']/i;
+      if (bankTable.test(normalized)) normalized = normalized.replace(bankTable, `${customerApplicationPayFastOption}$&`);
+      else normalized = `${normalized}${customerApplicationPayFastOption}`;
+    }
+  }
 
   const markedBankTable = /<table\b[^>]*data-iptone-bank-details=["']true["'][\s\S]*?<\/table>/i;
   const bankTable = markedBankTable.exec(normalized);
@@ -370,7 +390,9 @@ const renderCustomerApplicationCompletionTemplate = (
 ) => source.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_match, rawKey: string) => {
   const key = rawKey.toLowerCase();
   const value = variables[key] || '';
-  if (key === 'order_summary_html') return html ? value : htmlToPlainText(value);
+  if (key === 'order_summary_html' || key === 'payfast_payment_option_html') {
+    return html ? value : htmlToPlainText(value);
+  }
   return html ? escapeHtml(value) : value.replace(/[\r\n]+/g, ' ');
 });
 
@@ -457,13 +479,15 @@ const deliverCustomerApplicationSubmissionEmail = async (
 </html>`;
   const recipients = ['admin@iptone.co.za', 'info@iptone.co.za'];
   let orderName = 'Service order';
+  let orderFormKey = '';
   let orderFields: Record<string, string> = {};
   try {
     const orderResult = await pool.query<{
       form_name: string | null;
+      form_key: string | null;
       fields: Record<string, string> | null;
     }>(
-      `SELECT fs.form_name, fs.fields
+      `SELECT fs.form_name, ca.form_key, fs.fields
        FROM customer_applications ca
        LEFT JOIN form_submissions fs ON fs.id = ca.order_submission_id
        WHERE ca.order_reference = $1
@@ -471,6 +495,7 @@ const deliverCustomerApplicationSubmissionEmail = async (
       [submission.reference],
     );
     if (orderResult.rows[0]?.form_name) orderName = orderResult.rows[0].form_name;
+    if (orderResult.rows[0]?.form_key) orderFormKey = orderResult.rows[0].form_key;
     if (orderResult.rows[0]?.fields && typeof orderResult.rows[0].fields === 'object') {
       orderFields = orderResult.rows[0].fields;
     }
@@ -498,6 +523,7 @@ const deliverCustomerApplicationSubmissionEmail = async (
 
   const amountDueNow = customerOrderField(orderFields, 'total_due_now', 'total_signup_cost', 'upfront_payment_due');
   const monthlyRecurring = customerOrderField(orderFields, 'monthly_recurring', 'monthly_cost');
+  const payFastOptionHtml = await buildPayFastEmailOptionHtml(pool, submission.reference, orderFormKey, orderFields);
   const customerEmailVariables = {
     customer_name: details.fullName,
     order_reference: submission.reference,
@@ -505,6 +531,7 @@ const deliverCustomerApplicationSubmissionEmail = async (
     order_summary_html: buildCustomerOrderEmailSummary(orderFields, { includePricing: false }),
     amount_due_now: amountDueNow,
     monthly_recurring: monthlyRecurring,
+    payfast_payment_option_html: payFastOptionHtml,
   };
   const customerConfirmationHtml = renderCustomerApplicationCompletionTemplate(
     normalizeCustomerApplicationCompletionEmailHtml(customerTemplate.htmlBody),
@@ -812,6 +839,8 @@ export const orderEmailInput = (body: Record<string, unknown>) => {
     fields.total_due_now = money(totalDueNow);
     fields.monthly_recurring = money(monthlyRecurring);
   }
+  const authoritativePrice = calculateAuthoritativeOrderPrice(formKey as OrderEmailFormKey, fields);
+  if (!authoritativePrice) return null;
   const requestedSubject = fields._subject || '';
   const subject = requestedSubject.replace(/[\r\n]+/g, ' ').slice(0, 180);
   return { formKey: formKey as OrderEmailFormKey, fields, subject };
@@ -891,6 +920,8 @@ export function createOrderEmailRouter(
       const verifiedAffiliate = await resolveVerifiedAffiliateOrder(pool, input.formKey, input.fields);
       const salesFields = {
         ...customerFields,
+        _order_form_key: input.formKey,
+        _price_verified: 'server-v1',
         ...(verifiedAffiliate ? verifiedAffiliateOrderFields(verifiedAffiliate) : {}),
       };
       submission = await recordFormSubmission(
@@ -1289,9 +1320,9 @@ export function createAdminCustomerApplicationEmailTemplateRouter(
     if (!subject || !htmlBody || htmlBody.length > 30000) {
       return response.status(400).json({ error: 'Provide an email subject and HTML body under 30,000 characters.' });
     }
-    const requiredPlaceholders = ['{{order_reference}}', '{{order_summary_html}}', '{{amount_due_now}}', '{{monthly_recurring}}'];
+    const requiredPlaceholders = ['{{order_reference}}', '{{order_summary_html}}', '{{amount_due_now}}', '{{monthly_recurring}}', '{{payfast_payment_option_html}}'];
     if (requiredPlaceholders.some((placeholder) => !htmlBody.includes(placeholder))) {
-      return response.status(400).json({ error: 'Keep the order reference, order summary, amount due now, and monthly recurring placeholders in the email.' });
+      return response.status(400).json({ error: 'Keep the order reference, order summary, payment totals and PayFast payment option in the email.' });
     }
     const normalizedHtmlBody = normalizeCustomerApplicationCompletionEmailHtml(htmlBody);
     try {
@@ -1352,6 +1383,7 @@ export function createAdminCustomerApplicationEmailTemplateRouter(
         order_summary_html: '<div style="padding:16px;border:1px solid #dbeafe;border-radius:10px;background:#f8fbff;font-family:Arial,sans-serif"><p>Plan / package: Hosted PBX Business</p><p>Numbers to port: 010 555 0123</p></div>',
         amount_due_now: 'R1,248.00',
         monthly_recurring: 'R899.00',
+        payfast_payment_option_html: '<p>PayFast checkout preview — no payment will be taken from this test email.</p>',
       };
       const normalizedHtml = normalizeCustomerApplicationCompletionEmailHtml(template.htmlBody);
       const html = renderCustomerApplicationCompletionTemplate(normalizedHtml, sampleVariables, true);

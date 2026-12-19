@@ -18,6 +18,9 @@ const publicApiRoutes = new Set([
   'POST /customer-applications/verify',
   'POST /customer-applications/replacement',
   'POST /customer-applications/submit',
+  'GET /payfast/checkout',
+  'POST /payfast/itn',
+  'GET /payfast/return',
 ]);
 
 const apiPathFor = (request: Request) =>
@@ -39,6 +42,9 @@ export function protectApiAccess(request: Request, response: Response, next: Nex
 
 export function blockCrossOriginApiMutations(request: Request, response: Response, next: NextFunction) {
   response.setHeader('Cache-Control', 'no-store');
+  // PayFast sends server-to-server ITNs, which are not same-origin browser requests.
+  // The route still validates the signature and asks PayFast to validate each ITN.
+  if (request.method.toUpperCase() === 'POST' && apiPathFor(request) === '/payfast/itn') return next();
   if (['GET', 'HEAD', 'OPTIONS'].includes(request.method.toUpperCase())) return next();
 
   const originHeader = request.get('origin');

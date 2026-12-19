@@ -27,6 +27,10 @@ test('server corrects submitted porting charges and due-now totals', () => {
       number_setup_type: 'port',
       area_code: '',
       ported_numbers: '0105550123\n0115550124\n0125550125',
+      plan_selection: 'Hosted Extension (R89/user)',
+      extensions: '1',
+      numberRental: 'Monthly Line Rental - R49 Per Month',
+      minuteBundle: '250 minutes - R99 pm',
       total_due_now: 'R1,000.00',
       porting_fee: 'R0.00',
     },
@@ -35,7 +39,7 @@ test('server corrects submitted porting charges and due-now totals', () => {
   assert.ok(result);
   assert.equal(result.fields.number_count, '3');
   assert.equal(result.fields.porting_fee, 'R450.00');
-  assert.equal(result.fields.total_due_now, 'R1,450.00');
+  assert.equal(result.fields.total_due_now, 'R785.00');
 });
 
 test('server preserves a correctly discounted fee already included by the client', () => {
@@ -49,6 +53,10 @@ test('server preserves a correctly discounted fee already included by the client
       number_setup_type: 'port',
       area_code: '',
       ported_numbers: '0105550123\n0115550124\n0125550125',
+      plan_selection: 'Hosted Extension (R89/user)',
+      extensions: '1',
+      numberRental: 'Monthly Line Rental - R49 Per Month',
+      minuteBundle: '250 minutes - R99 pm',
       total_due_now: 'R1,450.00',
       porting_fee: 'R450.00',
     },
@@ -56,7 +64,7 @@ test('server preserves a correctly discounted fee already included by the client
 
   assert.ok(result);
   assert.equal(result.fields.porting_fee, 'R450.00');
-  assert.equal(result.fields.total_due_now, 'R1,450.00');
+  assert.equal(result.fields.total_due_now, 'R785.00');
 });
 
 test('server recomputes a three-number port order with yearly rental', () => {

@@ -17,6 +17,8 @@ test('landline order requires a valid WhatsApp number', () => {
       number_setup_type: 'new',
       area_code: '010',
       ported_numbers: '',
+      numberRental: 'Monthly Line Rental - R49 Per Month',
+      minuteBundle: '250 minutes',
     },
   });
 
@@ -159,6 +161,8 @@ test('order-email API rejects invalid contact and ported telephone numbers befor
           whatsapp_number: '0105550100',
           number_setup_type: 'new',
           area_code: '010',
+          numberRental: 'Monthly Line Rental - R49 Per Month',
+          minuteBundle: '250 minutes',
         },
       }),
     });

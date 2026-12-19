@@ -36,6 +36,29 @@ type ReceiptAttempt = {
   delivery_status: 'sent' | 'failed';
   attempted_at: string;
 };
+
+type PayFastTransaction = {
+  paymentId: string;
+  status: string;
+  amountCents: number;
+  receivedAt: string;
+};
+
+type PayFastPaymentRecord = {
+  id: string;
+  reference: string;
+  mode: 'sandbox' | 'live';
+  paymentFrequency: 'monthly' | 'mixed' | 'none';
+  amountDueNowCents: number;
+  monthlyRecurringCents: number;
+  amountDueNow: string;
+  monthlyRecurring: string;
+  status: 'pending' | 'complete' | 'failed' | 'cancelled';
+  subscriptionActive: boolean;
+  lastPaymentAt: string | null;
+  createdAt: string;
+  transactions: PayFastTransaction[];
+};
 type CustomerApplicationDetail = Omit<
   CustomerApplicationRow,
   'documentCount' | 'latestDeliveryStatus' | 'latestDeliveryAt'
@@ -81,6 +104,7 @@ const customerApplicationEmailSamples: Record<string, string> = {
   order_summary_html: sampleOrderSummary,
   amount_due_now: 'R1,248.00',
   monthly_recurring: 'R899.00',
+  payfast_payment_option_html: '<div style="padding:14px;border:1px solid #bfdbfe;border-radius:8px;background:#eff6ff">PayFast checkout preview (test only; no payment will be taken)</div>',
 };
 const previewCustomerApplicationEmail = (template: string) => template.replace(
   /\{\{\s*([a-z_]+)\s*\}\}/gi,
@@ -102,6 +126,9 @@ const statusFor = (application: Pick<CustomerApplicationRow, 'submittedAt' | 'ex
 const AdminCustomerApplications: React.FC = () => {
   const [applications, setApplications] = useState<CustomerApplicationRow[]>([]);
   const [selected, setSelected] = useState<CustomerApplicationDetail | null>(null);
+  const [payfastPayments, setPayfastPayments] = useState<PayFastPaymentRecord[]>([]);
+  const [payfastPaymentsLoading, setPayfastPaymentsLoading] = useState(false);
+  const [payfastPaymentsError, setPayfastPaymentsError] = useState('');
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState('');
@@ -200,15 +227,27 @@ const AdminCustomerApplications: React.FC = () => {
   const openDetail = async (application: CustomerApplicationRow) => {
     setDetailLoading(true);
     setError('');
+    setPayfastPayments([]);
+    setPayfastPaymentsError('');
+    setPayfastPaymentsLoading(true);
     try {
       const result = await referralApi<{ application: CustomerApplicationDetail }>(
         `/api/admin/customer-applications/${application.id}`,
       );
       setSelected(result.application);
+      try {
+        const payments = await referralApi<{ payments: PayFastPaymentRecord[] }>(
+          `/api/admin/payfast-payments/${encodeURIComponent(application.reference)}`,
+        );
+        setPayfastPayments(payments.payments);
+      } catch (paymentsError) {
+        setPayfastPaymentsError(paymentsError instanceof Error ? paymentsError.message : 'Unable to load PayFast payment records.');
+      }
     } catch (detailError) {
       setError(detailError instanceof Error ? detailError.message : 'Unable to load application details.');
     } finally {
       setDetailLoading(false);
+      setPayfastPaymentsLoading(false);
     }
   };
 
@@ -407,7 +446,7 @@ const AdminCustomerApplications: React.FC = () => {
                 </label>
                 <div className="rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600">
                   <p className="font-bold text-slate-700">Required placeholders</p>
-                  <p className="mt-1">{'{{order_reference}} · {{order_summary_html}} · {{amount_due_now}} · {{monthly_recurring}}'}</p>
+                  <p className="mt-1">{'{{order_reference}} · {{order_summary_html}} · {{amount_due_now}} · {{monthly_recurring}} · {{payfast_payment_option_html}}'}</p>
                   <p className="mt-1">Also available: {'{{customer_name}} · {{order_name}}'}</p>
                 </div>
                 <button type="submit" disabled={emailTemplateSaving} className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50">
@@ -584,6 +623,44 @@ const AdminCustomerApplications: React.FC = () => {
                   </p>
                 </div>
               </div>
+            </section>
+
+            <section className="mt-4 rounded-xl border border-slate-200 bg-white p-4" aria-labelledby="payfast-payments-title">
+              <h4 id="payfast-payments-title" className="text-base font-extrabold text-slate-950">PayFast payments</h4>
+              {payfastPaymentsLoading ? (
+                <p className="mt-2 text-sm text-slate-600">Loading payment records…</p>
+              ) : payfastPaymentsError ? (
+                <p role="alert" className="mt-2 text-sm text-red-700">{payfastPaymentsError}</p>
+              ) : payfastPayments.length === 0 ? (
+                <p className="mt-2 text-sm text-slate-600">No PayFast checkout attempts have been recorded for this order.</p>
+              ) : (
+                <ol className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200">
+                  {payfastPayments.map((payment) => (
+                    <li key={payment.id} className="px-3 py-3 text-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold text-slate-900">
+                          {payment.status.charAt(0).toUpperCase() + payment.status.slice(1)}
+                          <span className="ml-2 text-xs font-semibold uppercase text-slate-500">{payment.mode}</span>
+                        </span>
+                        <time className="text-xs text-slate-500">{dateLabel(payment.createdAt)}</time>
+                      </div>
+                      <p className="mt-2 text-slate-700">Due now: <strong>{payment.amountDueNow}</strong></p>
+                      <p className="mt-1 text-slate-700">Monthly recurring: <strong>{payment.monthlyRecurring}</strong></p>
+                      {payment.subscriptionActive && <p className="mt-1 text-xs font-semibold text-blue-800">PayFast recurring token received.</p>}
+                      {payment.lastPaymentAt && <p className="mt-1 text-xs text-slate-500">Last confirmed payment: {dateLabel(payment.lastPaymentAt)}</p>}
+                      {payment.transactions.length > 0 && (
+                        <ul className="mt-2 space-y-1 border-l-2 border-slate-200 pl-3 text-xs text-slate-600">
+                          {payment.transactions.map((transaction) => (
+                            <li key={transaction.paymentId}>
+                              {transaction.status} · R{(transaction.amountCents / 100).toFixed(2)} · {dateLabel(transaction.receivedAt)}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              )}
             </section>
 
             {!selected.details ? (

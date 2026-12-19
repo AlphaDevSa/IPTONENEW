@@ -22,6 +22,7 @@ import { createSiteSearchRouter } from './siteSearch';
 import { createWhatsAppOtpRouter } from './whatsappOtp';
 import { createAdminWhatsAppSettingsRouter } from './whatsappSettings';
 import { createAdminPayFastSettingsRouter } from './payfastSettings';
+import { createAdminPayFastPaymentsRouter, createPayFastPaymentsRouter } from './payfastPayments';
 import { createAdminReferralCommissionRouter } from './referralCommissions';
 import { createAdminMembersRouter } from './adminMembers';
 import {
@@ -122,6 +123,8 @@ app.use('/api/admin/submission-email-templates', createAdminSubmissionEmailRoute
 app.use('/api/admin/smtp-settings', createAdminSmtpSettingsRouter(pool));
 app.use('/api/admin/whatsapp-settings', createAdminWhatsAppSettingsRouter(pool));
 app.use('/api/admin/payfast-settings', createAdminPayFastSettingsRouter(pool));
+app.use('/api/admin/payfast-payments', createAdminPayFastPaymentsRouter(pool));
+app.use('/api/payfast', createPayFastPaymentsRouter(pool));
 app.use('/api/form-submissions', createFormSubmissionRouter(pool));
 app.use('/api/admin/form-submissions', createAdminFormSubmissionRouter(pool));
 app.use('/api/admin/customer-application-email', createAdminCustomerApplicationEmailTemplateRouter(pool));

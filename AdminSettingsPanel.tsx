@@ -606,13 +606,13 @@ export default function AdminSettingsPanel() {
                   <div>
                     <h3 className="text-lg font-bold text-slate-900">PayFast payment settings</h3>
                     <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">
-                      Save the merchant credentials and choose the PayFast environment for the future payment integration.
+                      Save the merchant credentials and choose the environment used by customer application payment links.
                     </p>
                   </div>
                   <ProviderStatus settings={payFastSettings} />
                 </div>
                 <div className="mb-5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm leading-6 text-blue-900">
-                  Settings only: this saves credentials securely but does not connect to PayFast, accept payments, or start recurring billing.
+                  Customer completion emails can offer PayFast after this configuration is saved. Recurring billing requires your PayFast passphrase and a valid monthly charge; mixed billing periods remain bank-transfer only.
                 </div>
                 <Feedback state={payFastState} />
                 {payFastState.loading ? (
@@ -679,7 +679,7 @@ export default function AdminSettingsPanel() {
                         aria-describedby="payfast-passphrase-help"
                       />
                       <span id="payfast-passphrase-help" className="mt-1.5 block text-xs font-normal leading-5 text-slate-500">
-                        Optional when no passphrase is configured in your PayFast account. A saved value is kept when this field is blank.
+                        Required for recurring subscriptions. Enter the same passphrase configured in PayFast; one-time payments can work without it. A saved value is kept when this field is blank.
                       </span>
                     </label>
                     {payFastSettings?.passphraseSaved && (
@@ -697,7 +697,7 @@ export default function AdminSettingsPanel() {
                       <button type="submit" disabled={payFastState.saving || payFastState.loading} className="rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60">
                         {payFastState.saving ? 'Saving settings…' : 'Save PayFast settings'}
                       </button>
-                      <p className="self-center text-xs text-slate-500">The selected environment is saved for the future integration only.</p>
+                      <p className="self-center text-xs text-slate-500">Use Sandbox first. Switch to Live only after testing your PayFast account settings.</p>
                     </div>
                   </form>
                 )}

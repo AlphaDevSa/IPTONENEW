@@ -91,6 +91,8 @@ test('verified affiliate order details go to admin but never to the customer ema
           number_setup_type: 'new',
           number_setup: 'New number',
           area_code: '021',
+          numberRental: 'Monthly Line Rental - R49 Per Month',
+          minuteBundle: '250 minutes',
           affiliate_ref: 'ipt-real-14',
           affiliate_name: 'Forged Name',
           affiliate_email: 'forged@example.test',
